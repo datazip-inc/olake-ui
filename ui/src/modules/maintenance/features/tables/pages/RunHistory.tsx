@@ -1,5 +1,5 @@
 import { ArrowsClockwiseIcon, CaretLeftIcon } from "@phosphor-icons/react"
-import { Button } from "antd"
+import { Button, Tooltip } from "antd"
 import clsx from "clsx"
 import { useState } from "react"
 import { useNavigate, useParams, useSearchParams } from "react-router"
@@ -10,6 +10,7 @@ import type { ColumnDef } from "@/common/components"
 import { FilterChips, RunMetricsSidebar } from "../components"
 import {
 	RUN_LOGS_TYPE_QUERY_PARAM,
+	RUN_STATUS,
 	RUN_STATUS_FILTER_OPTIONS,
 	RUN_TYPE_FILTER_OPTIONS,
 } from "../constants"
@@ -34,7 +35,7 @@ const getColumns = (
 		width: 16,
 		render: row => {
 			const cfg = getRunLogsStatusConfig(row.status)
-			return (
+			const tag = (
 				<span
 					className={clsx(
 						"inline-flex h-5 items-center gap-1 rounded-[20px] px-2",
@@ -51,6 +52,11 @@ const getColumns = (
 						{cfg.label}
 					</span>
 				</span>
+			)
+			return row.skipReason ? (
+				<Tooltip title={row.skipReason}>{tag}</Tooltip>
+			) : (
+				tag
 			)
 		},
 	},
@@ -77,28 +83,35 @@ const getColumns = (
 		header: "Metrics",
 		width: 10,
 		align: "center",
-		render: row => (
-			<Button
-				size="small"
-				onClick={() => handleMetricsClick(row)}
-			>
-				View
-			</Button>
-		),
+		// A skipped run did no work: no metrics beyond the skip reason, and no logs.
+		render: row =>
+			row.status === RUN_STATUS.SKIPPED ? (
+				"-"
+			) : (
+				<Button
+					size="small"
+					onClick={() => handleMetricsClick(row)}
+				>
+					View
+				</Button>
+			),
 	},
 	{
 		key: "logs",
 		header: "Logs",
 		width: 10,
 		align: "center",
-		render: row => (
-			<Button
-				size="small"
-				onClick={() => handleLogsClick(row)}
-			>
-				View
-			</Button>
-		),
+		render: row =>
+			row.status === RUN_STATUS.SKIPPED ? (
+				"-"
+			) : (
+				<Button
+					size="small"
+					onClick={() => handleLogsClick(row)}
+				>
+					View
+				</Button>
+			),
 	},
 ]
 

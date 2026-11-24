@@ -231,9 +231,18 @@ export const mapGetTableRunsResponseToTableRuns = (
 			startTime: formatTimestampToUtcTime(run.startTime),
 			duration: formatDuration(run.duration) || "-",
 			metrics: mapRunToMetricRows(run),
+			skipReason: getSkipReason(run),
 		})),
 		total: response.result?.total ?? 0,
 	}
+}
+
+const getSkipReason = (run: FusionRun): string | undefined => {
+	const reason = run.summary?.skipReason
+	if (run.status !== RUN_STATUS.SKIPPED || typeof reason !== "string") {
+		return undefined
+	}
+	return replaceDisplayTypes(reason.trim()) || undefined
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
