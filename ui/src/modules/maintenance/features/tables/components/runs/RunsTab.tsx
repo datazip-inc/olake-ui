@@ -10,7 +10,6 @@ import { getRunLogsPath } from "@/modules/maintenance/common/utils"
 import RunExpandedRow from "./RunExpandedRow"
 import {
 	PAGE_SIZE,
-	RUN_LOGS_TYPE_QUERY_PARAM,
 	RUN_STATUS,
 	RUN_STATUS_FILTER_OPTIONS,
 	RUN_TYPE_FILTER_OPTIONS,
@@ -82,12 +81,11 @@ const RunsTab: React.FC<Props> = ({ table }) => {
 		enabled: !openedRunId && !!data && !isPlaceholderData,
 	})
 
-	// The run kind rides along so the logs page can tell a cleanup run from a compaction run;
-	// the filters, the page and an opened run ride along too so its back link can restore them.
+	// The filters, the page and an opened run ride along so the logs page's back link can
+	// restore them.
 	const handleViewLogs = (run: TableRun) => {
 		const params = new URLSearchParams(searchParams)
 		params.delete(TABLE_DETAIL_QUERY_PARAM.TAB)
-		params.set(RUN_LOGS_TYPE_QUERY_PARAM, run.runType)
 		navigate(getRunLogsPath(table, run.runId, params))
 	}
 

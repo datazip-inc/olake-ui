@@ -10,12 +10,12 @@ import { getTableDetailPath } from "@/modules/maintenance/common/utils"
 import { RunLogsPanel } from "../components"
 import {
 	ALL_SOURCE_KEY,
-	RUN_LOGS_TYPE_QUERY_PARAM,
 	RUN_TYPE,
 	TABLE_DETAIL_QUERY_PARAM,
 	TABLE_DETAIL_TAB,
 	tableKeys,
 } from "../constants"
+import { useProcessLogs } from "../hooks"
 
 const RunLogs: React.FC = () => {
 	const navigate = useNavigate()
@@ -33,10 +33,9 @@ const RunLogs: React.FC = () => {
 		runId: string
 	}>()
 
-	// The Runs tab passes the run kind along; the logs API itself does not say which kind it is.
-	// TODO: read the run kind from Fusion's /logs/process/{id} once it returns processType, instead of ?runType=.
-	const isExpiryRun =
-		searchParams.get(RUN_LOGS_TYPE_QUERY_PARAM) === RUN_TYPE.EXPIRY
+	// The logs API says which kind of run this is, so the page works from any link to it.
+	const { data: processLogs } = useProcessLogs(runId)
+	const isExpiryRun = processLogs?.processType === RUN_TYPE.EXPIRY
 	const isLoading =
 		useIsFetching({
 			queryKey: tableKeys.processLogs(runId),
@@ -44,9 +43,8 @@ const RunLogs: React.FC = () => {
 
 	const [selectedSourceKey, setSelectedSourceKey] = useState(ALL_SOURCE_KEY)
 	// Back returns to the table's Runs tab with what came along in the URL: its filters, its
-	// page and the one run it was opened on. runType is the logs page's own.
+	// page and the one run it was opened on.
 	const runsParams = Object.fromEntries(searchParams)
-	delete runsParams[RUN_LOGS_TYPE_QUERY_PARAM]
 	const runsPath = getTableDetailPath(
 		{
 			catalog,
