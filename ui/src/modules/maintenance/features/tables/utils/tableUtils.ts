@@ -231,18 +231,10 @@ export const mapGetTableRunsResponseToTableRuns = (
 			startTime: formatTimestampToUtcTime(run.startTime),
 			duration: formatDuration(run.duration) || "-",
 			metrics: mapRunToMetricRows(run),
-			skipReason: getSkipReason(run),
+			skipReason: getRunSkipReason(run),
 		})),
 		total: response.result?.total ?? 0,
 	}
-}
-
-const getSkipReason = (run: FusionRun): string | undefined => {
-	const reason = run.summary?.skipReason
-	if (run.status !== RUN_STATUS.SKIPPED || typeof reason !== "string") {
-		return undefined
-	}
-	return replaceDisplayTypes(reason.trim()) || undefined
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -299,6 +291,12 @@ const replaceDisplayTypes = (text: string): string =>
 		TYPE_DISPLAY_REGEX,
 		match => runTypeToLabel[match as RunType] ?? match,
 	)
+
+const getRunSkipReason = (run: FusionRun): string | undefined => {
+	const skipReason = run.summary?.skipReason
+	if (typeof skipReason !== "string" || !skipReason.trim()) return undefined
+	return replaceDisplayTypes(skipReason.trim())
+}
 
 // Converts metrics payload from API/run rows into display-ready label/value rows for the sidebar.
 export const mapRunMetricsPayloadToRows = (

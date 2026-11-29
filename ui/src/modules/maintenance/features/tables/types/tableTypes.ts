@@ -166,7 +166,6 @@ export interface TableRun {
 	startTime: string
 	duration: string
 	metrics: RunMetricRow[]
-	// Set only for skipped runs, with run types shown as Lite / Medium / Full.
 	skipReason?: string
 }
 

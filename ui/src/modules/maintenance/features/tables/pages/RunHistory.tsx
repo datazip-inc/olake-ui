@@ -53,7 +53,7 @@ const getColumns = (
 					</span>
 				</span>
 			)
-			return row.skipReason ? (
+			return row.status === RUN_STATUS.SKIPPED && row.skipReason ? (
 				<Tooltip title={row.skipReason}>{tag}</Tooltip>
 			) : (
 				tag
@@ -83,7 +83,6 @@ const getColumns = (
 		header: "Metrics",
 		width: 10,
 		align: "center",
-		// A skipped run did no work: no metrics beyond the skip reason, and no logs.
 		render: row =>
 			row.status === RUN_STATUS.SKIPPED ? (
 				"-"
