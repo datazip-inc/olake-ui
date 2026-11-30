@@ -60,7 +60,7 @@ const (
 	startOLakeCmd = `
         cd /mnt && 
         mkdir -p /mnt/olake-data && 
-        docker compose up -d && 
+        docker compose -f docker-compose.yml -f server/tests/docker-compose.ci.yml up -d && 
         for i in $(seq 1 60); do
             if curl -f http://localhost:8000/health 2>/dev/null || curl -f http://localhost:8000 2>/dev/null; then
                 echo "OLake UI ready."
