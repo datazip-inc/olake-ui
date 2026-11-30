@@ -1,3 +1,4 @@
+
 import {
 	ArrowLeftIcon,
 	ArrowRightIcon,
@@ -37,6 +38,7 @@ import {
 	EntitySavedModal,
 	EntityCancelModal,
 	OpenDocsButton,
+	EndpointConfigSkeleton,
 } from "@/modules/ingestion/common/components"
 import { sourceConnectorOptions as connectorOptions } from "@/modules/ingestion/common/components/connectorOptions"
 import DocumentationPanel from "@/modules/ingestion/common/components/DocumentationPanel"
@@ -414,9 +416,7 @@ const CreateSource: React.FC = () => {
 		setupType === SETUP_TYPES.NEW && (
 			<>
 				{loadingSpec ? (
-					<div className="flex h-32 items-center justify-center">
-						<Spin tip="Loading schema..." />
-					</div>
+					<EndpointConfigSkeleton />
 				) : (
 					schema && (
 						<div className="mb-6 rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
