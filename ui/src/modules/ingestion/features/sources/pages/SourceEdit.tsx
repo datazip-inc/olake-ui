@@ -220,7 +220,7 @@ const SourceEdit: React.FC = () => {
 	}
 
 	const testAndSave = async () => {
-		const result = await sourceConnectionTest.run(getSourceData())
+		const result = await sourceConnectionTest.run(getSourceData(), true)
 		if (result.outcome === "passed") {
 			saveSource()
 		} else if (result.outcome === "connection_failed") {

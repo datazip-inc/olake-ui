@@ -263,8 +263,5 @@ func GetTelemetryUserID(ctx context.Context) string {
 }
 
 func GetVersion() string {
-	if instance != nil {
-		return instance.OlakeUIVersion
-	}
-	return ""
+	return constants.AppVersion
 }

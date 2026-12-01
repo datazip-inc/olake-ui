@@ -287,6 +287,12 @@ func (t *Temporal) StartDriverSpecs(ctx context.Context, projectID, destinationT
 	} else if destinationType != "" {
 		cmdArgs = append(cmdArgs, "--destination-type", destinationType)
 	}
+	// Spec reads no config and the file is never created; the path only makes the connector use
+	// /mnt/config, where the worker writes telemetry.json and user_id.txt. S3 mode resolves those
+	// itself, and there the flag would make the connector download a config.json that doesn't exist.
+	if storage.Mode() != constants.StorageModeS3 {
+		cmdArgs = append(cmdArgs, "--config", "/mnt/config/config.json")
+	}
 
 	req := &ExecutionRequest{
 		Command:       Spec,
