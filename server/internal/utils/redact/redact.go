@@ -1,0 +1,156 @@
+// Package redact removes credentials from connector configs and from text such as connector
+// errors and logs, before that data leaves the OLake server (for example in an issue report).
+//
+// Hostnames, bucket names, regions, ARNs and other identifiers are kept on purpose: they are what
+// a maintainer needs to see to understand a failed connection.
+package redact
+
+import (
+	"encoding/json"
+	"regexp"
+	"sort"
+	"strings"
+)
+
+// Mask replaces a credential value.
+const Mask = "***"
+
+// minSecretLength is the shortest secret value that is also removed from free text. Shorter
+// values (for example "x" or "abc") would match unrelated text and make the output unreadable.
+const minSecretLength = 4
+
+// secretKeyPattern matches config keys whose value is a credential, such as password,
+// jdbc_password, s3_secret_key, aws_session_token, credential, private_key, s3_access_key and
+// azure_storage_account_key. Keys such as rest_auth_type or catalog_type do not match.
+var secretKeyPattern = regexp.MustCompile(`(?i)(password|passwd|passphrase|secret|token|credential|private|(^|_)key$)`)
+
+// textPatterns remove credentials that can appear in free text even when they are not in the
+// config, for example a password inside a connection string that a connector echoes back.
+var textPatterns = []struct {
+	re   *regexp.Regexp
+	repl string
+}{
+	// PEM blocks: private keys and certificates.
+	{regexp.MustCompile(`-{5}BEGIN [A-Z0-9 ]+-{5}[\s\S]*?-{5}END [A-Z0-9 ]+-{5}`), Mask},
+	// Credentials in URLs: scheme://user:password@host.
+	{regexp.MustCompile(`(://[^/\s:@]+):[^@\s/]+@`), "${1}:" + Mask + "@"},
+	// Authorization header values.
+	{regexp.MustCompile(`(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}`), "${1} " + Mask},
+	// AWS access key IDs.
+	{regexp.MustCompile(`\b(AKIA|ASIA)[A-Z0-9]{16}\b`), Mask},
+	// key=value and key: value pairs whose key names a credential.
+	{
+		regexp.MustCompile(`(?i)\b([a-z0-9_.-]*(?:password|passwd|secret|token|credential)[a-z0-9_.-]*)(["']?\s*[=:]\s*["']?)([^\s"'&,;}]+)`),
+		"${1}${2}" + Mask,
+	},
+}
+
+// Config masks every credential in a connector config (a JSON document) and returns the masked
+// config together with the credential values it removed. Use those values with Text to remove
+// them from errors and logs, where a connector may echo them back.
+func Config(config string) (masked any, secrets []string, err error) {
+	var parsed any
+	if err := json.Unmarshal([]byte(config), &parsed); err != nil {
+		return nil, nil, err
+	}
+
+	collected := map[string]struct{}{}
+	masked = maskValue(parsed, collected)
+
+	for secret := range collected {
+		secrets = append(secrets, secret)
+	}
+	// Longest first, so a secret that contains another one is removed whole.
+	sort.Slice(secrets, func(i, j int) bool { return len(secrets[i]) > len(secrets[j]) })
+
+	// Strings that are not under a credential key can still hold one, for example a JDBC URI.
+	return scrubStrings(masked, secrets), secrets, nil
+}
+
+// Text removes the given credential values and any credential that matches a known pattern.
+func Text(text string, secrets []string) string {
+	for _, secret := range secrets {
+		text = strings.ReplaceAll(text, secret, Mask)
+	}
+	for _, pattern := range textPatterns {
+		text = pattern.re.ReplaceAllString(text, pattern.repl)
+	}
+	return text
+}
+
+func maskValue(value any, secrets map[string]struct{}) any {
+	switch typed := value.(type) {
+	case map[string]any:
+		out := make(map[string]any, len(typed))
+		for key, child := range typed {
+			if secretKeyPattern.MatchString(key) {
+				collectSecrets(child, secrets)
+				out[key] = maskedValue(child)
+				continue
+			}
+			out[key] = maskValue(child, secrets)
+		}
+		return out
+	case []any:
+		out := make([]any, len(typed))
+		for i, child := range typed {
+			out[i] = maskValue(child, secrets)
+		}
+		return out
+	default:
+		return value
+	}
+}
+
+// maskedValue keeps empty and unset values visible, because "the user left the password empty"
+// is useful when diagnosing a failed connection. Booleans stay as they are, since they are flags
+// such as hive_sasl_enabled, not credentials.
+func maskedValue(value any) any {
+	switch typed := value.(type) {
+	case nil, bool:
+		return typed
+	case string:
+		if typed == "" {
+			return ""
+		}
+	}
+	return Mask
+}
+
+// collectSecrets records every string under a credential key, including strings nested in an
+// object such as a service account JSON.
+func collectSecrets(value any, secrets map[string]struct{}) {
+	switch typed := value.(type) {
+	case string:
+		if len(typed) >= minSecretLength {
+			secrets[typed] = struct{}{}
+		}
+	case map[string]any:
+		for _, child := range typed {
+			collectSecrets(child, secrets)
+		}
+	case []any:
+		for _, child := range typed {
+			collectSecrets(child, secrets)
+		}
+	}
+}
+
+func scrubStrings(value any, secrets []string) any {
+	switch typed := value.(type) {
+	case string:
+		return Text(typed, secrets)
+	case map[string]any:
+		for key, child := range typed {
+			typed[key] = scrubStrings(child, secrets)
+		}
+		return typed
+	case []any:
+		for i, child := range typed {
+			typed[i] = scrubStrings(child, secrets)
+		}
+		return typed
+	default:
+		return value
+	}
+}

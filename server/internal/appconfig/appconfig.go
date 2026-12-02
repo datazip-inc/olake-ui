@@ -67,6 +67,7 @@ type Config struct {
 	OlakeS3AccessKeyID             string
 	OlakeS3SecretAccessKey         string
 	OlakeS3Endpoint                string
+	ReportURL                      string // OLake relay that forwards issue reports to the maintainers
 }
 
 // load reads config/app.yaml and the environment once, on first use, so importing this package
@@ -97,6 +98,10 @@ func loadConfig() Config {
 
 	// Resources whose config has secret references are re-checked this often for rotated secrets.
 	v.SetDefault("OLAKE_GITOPS_SECRETS_REFRESH_INTERVAL", "1h")
+
+	// Issue reports go to OLake's relay, which posts them to the maintainers' Slack channel.
+	// Override it to test against a local relay.
+	v.SetDefault("OLAKE_REPORT_URL", "https://analytics.olake.io/report")
 
 	// Note: config priority: env variables -> file (app.yaml)
 	v.SetConfigFile("./config/app.yaml")
@@ -161,6 +166,8 @@ func loadConfig() Config {
 		OlakeS3AccessKeyID:     strings.TrimSpace(v.GetString("OLAKE_S3_ACCESS_KEY_ID")),
 		OlakeS3SecretAccessKey: strings.TrimSpace(v.GetString("OLAKE_S3_SECRET_ACCESS_KEY")),
 		OlakeS3Endpoint:        strings.TrimSpace(v.GetString("OLAKE_S3_ENDPOINT")),
+
+		ReportURL: strings.TrimSpace(v.GetString("OLAKE_REPORT_URL")),
 
 		GitOpsSecretsRefreshInterval:   v.GetDuration("OLAKE_GITOPS_SECRETS_REFRESH_INTERVAL"),
 		GitOpsSecretsAWSRegion:         strings.TrimSpace(v.GetString("OLAKE_GITOPS_SECRETS_AWS_REGION")),

@@ -56,6 +56,7 @@ import {
 	useDestinationVersions,
 	useDestinationSpec,
 	useCreateDestination,
+	useDestinationReport,
 	useTestDestinationConnection,
 } from "../hooks"
 import { DestinationConfig, ExtendedDestination } from "../types"
@@ -112,6 +113,7 @@ const CreateDestination: React.FC = () => {
 	const versions = versionsData?.version ?? []
 	const createDestinationMutation = useCreateDestination()
 	const testDestinationMutation = useTestDestinationConnection()
+	const destinationReport = useDestinationReport("create")
 
 	// Fetch spec via TanStack Query
 	const {
@@ -278,6 +280,7 @@ const CreateDestination: React.FC = () => {
 				message: testResult.data?.connection_result.message || "",
 				logs: testResult.data?.logs || [],
 			})
+			destinationReport.recordFailure(newDestinationData)
 			setShowFailureModal(true)
 		}
 	}
@@ -601,6 +604,7 @@ const CreateDestination: React.FC = () => {
 				onEdit={() => setShowFailureModal(false)}
 				connectionType="destination"
 				testConnectionError={testConnectionError}
+				report={destinationReport.report}
 			/>
 			<EntitySavedModal
 				open={showEntitySavedModal}

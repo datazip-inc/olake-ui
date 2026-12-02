@@ -1790,6 +1790,142 @@
                 }
             }
         },
+        "/api/v1/project/{projectid}/reports": {
+            "post": {
+                "description": "Mask credentials in the issue report and send it to the OLake maintainers.",
+                "tags": [
+                    "Reports"
+                ],
+                "summary": "Send an issue report",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "project id (default is 123)",
+                        "name": "projectid",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "report data",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.ReportRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/dto.JSONResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/dto.ReportSentResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "failed to validate request",
+                        "schema": {
+                            "$ref": "#/definitions/dto.Error400Response"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/dto.Error401Response"
+                        }
+                    },
+                    "413": {
+                        "description": "payload too large",
+                        "schema": {
+                            "$ref": "#/definitions/dto.Error413Response"
+                        }
+                    },
+                    "502": {
+                        "description": "failed to send report",
+                        "schema": {
+                            "$ref": "#/definitions/dto.Error502Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/project/{projectid}/reports/preview": {
+            "post": {
+                "description": "Return the issue report exactly as it would be sent to OLake, with credentials masked.",
+                "tags": [
+                    "Reports"
+                ],
+                "summary": "Preview an issue report",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "project id (default is 123)",
+                        "name": "projectid",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "report data",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.ReportRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/dto.JSONResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/dto.Report"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "failed to validate request",
+                        "schema": {
+                            "$ref": "#/definitions/dto.Error400Response"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/dto.Error401Response"
+                        }
+                    },
+                    "413": {
+                        "description": "payload too large",
+                        "schema": {
+                            "$ref": "#/definitions/dto.Error413Response"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/project/{projectid}/settings": {
             "get": {
                 "description": "Retrieve the settings for a specific project.",
@@ -3505,6 +3641,19 @@
                 }
             }
         },
+        "dto.Error502Response": {
+            "type": "object",
+            "properties": {
+                "message": {
+                    "type": "string",
+                    "example": "failed to send report"
+                },
+                "success": {
+                    "type": "boolean",
+                    "example": false
+                }
+            }
+        },
         "dto.JSONResponse": {
             "type": "object",
             "properties": {
@@ -3823,6 +3972,189 @@
                 }
             }
         },
+        "dto.Report": {
+            "type": "object",
+            "properties": {
+                "arch": {
+                    "type": "string",
+                    "example": "amd64"
+                },
+                "attempt": {
+                    "type": "integer",
+                    "example": 3
+                },
+                "catalog_type": {
+                    "type": "string",
+                    "example": "glue"
+                },
+                "config": {
+                    "type": "object"
+                },
+                "connector_type": {
+                    "description": "What failed and where.",
+                    "type": "string",
+                    "example": "iceberg"
+                },
+                "connector_version": {
+                    "type": "string",
+                    "example": "v0.2.7"
+                },
+                "contact": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string",
+                    "example": "2026-11-27T10:00:00Z"
+                },
+                "deployment": {
+                    "type": "string",
+                    "example": "docker"
+                },
+                "error_message": {
+                    "description": "Evidence, with credentials masked.",
+                    "type": "string"
+                },
+                "flow": {
+                    "type": "string",
+                    "example": "create"
+                },
+                "id": {
+                    "type": "string",
+                    "example": "rpt_76cb9aeb02f8"
+                },
+                "install_id": {
+                    "description": "Install details.",
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string",
+                    "example": "destination_test_connection"
+                },
+                "logs": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.ReportLogEntry"
+                    }
+                },
+                "note": {
+                    "description": "Written by the user.",
+                    "type": "string"
+                },
+                "olake_ui_version": {
+                    "type": "string"
+                },
+                "os": {
+                    "type": "string",
+                    "example": "linux"
+                },
+                "storage_mode": {
+                    "type": "string",
+                    "example": "nfs"
+                },
+                "test_driver": {
+                    "description": "TestDriver is the source driver whose image ran the test, tagged with ConnectorVersion: the\njob's source during job creation, otherwise the default driver the server picks.",
+                    "type": "string",
+                    "example": "postgres"
+                }
+            }
+        },
+        "dto.ReportLogEntry": {
+            "type": "object",
+            "properties": {
+                "level": {
+                    "type": "string",
+                    "example": "error"
+                },
+                "message": {
+                    "type": "string"
+                },
+                "time": {
+                    "type": "string",
+                    "example": "2026-11-27T10:00:00Z"
+                }
+            }
+        },
+        "dto.ReportRequest": {
+            "type": "object",
+            "required": [
+                "config",
+                "connector_type",
+                "connector_version",
+                "flow",
+                "kind"
+            ],
+            "properties": {
+                "attempt": {
+                    "description": "Attempt counts the failed test connections on this page, including this one.",
+                    "type": "integer",
+                    "minimum": 0,
+                    "example": 3
+                },
+                "config": {
+                    "type": "string",
+                    "example": "{\"writer\":{\"catalog_type\":\"glue\"}}"
+                },
+                "connector_type": {
+                    "type": "string",
+                    "example": "iceberg"
+                },
+                "connector_version": {
+                    "type": "string",
+                    "example": "v0.2.7"
+                },
+                "contact": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "example": "jane@example.com"
+                },
+                "error_message": {
+                    "type": "string",
+                    "example": "failed to load catalog: AccessDenied"
+                },
+                "flow": {
+                    "description": "Flow is the page the failure happened on: creating or editing a destination, or creating a job.",
+                    "type": "string",
+                    "enum": [
+                        "create",
+                        "edit",
+                        "job_create"
+                    ],
+                    "example": "create"
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "destination_test_connection"
+                    ],
+                    "example": "destination_test_connection"
+                },
+                "logs": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.ReportLogEntry"
+                    }
+                },
+                "note": {
+                    "type": "string",
+                    "maxLength": 2000,
+                    "example": "Trying to connect to Glue in another account"
+                },
+                "source_type": {
+                    "description": "SourceType is the job's source when the destination is tested during job creation. The\ndestination test runs inside that source's driver image.",
+                    "type": "string",
+                    "example": "postgres"
+                }
+            }
+        },
+        "dto.ReportSentResponse": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "example": "rpt_76cb9aeb02f8"
+                }
+            }
+        },
         "dto.SourceDataItem": {
             "type": "object",
             "properties": {
@@ -4070,11 +4402,11 @@
                 },
                 "frequency": {
                     "type": "string",
-                    "example": "0 */12 * * *"
+                    "example": "0 */6 * * *"
                 },
                 "name": {
                     "type": "string",
-                    "example": "my-sync-job-updated"
+                    "example": "my-sync-job"
                 },
                 "selected_streams_config": {
                     "type": "string"

@@ -50,6 +50,12 @@ type Error500Response struct {
 	Message string `json:"message" example:"Internal server error"`
 }
 
+// Error502Response represents a 502 Bad Gateway error: an upstream OLake service failed
+type Error502Response struct {
+	Success bool   `json:"success" example:"false"`
+	Message string `json:"message" example:"failed to send report"`
+}
+
 type SpecResponse struct {
 	Version string      `json:"version,omitempty" example:"v0.2.7"`
 	Type    string      `json:"type,omitempty" example:"postgres"`
