@@ -91,7 +91,7 @@ services:
       - 9001:9001
       - 9000:9000
     volumes:
-      - ./data/minio-data:/data
+      - minio-data:/data
     command: [ "server", "/data", "--console-address", ":9001" ]
 
   mc:
@@ -133,7 +133,7 @@ services:
     ports:
       - 5432:5432
     volumes:
-      - ./data/postgres-data:/var/lib/postgresql/data
+      - postgres-data:/var/lib/postgresql/data
     command: postgres -c max_connections=300
 
   hive-metastore:

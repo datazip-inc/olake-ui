@@ -40,7 +40,7 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
         with:
-          # The tests mount the whole checkout into a privileged container; keep the token out of .git/config.
+          # Nothing here needs to push; keep the token out of .git/config.
           persist-credentials: false
 
       - name: Set up Go
@@ -52,6 +52,45 @@ jobs:
         working-directory: ./server
         run: go mod download
 
-      - name: Run Docker In Docker Container Tests
-        working-directory: ./server
-        run: go test -v ./tests -timeout 0 -run 'TestDinDIntegration'
+      # Playwright runs on the runner and drives the UI at localhost:8000.
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install pnpm
+        run: npm install -g pnpm@11.24.0
+
+      # Buildx with the Actions cache, as in olake-go, so the UI image build reuses layers from
+      # earlier runs. ghaction-github-runtime exposes the cache token on self-hosted runners.
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Expose the Actions cache to Buildx
+        uses: crazy-max/ghaction-github-runtime@v3
+
+      # Builds the UI image, starts the source, destination and OLake stacks on the runner's own
+      # Docker in parallel, then runs `go test`. See the integration test targets in the Makefile.
+      - name: Run integration tests
+        env:
+          TELEMETRY_DISABLED: "true"
+        run: >-
+          make test.integration
+          UI_IMAGE_BUILD="docker buildx build --progress=plain
+          --cache-from type=gha,scope=olake-ui
+          --cache-to type=gha,mode=max,scope=olake-ui
+          --load"
+
+      - name: Show container state and logs
+        if: failure()
+        run: |
+          docker ps -a
+          for c in $(docker ps -aq); do
+            echo "::group::$(docker inspect -f '{{.Name}}' "$c")"
+            docker logs --tail 200 "$c" 2>&1
+            echo "::endgroup::"
+          done
+
+      - name: Remove the test stacks
+        if: always()
+        run: make test.stack.down

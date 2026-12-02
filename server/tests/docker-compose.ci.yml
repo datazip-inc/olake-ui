@@ -1,10 +1,14 @@
-# CI only. The integration test merges this over the OLake compose file
-# (see test_utils.go). Test installs are throwaway, so they must not send
-# usage telemetry. Setting TELEMETRY_DISABLED on these two services turns it
-# off for the UI server (and so the browser, which gets no telemetry id), the
-# worker, and the connector containers the worker starts with its env.
+# Integration tests only. `make test.olake.up` merges this over the OLake compose file.
 services:
   olake-ui:
+    # The image `make test.ui.image` builds from this checkout, so the test covers local changes.
+    # Never pull it: no registry has this tag.
+    image: olakego/ui:local
+    pull_policy: never
+    # Test installs are throwaway, so they must not send usage telemetry. Setting
+    # TELEMETRY_DISABLED on these two services turns it off for the UI server (and so the
+    # browser, which gets no telemetry id), the worker, and the connector containers the worker
+    # starts with its env.
     environment:
       TELEMETRY_DISABLED: "true"
   temporal-worker:

@@ -11,6 +11,8 @@
 import { SourceConnector } from "../enums"
 import { SourceFormConfig } from "../types/PageConfig.types"
 
+import { TEST_SERVICES_HOST } from "./constants"
+
 /**
  * PostgreSQL Source Configuration Template
  * Based on the actual Postgres connector schema
@@ -195,7 +197,7 @@ export const createGenericSourceConfig = (
  * Test data configurations for E2E tests
  */
 export const POSTGRES_SOURCE_CONFIG = {
-	host: "172.17.0.2",
+	host: TEST_SERVICES_HOST,
 	database: "postgres",
 	username: "postgres",
 	password: "secret1234",
@@ -203,7 +205,7 @@ export const POSTGRES_SOURCE_CONFIG = {
 } as const
 
 export const MONGODB_SOURCE_CONFIG = {
-	host: "172.17.0.2",
+	host: TEST_SERVICES_HOST,
 	database: "test_db",
 	username: "admin",
 	password: "password",
