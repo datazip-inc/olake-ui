@@ -25,7 +25,7 @@ OLake-UI offers an intuitive web interface to configure, monitor, and manage you
 
 ## Running with Docker Compose
 
-This Docker Compose setup provides a comprehensive environment(OLake UI, Temporal worker, Temporal service, and dependencies) for demonstrating and exploring OLake's capabilities. This is the recommended way to get started for local development or evaluation.
+This Docker Compose setup provides a comprehensive environment (OLake UI, Temporal worker, Temporal service, Fusion for Maintenance, and dependencies) for demonstrating and exploring OLake's capabilities. This is the recommended way to get started for local development or evaluation.
 
 ### Prerequisites
 
@@ -37,7 +37,16 @@ This Docker Compose setup provides a comprehensive environment(OLake UI, Tempora
 
 1. **One-Command Setup:**
 
-   Choose the setup that matches your use case:
+   Choose the setup that matches your use case. Two switches decide what runs, each `1` (on) or `0` (off):
+   `ENABLE_INGESTION` (sources, destinations, jobs; default `1`) and `ENABLE_FUSION` (Maintenance: Iceberg
+   compaction with Fusion; default `0`). Use `1`/`0`, not `true`/`false`: Docker Compose stops with
+   `strconv.Atoi: parsing "true"` otherwise.
+
+   **Ingestion and Maintenance (recommended)**
+
+   ```sh
+   curl -sSL https://raw.githubusercontent.com/datazip-inc/olake-ui/master/docker-compose-v1.yml | ENABLE_FUSION=1 docker compose -f - up -d
+   ```
 
    **Ingestion only**
 
@@ -45,11 +54,13 @@ This Docker Compose setup provides a comprehensive environment(OLake UI, Tempora
    curl -sSL https://raw.githubusercontent.com/datazip-inc/olake-ui/master/docker-compose-v1.yml | docker compose -f - up -d
    ```
 
-   **Ingestion and Maintenance**
+   **Maintenance only** (no Temporal or worker containers; add your Iceberg catalogs in OLake UI)
 
    ```sh
-   curl -sSL https://raw.githubusercontent.com/datazip-inc/olake-ui/master/docker-compose-v1.yml | ENABLE_OPTIMIZATION="true" docker compose --profile fusion -f - up -d
+   curl -sSL https://raw.githubusercontent.com/datazip-inc/olake-ui/master/docker-compose-v1.yml | ENABLE_FUSION=1 ENABLE_INGESTION=0 docker compose -f - up -d
    ```
+
+   Maintenance creates a local Kind cluster named `fusion-cluster` for the Spark optimizer.
 
 2. **Access the services:**
 
@@ -129,10 +140,17 @@ curl -sSL https://raw.githubusercontent.com/datazip-inc/olake-ui/master/docker-c
 docker ps -aq --filter name=fusion-cluster \
 | xargs -r docker rm -f; \
 curl -sSL https://raw.githubusercontent.com/datazip-inc/olake-ui/master/docker-compose-v1.yml \
-| docker compose --profile fusion -f - down && \
+| ENABLE_FUSION=1 docker compose -f - down && \
 curl -sSL https://raw.githubusercontent.com/datazip-inc/olake-ui/master/docker-compose-v1.yml \
-| ENABLE_OPTIMIZATION="true" docker compose --profile fusion -f - up -d
+| ENABLE_FUSION=1 docker compose -f - up -d
 ```
+
+For **Maintenance only**, add `ENABLE_INGESTION=0` next to `ENABLE_FUSION=1` in both commands.
+
+**Upgrading from `--profile fusion`:** older versions of this file turned Maintenance on with
+`ENABLE_OPTIMIZATION="true" docker compose --profile fusion`. That command still runs, but it now starts
+without Fusion and the Maintenance pages disappear. Use `ENABLE_FUSION=1` as shown above instead. Your
+catalogs and table settings are kept: they live in Postgres and in your Iceberg tables.
 
 **Note**: Your data and configurations will be preserved as they are stored in persistent volumes and the `olake-data` directory.
 

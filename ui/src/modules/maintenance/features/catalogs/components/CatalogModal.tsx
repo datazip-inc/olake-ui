@@ -19,6 +19,7 @@ import {
 	handleSpecResponse,
 	formatApiErrorMessage,
 } from "@/common/utils"
+import { useIngestionEnabled } from "@/core/platform/hooks/useIngestionStatus"
 
 import {
 	useCatalogDetails,
@@ -86,10 +87,12 @@ const CatalogModal: React.FC<CatalogModalProps> = ({
 	const [selectedIcebergDestinationId, setSelectedIcebergDestinationId] =
 		useState<string | null>(null)
 	const navigate = useNavigate()
+	// Fusion-only installs have no OLake destinations to import a catalog from
+	const ingestionEnabled = useIngestionEnabled()
 	const {
 		data: icebergDestinations = [],
 		isLoading: loadingIcebergDestinations,
-	} = useIcebergDestinations(open && !isEditMode)
+	} = useIcebergDestinations(open && !isEditMode && ingestionEnabled)
 	const icebergDestinationOptions = icebergDestinations.map(destination => ({
 		value: destination.id.toString(),
 		label: getLabelWithTooltip(destination.name),

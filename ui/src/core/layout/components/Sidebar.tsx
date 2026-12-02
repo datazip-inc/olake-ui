@@ -69,7 +69,7 @@ const Sidebar: React.FC<{
 			) : (
 				<div className="flex items-center justify-between pl-4 pr-4 pt-6">
 					<Link
-						to="/jobs"
+						to="/"
 						className="mb-3 flex items-center gap-2"
 					>
 						<img

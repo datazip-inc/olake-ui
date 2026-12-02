@@ -10,6 +10,7 @@ import { ErrorBoundary } from "@/common/components"
 import { useAuthStore } from "@/core/auth/stores/authStore"
 import Layout from "@/core/layout"
 import { buildProtectedChildren } from "@/core/modules/buildRoutes"
+import HomeRedirect from "@/core/modules/HomeRedirect"
 import { moduleRegistry } from "@/core/modules/registry"
 
 // eslint-disable-next-line react-refresh/only-export-components
@@ -74,12 +75,7 @@ const protectedRoutes = [
 		children: [
 			{
 				index: true,
-				element: (
-					<Navigate
-						to="/jobs"
-						replace
-					/>
-				),
+				element: <HomeRedirect />,
 			},
 			...buildProtectedChildren(moduleRegistry),
 			{
@@ -88,12 +84,7 @@ const protectedRoutes = [
 			},
 			{
 				path: "*",
-				element: (
-					<Navigate
-						to="/jobs"
-						replace
-					/>
-				),
+				element: <HomeRedirect />,
 			},
 		],
 	},

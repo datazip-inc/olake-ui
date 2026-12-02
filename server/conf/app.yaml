@@ -47,6 +47,10 @@ OLAKE_SECRET_KEY: ""
 # Prometheus metrics endpoint, by default disabled. METRICS_ENABLED=false disables the route entirely (404).
 METRICS_ENABLED: false
 
+# Ingestion module (sources, destinations, jobs). false = Fusion-only install: OLake-UI does not
+# connect to Temporal and does not serve the ingestion APIs.
+ENABLE_INGESTION: true
+
 # Optimization module configuration
 ENABLE_OPTIMIZATION: false
 OPTIMIZATION_BASE_URL: http://127.0.0.1:1630
