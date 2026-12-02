@@ -106,23 +106,18 @@ DESTINATION_SERVICES := minio mc postgres spark-iceberg
 # CI swaps in a buildx build that reuses the GitHub Actions cache.
 UI_IMAGE_BUILD ?= docker build
 
-# How connector containers reach the ports the stacks publish on the Docker host (see
-# ui/tests/utils/constants.ts): the bridge gateway on Linux, host.docker.internal on Docker Desktop.
-TEST_SERVICES_HOST ?= $(if $(filter Darwin,$(shell uname -s)),host.docker.internal,172.17.0.1)
-export TEST_SERVICES_HOST
-
-.PHONY: test.ui.image test.source.up test.destination.up test.olake.up test.playwright.install \
+.PHONY: test.ui.image test.source.up test.destination.up test.olake.up test.ui.deps \
 	test.stack.up test.stack.down test.integration
 
 test.ui.image:
 	$(UI_IMAGE_BUILD) -t olakego/ui:local .
 
-# Source postgres. Ready once its entrypoint has created the olake_slot replication slot.
+# Source postgres. Ready once it takes TCP connections: the temporary server of its first-boot
+# init listens only on the unix socket.
 test.source.up:
 	$(SOURCE_COMPOSE) up -d
 	@for i in $$(seq 1 90); do \
-		docker exec olake_postgres-test psql -U postgres -tAc \
-			"SELECT 1 FROM pg_replication_slots WHERE slot_name = 'olake_slot'" 2>/dev/null | grep -q 1 && \
+		docker exec olake_postgres-test pg_isready -q -h localhost -U postgres && \
 			{ echo "source postgres ready"; exit 0; }; \
 		sleep 2; \
 	done; echo "source postgres not ready"; $(SOURCE_COMPOSE) logs; exit 1
@@ -146,13 +141,14 @@ test.olake.up: test.ui.image
 		sleep 2; \
 	done; echo "olake ui not ready"; $(OLAKE_COMPOSE) logs; exit 1
 
-test.playwright.install:
-	cd ui && pnpm install --frozen-lockfile && pnpm exec playwright install --with-deps chromium
+# node_modules for the Playwright run. The browser comes from the Playwright image the test runs in.
+test.ui.deps:
+	cd ui && pnpm install --frozen-lockfile
 
-# The three stacks and the browser install do not depend on each other, so they run in parallel.
+# The three stacks and the UI dependencies do not depend on each other, so they run in parallel.
 test.stack.up:
 	@$(MAKE) --no-print-directory -j4 \
-		test.source.up test.destination.up test.olake.up test.playwright.install
+		test.source.up test.destination.up test.olake.up test.ui.deps
 
 test.stack.down:
 	$(OLAKE_COMPOSE) down --volumes --remove-orphans

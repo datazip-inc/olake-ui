@@ -27,11 +27,8 @@ func TestIntegration(t *testing.T) {
 	ExecuteQuery(ctx, t, "clean", sourceHost, sourcePort)
 	ExecuteQuery(ctx, t, "add", sourceHost, sourcePort)
 
-	// TEST_SERVICES_HOST, which the connector configs in the spec use, comes from the Makefile.
 	t.Log("Executing Playwright tests...")
-	runCommand(ctx, t, filepath.Join(root, "ui"),
-		[]string{"PLAYWRIGHT_TEST_BASE_URL=http://localhost:8000", "DEBUG=pw:api"},
-		"pnpm", "exec", "playwright", "test", playwrightSpec)
+	runPlaywright(ctx, t, filepath.Join(root, "ui"), playwrightSpec)
 	t.Log("Playwright tests passed successfully.")
 
 	// wait before verifying iceberg data

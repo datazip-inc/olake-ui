@@ -5,10 +5,12 @@ package tests
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/apache/spark-connect-go/v35/spark/sql"
@@ -45,6 +47,50 @@ func projectRoot(t *testing.T) string {
 	root, err := filepath.Abs(filepath.Join("..", ".."))
 	require.NoError(t, err, "could not determine project root")
 	return root
+}
+
+// servicesHost is where containers reach the ports the test stacks publish on the Docker host:
+// the default bridge's gateway on Linux, host.docker.internal on Docker Desktop. Both the
+// Playwright container and the connector containers the worker starts use it.
+// TEST_SERVICES_HOST overrides it, for a Docker with a different bridge network.
+func servicesHost() string {
+	if host := os.Getenv("TEST_SERVICES_HOST"); host != "" {
+		return host
+	}
+	if runtime.GOOS == "darwin" {
+		return "host.docker.internal"
+	}
+	return "172.17.0.1"
+}
+
+// playwrightImage is the official Playwright image for the @playwright/test version the UI
+// installed. Its browser and system libraries match that version, so the test does not depend
+// on which OS the machine runs (Playwright has no build of its browsers for every distro).
+func playwrightImage(t *testing.T, uiDir string) string {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(uiDir, "node_modules", "@playwright", "test", "package.json"))
+	require.NoError(t, err, "@playwright/test is not installed; run `make test.ui.deps`")
+	var pkg struct {
+		Version string `json:"version"`
+	}
+	require.NoError(t, json.Unmarshal(raw, &pkg), "could not read the @playwright/test version")
+	return fmt.Sprintf("mcr.microsoft.com/playwright:v%s-noble", pkg.Version)
+}
+
+// runPlaywright runs one spec in the Playwright image against the UI at servicesHost:8000.
+// It runs as the calling user so the files it writes under ui/ stay theirs.
+func runPlaywright(ctx context.Context, t *testing.T, uiDir, spec string) {
+	t.Helper()
+	host := servicesHost()
+	runCommand(ctx, t, uiDir, nil, "docker", "run", "--rm", "--ipc=host",
+		"--user", fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid()),
+		"-v", uiDir+":/ui", "-w", "/ui",
+		"-e", "HOME=/tmp",
+		"-e", "PLAYWRIGHT_TEST_BASE_URL=http://"+host+":8000",
+		"-e", "TEST_SERVICES_HOST="+host,
+		"-e", "DEBUG=pw:api",
+		playwrightImage(t, uiDir),
+		"./node_modules/.bin/playwright", "test", spec)
 }
 
 // runCommand runs a command and streams its output into the `go test -v` output.
