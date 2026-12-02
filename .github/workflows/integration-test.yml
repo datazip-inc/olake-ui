@@ -32,7 +32,7 @@ jobs:
 
   integration-tests:
     needs: approve
-    runs-on: 32gb-runner
+    runs-on: 16gb-runner
     # "Re-run failed jobs" does not re-run `approve`, so ask for approval again here.
     environment: ${{ github.event_name == 'pull_request' && needs.approve.outputs.attempt != github.run_attempt && !(github.head_ref == 'staging' && github.base_ref == 'master' && github.event.pull_request.head.repo.full_name == github.repository) && 'integration_tests' || '' }}
     timeout-minutes: 30
