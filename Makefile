@@ -123,10 +123,13 @@ test.source.up:
 	done; echo "source postgres not ready"; $(SOURCE_COMPOSE) logs; exit 1
 
 # Iceberg JDBC catalog (postgres), minio and Spark Connect. The test queries Spark at the end.
+# Spark Connect downloads its packages before it listens, so probe the port inside the container:
+# the published port on the host accepts connections (Docker's proxy) before the server is up.
 test.destination.up:
 	$(DESTINATION_COMPOSE) up -d $(DESTINATION_SERVICES)
-	@for i in $$(seq 1 120); do \
-		nc -z localhost 15002 2>/dev/null && { echo "spark connect ready"; exit 0; }; \
+	@for i in $$(seq 1 150); do \
+		docker exec spark-iceberg bash -c 'exec 3<>/dev/tcp/127.0.0.1/15002' 2>/dev/null && \
+			{ echo "spark connect ready"; exit 0; }; \
 		sleep 2; \
 	done; echo "spark connect not ready"; $(DESTINATION_COMPOSE) logs spark-iceberg; exit 1
 
