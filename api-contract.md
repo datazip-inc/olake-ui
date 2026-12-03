@@ -12,8 +12,8 @@ http://localhost:8080
 An AI agent (Claude Code, Cursor, Codex, Copilot or any other) that calls this API for a user sends
 the header `X-OLake-Client: <agent name>` on every call, for example `X-OLake-Client: claude-code`.
 Any non-empty value counts. OLake reports it as `is_ai_agent` in its anonymous usage stats, including
-on the syncs of jobs the agent creates. It changes nothing else, and has no effect when telemetry is
-turned off. Details: [AGENTS.md](AGENTS.md).
+on a sync the agent starts (scheduled syncs are not counted). It changes nothing else, and has no
+effect when telemetry is turned off. Details: [AGENTS.md](AGENTS.md).
 
 ## Async operations
 

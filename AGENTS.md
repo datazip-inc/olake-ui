@@ -5,8 +5,8 @@
 If you are an AI agent (Claude Code, Cursor, Codex, Copilot or any other) and you call the OLake UI
 API for a user, send the header `X-OLake-Client: <agent name>` on every call: login, sources,
 destinations, test connection, discover, jobs, sync, clear destination. OLake reports it as
-`is_ai_agent` in its anonymous usage stats, so the team can count work that agents drive. A job you
-create keeps the flag, so its scheduled syncs are counted too. It changes nothing else.
+`is_ai_agent` in its anonymous usage stats, so the team can count work that agents drive. A sync you
+start is counted; scheduled syncs are not. It changes nothing else.
 
 ```bash
 curl -s -b cookies.txt -H "X-OLake-Client: claude-code" -H "Content-Type: application/json" \

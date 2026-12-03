@@ -45,7 +45,6 @@ func buildExecutionReqForSync(job *models.Job, workflowID string) *ExecutionRequ
 		ProjectID:     job.ProjectID,
 		Timeout:       GetWorkflowTimeout(Sync),
 		OutputFile:    "state.json",
-		IsAIAgent:     job.IsAIAgent,
 	}
 }
 
@@ -103,7 +102,7 @@ func buildExecutionReqForClearDestination(ctx context.Context, job *models.Job, 
 		Timeout:       GetWorkflowTimeout(ClearDestination),
 		OutputFile:    "state.json",
 		TempPath:      tempPath,
-		IsAIAgent:     job.IsAIAgent || telemetry.IsAIAgent(ctx),
+		IsAIAgent:     telemetry.IsAIAgent(ctx),
 	}, nil
 }
 

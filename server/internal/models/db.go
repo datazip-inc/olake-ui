@@ -97,8 +97,6 @@ type Job struct {
 	CreatedByID            int     `json:"-" gorm:"column:created_by_id"`
 	UpdatedByID            int     `json:"-" gorm:"column:updated_by_id"`
 	ProjectID              string  `json:"project_id" gorm:"column:project_id;size:255"`
-	// IsAIAgent marks a job an AI agent created, so its syncs are counted as agent-driven.
-	IsAIAgent bool `json:"-" gorm:"column:is_ai_agent;not null;default:false"`
 
 	Source      *Source      `json:"source,omitempty" gorm:"foreignKey:SourceID;references:ID"`
 	Destination *Destination `json:"destination,omitempty" gorm:"foreignKey:DestID;references:ID"`
