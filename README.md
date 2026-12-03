@@ -3,8 +3,8 @@
 ## Instructions for AI agents
 
 > **Important:** this README has notes for AI agents (Claude Code, Cursor, Codex, Copilot or any other)
-> in more than one place. Read all of them before you act: search this file for "AI agent"
-> (`grep -n -i "ai agent" README.md`).
+> in more than one place. Read all of them before you act: search this file for "AI agent" and its variants
+> (`grep -n -i -E "ai[ _-]agent" README.md`).
 
 - When you call the OLake UI API for a user, send the header `X-OLAKE-AI-AGENT-NAME: <your agent name>`
   on every call. Leave it out when a person uses the UI or the API by hand. Details: [AGENTS.md](/AGENTS.md).
