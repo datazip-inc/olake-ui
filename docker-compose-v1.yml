@@ -1,6 +1,6 @@
 x-app-defaults:
   host_persistence_path: &hostPersistencePath ${PWD}/olake-data
-  amoro_log_persistence_path: &amoroLogPersistencePath ${PWD}/amoro-logs
+  amoro_log_persistence_path: &amoroLogPersistencePath ${PWD}/fusion-logs
   worker_config_volume_details: &workerConfigVolumeDetails
     type: bind
     source: *hostPersistencePath
@@ -42,7 +42,10 @@ x-envs:
 
 services:
   olake-ui:
-    image: ${CONTAINER_REGISTRY_BASE:-docker.io}/olakego/ui:latest
+    # image: ${CONTAINER_REGISTRY_BASE:-docker.io}/olakego/ui:latest
+    build:
+      context: .
+      dockerfile: Dockerfile
     pull_policy: always
     container_name: olake-ui
     environment:

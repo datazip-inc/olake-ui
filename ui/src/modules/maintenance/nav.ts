@@ -45,8 +45,8 @@ export const maintenanceNavModule: NavModule = {
 	icon: ArrowsInCardinalIcon,
 	badge: "New",
 	items: [
-		{ path: "/maintenance/tables", label: "Tables", icon: TableIcon },
 		{ path: "/maintenance/catalogs", label: "Catalogs", icon: FolderIcon },
+		{ path: "/maintenance/tables", label: "Tables", icon: TableIcon },
 	],
 	getBreadcrumbTrail: matchBreadcrumbs,
 }

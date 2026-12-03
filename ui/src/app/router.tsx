@@ -12,6 +12,7 @@ import Layout from "@/core/layout"
 import { buildProtectedChildren } from "@/core/modules/buildRoutes"
 import HomeRedirect from "@/core/modules/HomeRedirect"
 import { moduleRegistry } from "@/core/modules/registry"
+import SettingsGate from "@/core/settings/components/SettingsGate"
 
 // eslint-disable-next-line react-refresh/only-export-components
 const RootHandler = () => {
@@ -79,8 +80,13 @@ const protectedRoutes = [
 			},
 			...buildProtectedChildren(moduleRegistry),
 			{
-				path: "settings",
-				element: <lazyComponents.SystemSettings />,
+				element: <SettingsGate />,
+				children: [
+					{
+						path: "settings",
+						element: <lazyComponents.SystemSettings />,
+					},
+				],
 			},
 			{
 				path: "*",

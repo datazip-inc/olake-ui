@@ -28,7 +28,15 @@ const Sidebar: React.FC<{
 	onLogout: () => void
 	onOpenUpdates: () => void
 	navModules: NavModule[]
-}> = ({ collapsed, onToggle, onLogout, onOpenUpdates, navModules }) => {
+	showSettings: boolean
+}> = ({
+	collapsed,
+	onToggle,
+	onLogout,
+	onOpenUpdates,
+	navModules,
+	showSettings,
+}) => {
 	const { pathname } = useLocation()
 
 	const [openModules, setOpenModules] = useState<Record<string, boolean>>(() =>
@@ -47,6 +55,10 @@ const Sidebar: React.FC<{
 		)
 
 	const navSections = [...new Set(navModules.map(m => m.section))]
+	// With a single module (standalone Ingestion or Fusion) its pages are listed directly,
+	// without the collapsible module group.
+	const singleModule = navModules.length === 1
+	const systemItems = showSettings ? SYSTEM_ITEMS : []
 
 	return (
 		<div
@@ -127,7 +139,7 @@ const Sidebar: React.FC<{
 								</div>
 							))}
 
-							{SYSTEM_ITEMS.map(({ path, label, icon: Icon }) => (
+							{systemItems.map(({ path, label, icon: Icon }) => (
 								<Tooltip
 									key={path}
 									title={label}
@@ -165,39 +177,56 @@ const Sidebar: React.FC<{
 					<>
 						{navSections.map(section => (
 							<div key={section}>
-								<p className="mb-2 text-[12px] font-medium leading-5 text-olake-icon-muted">
-									{section}
-								</p>
+								{!singleModule && (
+									<p className="mb-2 text-[12px] font-medium leading-5 text-olake-icon-muted">
+										{section}
+									</p>
+								)}
 
 								{navModules
 									.filter(m => m.section === section)
-									.map(mod => (
-										<SidebarModuleGroup
-											key={mod.key}
-											mod={mod}
-											isOpen={openModules[mod.key] ?? false}
-											onToggle={() => toggleModule(mod.key)}
-										/>
-									))}
+									.map(mod =>
+										singleModule ? (
+											mod.items.map(({ path, label, icon }) => (
+												<SidebarNavItem
+													key={path}
+													path={path}
+													label={label}
+													icon={icon}
+													iconSize={16}
+													className="mb-2 h-8"
+												/>
+											))
+										) : (
+											<SidebarModuleGroup
+												key={mod.key}
+												mod={mod}
+												isOpen={openModules[mod.key] ?? false}
+												onToggle={() => toggleModule(mod.key)}
+											/>
+										),
+									)}
 							</div>
 						))}
 
 						{/* System section */}
-						<div>
-							<p className="mb-2 text-[12px] font-medium leading-5 text-olake-icon-muted">
-								System
-							</p>
-							{SYSTEM_ITEMS.map(({ path, label, icon }) => (
-								<SidebarNavItem
-									key={path}
-									path={path}
-									label={label}
-									icon={icon}
-									iconSize={16}
-									className="mb-2 h-8"
-								/>
-							))}
-						</div>
+						{systemItems.length > 0 && (
+							<div>
+								<p className="mb-2 text-[12px] font-medium leading-5 text-olake-icon-muted">
+									System
+								</p>
+								{systemItems.map(({ path, label, icon }) => (
+									<SidebarNavItem
+										key={path}
+										path={path}
+										label={label}
+										icon={icon}
+										iconSize={16}
+										className="mb-2 h-8"
+									/>
+								))}
+							</div>
+						)}
 
 						{/* Bottom: update card + logout */}
 						<div className="mt-auto">

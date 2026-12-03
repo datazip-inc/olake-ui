@@ -147,6 +147,12 @@ curl -sSL https://raw.githubusercontent.com/datazip-inc/olake-ui/master/docker-c
 
 For **Maintenance only**, add `ENABLE_INGESTION=0` next to `ENABLE_FUSION=1` in both commands.
 
+**Fusion run logs folder:** Maintenance keeps its run logs in `./fusion-logs` (older versions used `./amoro-logs`). When updating an existing setup, rename the folder once, before the `up` command, so earlier run logs stay visible on the Runs page:
+
+```bash
+mv amoro-logs fusion-logs
+```
+
 **Upgrading from `--profile fusion`:** older versions of this file turned Maintenance on with
 `ENABLE_OPTIMIZATION="true" docker compose --profile fusion`. That command still runs, but it now starts
 without Fusion and the Maintenance pages disappear. Use `ENABLE_FUSION=1` as shown above instead. Your
