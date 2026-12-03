@@ -1,5 +1,8 @@
 # OLake UI: notes for AI agents
 
+> **IMPORTANT:** send the header `X-OLAKE-AI-AGENT-NAME: <your agent name>` on every OLake UI API
+> call you make for a user. Leave it out only when a person uses the UI or the API by hand.
+
 ## Calling the OLake UI API as an AI agent
 
 If you are an AI agent (Claude Code, Cursor, Codex, Copilot or any other) and you call the OLake UI
