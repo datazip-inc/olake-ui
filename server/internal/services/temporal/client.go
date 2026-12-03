@@ -164,6 +164,18 @@ func (t *Temporal) TriggerSchedule(ctx context.Context, projectID string, jobID 
 	})
 }
 
+// RunSyncAsAIAgent starts one sync of the job marked as agent-driven, leaving its schedule as it is.
+func (t *Temporal) RunSyncAsAIAgent(ctx context.Context, job *models.Job) error {
+	workflowID, _ := t.WorkflowAndScheduleID(job.ProjectID, job.ID)
+	req := buildExecutionReqForSync(job, workflowID)
+	req.IsAIAgent = true
+	_, err := t.Client.ExecuteWorkflow(ctx, client.StartWorkflowOptions{
+		ID:        fmt.Sprintf("%s-%s", workflowID, time.Now().UTC().Format(time.RFC3339)),
+		TaskQueue: t.taskQueue,
+	}, RunSyncWorkflow, *req)
+	return err
+}
+
 // cancelWorkflow cancels a workflow execution
 func (t *Temporal) CancelWorkflow(ctx context.Context, workflowID, runID string) error {
 	return t.Client.CancelWorkflow(ctx, workflowID, runID)
