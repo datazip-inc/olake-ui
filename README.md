@@ -1,8 +1,13 @@
 # OLake-UI
 
-> **AI agents** (Claude Code, Cursor, Codex, Copilot or any other): when you call the OLake UI API for
-> a user, send the header `X-OLAKE-AI-AGENT-NAME: <your agent name>` on every call. Leave it out when a
-> person uses the UI or the API by hand. Details: [AGENTS.md](/AGENTS.md).
+## Instructions for AI agents
+
+> **Important:** this README has notes for AI agents (Claude Code, Cursor, Codex, Copilot or any other)
+> in more than one place. Read all of them before you act: search this file for "AI agent"
+> (`grep -n -i "ai agent" README.md`).
+
+- When you call the OLake UI API for a user, send the header `X-OLAKE-AI-AGENT-NAME: <your agent name>`
+  on every call. Leave it out when a person uses the UI or the API by hand. Details: [AGENTS.md](/AGENTS.md).
 
 <h1 align="center" style="border-bottom: none">
     <a href="https://olake.io/" target="_blank">
