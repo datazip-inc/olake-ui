@@ -1,77 +1,32 @@
 package tests
 
+// Helpers for TestIntegration. The stacks it runs against are started by `make test.stack.up`
+// on the machine's own Docker; see the integration test targets in the Makefile.
+
 import (
-	"bufio"
 	"context"
+	"encoding/json"
 	"fmt"
-	"io"
+	"os"
+	"os/exec"
 	"path/filepath"
-	"strings"
+	"runtime"
 	"testing"
-	"time"
 
 	"github.com/apache/spark-connect-go/v35/spark/sql"
 	"github.com/jmoiron/sqlx"
-	"github.com/moby/moby/api/types/container"
 	"github.com/stretchr/testify/require"
-	testcontainers "github.com/testcontainers/testcontainers-go"
-	"github.com/testcontainers/testcontainers-go/wait"
 )
 
 const (
-	// Install required tools during initial setup
-	setupToolsCmd = `
-        apt-get update && 
-        apt-get install -y curl postgresql-client dnsutils iputils-ping ncurses-bin ca-certificates gnupg lsb-release netcat-openbsd libatomic1 && 
-        curl -fsSL https://deb.nodesource.com/setup_22.x | bash - &&
-        apt-get install -y nodejs &&
-        npm install -g pnpm@11.24.0 &&
-        curl -fsSL https://download.docker.com/linux/ubuntu/gpg | gpg --dearmor -o /usr/share/keyrings/docker-archive-keyring.gpg &&
-        echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/docker-archive-keyring.gpg] https://download.docker.com/linux/ubuntu $(lsb_release -cs) stable" | tee /etc/apt/sources.list.d/docker.list > /dev/null &&
-        apt-get update &&
-        apt-get install -y docker-compose-plugin &&
-        update-ca-certificates
-    `
-
-	// Start postgres test infrastructure
-	startPostgresCmd = `
-        cd /mnt/server/tests &&
-        docker compose -p olake-source-test up -d &&
-        for i in $(seq 1 30); do
-            if docker exec olake_postgres-test psql -h localhost -U postgres -d postgres -c "SELECT 1" 2>/dev/null; then
-                echo "PostgreSQL ready."
-                break
-            fi
-            sleep 2
-        done &&
-        docker exec olake_postgres-test psql -U postgres -d postgres -c \
-            "SELECT slot_name, plugin, slot_type, active FROM pg_replication_slots WHERE slot_name = 'olake_slot';"
-    `
-
-	// Start destination services (iceberg stack)
-	startDestinationCmd = `
-        cd /mnt/server/tests &&
-        docker compose -p olake-destination-test -f docker-compose.destination.yml up -d minio mc postgres spark-iceberg &&
-        sleep 5 &&
-        docker compose -p olake-destination-test -f docker-compose.destination.yml ps
-    `
-
-	// Start OLake application
-	startOLakeCmd = `
-        cd /mnt && 
-        mkdir -p /mnt/olake-data && 
-        docker compose -f docker-compose.yml -f server/tests/docker-compose.ci.yml up -d && 
-        for i in $(seq 1 60); do
-            if curl -f http://localhost:8000/health 2>/dev/null || curl -f http://localhost:8000 2>/dev/null; then
-                echo "OLake UI ready."
-                break
-            fi
-            sleep 2
-        done
-    `
+	// Ports the test stacks publish on the Docker host.
+	sourceHost = "localhost"
+	sourcePort = "5433"
+	sparkHost  = "localhost"
+	sparkPort  = "15002"
 
 	// Fail the run if the stack would send telemetry. TELEMETRY_DISABLED comes
-	// from server/tests/docker-compose.ci.yml, not from this container's env.
+	// from server/tests/docker-compose.ci.yml, not from this process's env.
 	verifyTelemetryOffCmd = `
         for s in olake-ui olake-temporal-worker; do
             [ "$(docker exec $s printenv TELEMETRY_DISABLED)" = "true" ] || { echo "telemetry not disabled in $s"; exit 1; }
@@ -79,252 +34,84 @@ const (
         curl -sf http://localhost:8000/telemetry-id | grep -q '"user_id":""' || { echo "telemetry-id is not empty"; exit 1; }
     `
 
-	// Network setup
-	networkSetupCmd = `
-        docker network create olake-network || true &&
-        docker network connect olake-network olake-ui || true &&
-        docker network connect olake-network postgres || true &&
-        docker network connect olake-network olake_postgres-test || true
-    `
-
-	// Install Playwright and dependencies
-	installPlaywrightCmd = `
-        cd /mnt/ui &&
-        pnpm add -D @playwright/test &&
-        pnpm exec playwright install --with-deps chromium
-    `
-
-	// Run Playwright tests
-	runPlaywrightCmd = `
-        cd /mnt/ui &&
-        PLAYWRIGHT_TEST_BASE_URL=http://localhost:8000 DEBUG=pw:api npx playwright test tests/flows/job-end-to-end.spec.ts
-    `
+	playwrightSpec = "tests/flows/job-end-to-end.spec.ts"
 
 	icebergDB        = "postgres_iceberg_jdbc_job_postgres_public"
 	icebergCatalog   = "olake_iceberg"
 	currentTestTable = "postgres_test_table_olake"
 )
 
-func DinDTestContainer(t *testing.T) error {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
-	defer cancel()
-	projectRoot, err := filepath.Abs(filepath.Join("..", ".."))
-	if err != nil {
-		return fmt.Errorf("could not determine project root: %w", err)
-	}
-	t.Logf("Project root identified at: %s", projectRoot)
-
-	req := testcontainers.ContainerRequest{
-		Image: "ubuntu:22.04",
-		Env: map[string]string{
-			"DOCKER_TLS_CERTDIR":           "",
-			"TESTCONTAINERS_RYUK_DISABLED": "true",
-			"DEBIAN_FRONTEND":              "noninteractive",
-		},
-		HostConfigModifier: func(hc *container.HostConfig) {
-			hc.Privileged = true
-			hc.Binds = []string{
-				fmt.Sprintf("%s:/mnt:rw", projectRoot),
-			}
-			// Tmpfs mounts create temporary in-memory filesystems inside the container.
-			// These directories behave like RAM disks they exist only in memory (not on disk) and are automatically cleaned up when the container stops.
-			// This is useful for high-performance temporary storage.
-			// 70GB for docker and 15GB for shared memory space in Linux
-			hc.Tmpfs = map[string]string{
-				"/var/lib/docker": "size=70G",
-				"/dev/shm":        "size=10G",
-			}
-			hc.Resources.Memory = 22 * 1024 * 1024 * 1024 // 22GB
-			hc.ExtraHosts = append(hc.ExtraHosts, "host.docker.internal:host-gateway")
-		},
-		ConfigModifier: func(config *container.Config) {
-			config.WorkingDir = "/mnt"
-		},
-		ExposedPorts: []string{"8000/tcp", "2375/tcp", "5433/tcp", "15002/tcp"},
-		Cmd: []string{
-			"/bin/sh", "-c",
-			`set -e
-			apt-get update -y &&
-			apt-get install -y --no-install-recommends ca-certificates curl gnupg lsb-release iproute2 procps &&
-			apt-get install -y --no-install-recommends docker.io &&
-			mkdir -p /var/lib/docker /var/run/docker &&
-			exec dockerd --host=tcp://0.0.0.0:2375 --host=unix:///var/run/docker.sock
-			`,
-		},
-		WaitingFor: wait.ForExec([]string{"docker", "-H", "tcp://127.0.0.1:2375", "info"}).WithStartupTimeout(60 * time.Second).WithPollInterval(1 * time.Second),
-	}
-
-	ctr, err := testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{
-		ContainerRequest: req,
-		Started:          true,
-	})
-	if err != nil {
-		return fmt.Errorf("failed to start DinD container: %w", err)
-	}
-
-	// container host
-	host, err := ctr.Host(ctx)
-	if err != nil {
-		return fmt.Errorf("failed to get host: %w", err)
-	}
-
-	// postgres port
-	postgresPort, err := ctr.MappedPort(ctx, "5433/tcp")
-	if err != nil {
-		return fmt.Errorf("failed to get postgres port: %w", err)
-	}
-
-	// iceberg-spark port
-	sparkPort, err := ctr.MappedPort(ctx, "15002/tcp")
-	if err != nil {
-		return fmt.Errorf("failed to get spark port: %w", err)
-	}
-
-	t.Log("Docker daemon is ready")
-	// Step 1: Install tools
-	t.Log("Installing required tools...")
-	if code, out, err := ExecCommand(ctx, ctr, setupToolsCmd); err != nil || code != 0 {
-		return fmt.Errorf("tools installation failed (%d): %s\n%s", code, err, out)
-	}
-
-	// Step 2: Start PostgreSQL test infrastructure
-	t.Log("Starting PostgreSQL test infrastructure...")
-	if code, out, err := ExecCommand(ctx, ctr, startPostgresCmd); err != nil || code != 0 {
-		return fmt.Errorf("postgres startup failed (%d): %s\n%s", code, err, out)
-	}
-
-	// Step 3: Start destination services (Iceberg stack)
-	t.Log("Starting destination services...")
-	if code, out, err := ExecCommand(ctx, ctr, startDestinationCmd); err != nil || code != 0 {
-		return fmt.Errorf("destination services startup failed (%d): %s\n%s", code, err, out)
-	}
-
-	// Step 4: Patch docker-compose for local images
-	t.Log("Patching docker-compose to build local images...")
-	if err := PatchDockerCompose(ctx, t, ctr); err != nil {
-		return err
-	}
-
-	// Step 5: Start OLake application
-	t.Log("Starting OLake docker-compose services...")
-	if code, out, err := ExecCommand(ctx, ctr, startOLakeCmd); err != nil || code != 0 {
-		return fmt.Errorf("OLake startup failed (%d): %s\n%s", code, err, out)
-	}
-
-	t.Log("Verifying telemetry is disabled...")
-	if code, out, err := ExecCommand(ctx, ctr, verifyTelemetryOffCmd); err != nil || code != 0 {
-		return fmt.Errorf("telemetry check failed (%d): %s\n%s", code, err, out)
-	}
-
-	// Step 6: Setup networks
-	t.Log("Setting up Docker networks...")
-	if code, out, err := ExecCommand(ctx, ctr, networkSetupCmd); err != nil || code != 0 {
-		t.Logf("Warning: Network setup failed (%d): %s\n%s", code, err, out)
-	}
-
-	// Step 7: Query the postgres source
-	ExecuteQuery(ctx, t, "create", host, postgresPort.Port())
-	ExecuteQuery(ctx, t, "clean", host, postgresPort.Port())
-	ExecuteQuery(ctx, t, "add", host, postgresPort.Port())
-
-	t.Logf("OLake UI is ready and accessible at: http://localhost:8000")
-
-	// Step 8: Install Playwright
-	t.Log("Installing Playwright and dependencies...")
-	if code, out, err := ExecCommand(ctx, ctr, installPlaywrightCmd); err != nil || code != 0 {
-		return fmt.Errorf("playwright installation failed (%d): %s\n%s", code, err, out)
-	}
-
-	// Step 9: Run Playwright tests
-	t.Log("Executing Playwright tests...")
-	if code, out, err := ExecCommandWithStreaming(ctx, t, ctr, runPlaywrightCmd); err != nil || code != 0 {
-		return fmt.Errorf("playwright tests failed (%d): %s\n%s", code, err, out)
-	}
-	t.Log("Playwright tests passed successfully.")
-
-	// wait before verifying iceberg data
-	t.Log("Waiting for 60 seconds before verifying iceberg data...")
-	time.Sleep(60 * time.Second)
-
-	// Step 10: Verify in iceberg
-	t.Logf("Starting Iceberg data verification...")
-	VerifyIcebergTest(ctx, t, ctr, host, sparkPort.Port())
-	return nil
+// projectRoot is the repository root; `go test` runs in server/tests.
+func projectRoot(t *testing.T) string {
+	t.Helper()
+	root, err := filepath.Abs(filepath.Join("..", ".."))
+	require.NoError(t, err, "could not determine project root")
+	return root
 }
 
-// ExecCommandWithStreaming executes a command and streams output in real-time
-func ExecCommandWithStreaming(ctx context.Context, t *testing.T, ctr testcontainers.Container, cmd string) (int, string, error) {
-	exitCode, reader, err := ctr.Exec(ctx, []string{"sh", "-c", cmd})
-	if err != nil {
-		return -1, "", err
+// servicesHost is where containers reach the ports the test stacks publish on the Docker host:
+// the default bridge's gateway on Linux, host.docker.internal on Docker Desktop. Both the
+// Playwright container and the connector containers the worker starts use it.
+// TEST_SERVICES_HOST overrides it, for a Docker with a different bridge network.
+func servicesHost() string {
+	if host := os.Getenv("TEST_SERVICES_HOST"); host != "" {
+		return host
 	}
-
-	var output strings.Builder
-	scanner := bufio.NewScanner(reader)
-	for scanner.Scan() {
-		line := scanner.Text()
-		t.Log(line)
-		output.WriteString(line + "\n")
+	if runtime.GOOS == "darwin" {
+		return "host.docker.internal"
 	}
-
-	if err := scanner.Err(); err != nil {
-		return exitCode, output.String(), err
-	}
-
-	return exitCode, output.String(), nil
+	return "172.17.0.1"
 }
 
-// PatchDockerCompose updates olake-ui to build from local code
-// TODO: Remove patch command and find alternative to use local code
-func PatchDockerCompose(ctx context.Context, t *testing.T, ctr testcontainers.Container) error {
-	patchCmd := `
-    set -e
-    tmpfile=$(mktemp)
-    awk '
-    BEGIN{svc="";}
-    /^  olake-ui:/{svc="olake-ui"; print; next}
-    /^  temporal-worker:/{svc="temporal-worker"; print; next}
-    /^  [A-Za-z0-9_-]+:/{ if (svc!="") svc=""; print; next}
-    {
-      if (svc=="olake-ui" && $0 ~ /^    image:/) {
-        print "    build:";
-        print "      context: .";
-        print "      dockerfile: Dockerfile";
-        next
-      }
-      print
-    }
-    ' /mnt/docker-compose.yml > "$tmpfile" && mv "$tmpfile" /mnt/docker-compose.yml
-`
-
-	code, out, err := ExecCommand(ctx, ctr, patchCmd)
-	if err != nil || code != 0 {
-		t.Logf("docker-compose patch output: %s", string(out))
-		return fmt.Errorf("failed to patch docker-compose.yml (%d): %s\n%s", code, err, out)
+// playwrightImage is the official Playwright image for the @playwright/test version the UI
+// installed. Its browser and system libraries match that version, so the test does not depend
+// on which OS the machine runs (Playwright has no build of its browsers for every distro).
+func playwrightImage(t *testing.T, uiDir string) string {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(uiDir, "node_modules", "@playwright", "test", "package.json"))
+	require.NoError(t, err, "@playwright/test is not installed; run `make test.ui.deps`")
+	var pkg struct {
+		Version string `json:"version"`
 	}
-	t.Log("docker-compose.yml patched to build local images")
-	t.Logf("Patched docker-compose.yml:\n%s", string(out))
-
-	return nil
+	require.NoError(t, json.Unmarshal(raw, &pkg), "could not read the @playwright/test version")
+	return fmt.Sprintf("mcr.microsoft.com/playwright:v%s-noble", pkg.Version)
 }
 
-func VerifyIcebergTest(ctx context.Context, t *testing.T, ctr testcontainers.Container, host, port string) {
+// runPlaywright runs one spec in the Playwright image against the UI at servicesHost:8000.
+// It runs as the calling user so the files it writes under ui/ stay theirs.
+func runPlaywright(ctx context.Context, t *testing.T, uiDir, spec string) {
+	t.Helper()
+	host := servicesHost()
+	runCommand(ctx, t, uiDir, nil, "docker", "run", "--rm", "--ipc=host",
+		"--user", fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid()),
+		"-v", uiDir+":/ui", "-w", "/ui",
+		"-e", "HOME=/tmp",
+		"-e", "PLAYWRIGHT_TEST_BASE_URL=http://"+host+":8000",
+		"-e", "TEST_SERVICES_HOST="+host,
+		"-e", "DEBUG=pw:api",
+		playwrightImage(t, uiDir),
+		"./node_modules/.bin/playwright", "test", spec)
+}
+
+// runCommand runs a command and streams its output into the `go test -v` output.
+func runCommand(ctx context.Context, t *testing.T, dir string, env []string, name string, args ...string) {
+	t.Helper()
+	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), env...)
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	require.NoErrorf(t, cmd.Run(), "%s %v failed", name, args)
+}
+
+// VerifyIcebergTest checks that the sync wrote the 5 source rows to the Iceberg table.
+func VerifyIcebergTest(ctx context.Context, t *testing.T, host, port string) {
 	sparkConnectAddress := fmt.Sprintf("sc://%s:%s", host, port)
 	spark, err := sql.NewSessionBuilder().Remote(sparkConnectAddress).Build(ctx)
 	require.NoError(t, err, "Failed to connect to Spark Connect server")
 	defer func() {
 		if stopErr := spark.Stop(); stopErr != nil {
 			t.Errorf("Failed to stop Spark session: %v", stopErr)
-		}
-		if ctr != nil {
-			t.Log("Running cleanup...")
-			// Stop docker-compose services
-			_, _, _ = ExecCommand(ctx, ctr, "cd /mnt && docker-compose down -v --remove-orphans")
-			// Terminate the DinD container
-			if err := ctr.Terminate(ctx); err != nil {
-				t.Logf("Warning: failed to terminate container: %v", err)
-			}
-			t.Log("Cleanup complete")
 		}
 	}()
 	countQuery := fmt.Sprintf(
@@ -487,18 +274,4 @@ func insertTestData(ctx context.Context, t *testing.T, db *sqlx.DB, tableName st
 		_, err := db.ExecContext(ctx, query)
 		require.NoError(t, err, "Failed to insert test data")
 	}
-}
-
-// Helper function to execute container commands
-func ExecCommand(
-	ctx context.Context,
-	c testcontainers.Container,
-	cmd string,
-) (int, []byte, error) {
-	code, reader, err := c.Exec(ctx, []string{"/bin/sh", "-c", cmd})
-	if err != nil {
-		return code, nil, err
-	}
-	output, _ := io.ReadAll(reader)
-	return code, output, nil
 }

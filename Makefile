@@ -89,3 +89,75 @@ start-temporal-server:
 create-user:
 	@curl -s -X POST http://localhost:8000/signup -H "Content-Type: application/json" -d "{\"username\":\"$(username)\",\"password\":\"$(password)\",\"email\":\"$(email)\"}" | grep -q "\"success\": true" && echo "User $(username) created successfully" || echo "Failed to create user $(username)"
 
+# --- integration tests --------------------------------------------------------------------------
+# The stacks run on the machine's own Docker, as in olake-go: `go test` does not start them, these
+# targets do. Each target can be run again, and a stack that is already up is reused.
+#
+#   make test.integration   build the UI image, start all stacks, run the test
+#   make test.stack.up      only build and start, then rerun the `go test` line as often as needed
+#   make test.stack.down    remove the stacks and their volumes
+
+TESTS_DIR := $(PWD)/server/tests
+OLAKE_COMPOSE := docker compose -f $(PWD)/docker-compose.yml -f $(TESTS_DIR)/docker-compose.ci.yml
+SOURCE_COMPOSE := docker compose -p olake-source-test -f $(TESTS_DIR)/docker-compose.yml
+DESTINATION_COMPOSE := docker compose -p olake-destination-test -f $(TESTS_DIR)/docker-compose.destination.yml
+DESTINATION_SERVICES := minio mc postgres spark-iceberg
+
+# CI swaps in a buildx build that reuses the GitHub Actions cache.
+UI_IMAGE_BUILD ?= docker build
+
+.PHONY: test.ui.image test.source.up test.destination.up test.olake.up test.ui.deps \
+	test.stack.up test.stack.down test.integration
+
+test.ui.image:
+	$(UI_IMAGE_BUILD) -t olakego/ui:local .
+
+# Source postgres. Ready once it takes TCP connections: the temporary server of its first-boot
+# init listens only on the unix socket.
+test.source.up:
+	$(SOURCE_COMPOSE) up -d
+	@for i in $$(seq 1 90); do \
+		docker exec olake_postgres-test pg_isready -q -h localhost -U postgres && \
+			{ echo "source postgres ready"; exit 0; }; \
+		sleep 2; \
+	done; echo "source postgres not ready"; $(SOURCE_COMPOSE) logs; exit 1
+
+# Iceberg JDBC catalog (postgres), minio and Spark Connect. The test queries Spark at the end.
+# Spark Connect downloads its packages before it listens, so probe the port inside the container:
+# the published port on the host accepts connections (Docker's proxy) before the server is up.
+test.destination.up:
+	$(DESTINATION_COMPOSE) up -d $(DESTINATION_SERVICES)
+	@for i in $$(seq 1 150); do \
+		docker exec spark-iceberg bash -c 'exec 3<>/dev/tcp/127.0.0.1/15002' 2>/dev/null && \
+			{ echo "spark connect ready"; exit 0; }; \
+		sleep 2; \
+	done; echo "spark connect not ready"; $(DESTINATION_COMPOSE) logs spark-iceberg; exit 1
+
+# OLake UI from the local image, with temporal, the worker and the signup of the test user.
+# Ready once the test user can log in, which also means signup-init has run.
+test.olake.up: test.ui.image
+	mkdir -p $(PWD)/olake-data
+	$(OLAKE_COMPOSE) up -d
+	@for i in $$(seq 1 90); do \
+		curl -sf -X POST http://localhost:8000/login -H 'Content-Type: application/json' \
+			-d '{"username":"admin","password":"password"}' >/dev/null && { echo "olake ui ready"; exit 0; }; \
+		sleep 2; \
+	done; echo "olake ui not ready"; $(OLAKE_COMPOSE) logs; exit 1
+
+# node_modules for the Playwright run. The browser comes from the Playwright image the test runs in.
+test.ui.deps:
+	cd ui && pnpm install --frozen-lockfile
+
+# The three stacks and the UI dependencies do not depend on each other, so they run in parallel.
+test.stack.up:
+	@$(MAKE) --no-print-directory -j4 \
+		test.source.up test.destination.up test.olake.up test.ui.deps
+
+test.stack.down:
+	$(OLAKE_COMPOSE) down --volumes --remove-orphans
+	$(SOURCE_COMPOSE) down --volumes --remove-orphans
+	$(DESTINATION_COMPOSE) down --volumes --remove-orphans
+
+test.integration: test.stack.up
+	cd server && go test -v ./tests -timeout 0 -count=1 -run 'TestIntegration'
+

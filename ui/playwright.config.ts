@@ -15,7 +15,9 @@ export default defineConfig({
 		timeout: 5 * 60 * 1000, // 5 minutes for expect assertions
 	},
 	use: {
-		baseURL: "http://localhost:8000",
+		// The integration test runs Playwright in a container and points it at the UI through the
+		// Docker host (see server/tests/verify_test.go).
+		baseURL: process.env.PLAYWRIGHT_TEST_BASE_URL ?? "http://localhost:8000",
 		screenshot: "only-on-failure",
 		actionTimeout: 5 * 60 * 1000, // 5 minutes for actions
 		navigationTimeout: 30 * 1000, // 30 seconds for navigation

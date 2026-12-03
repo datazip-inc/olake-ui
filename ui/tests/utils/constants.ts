@@ -6,6 +6,12 @@
  * that are used across multiple test files.
  */
 
+// Address at which the connector containers reach the test databases, minio and catalog.
+// The worker starts connectors on the default Docker bridge, so they reach the ports the test
+// stacks publish on the Docker host through it: 172.17.0.1 on Linux, host.docker.internal on
+// Docker Desktop. The integration test sets this (see server/tests/test_utils.go).
+export const TEST_SERVICES_HOST = process.env.TEST_SERVICES_HOST ?? "172.17.0.1"
+
 // Job Configurations
 export const JOB_CONFIG = {
 	streamName: "postgres_test_table_olake",
