@@ -5,14 +5,15 @@ import (
 	"strings"
 )
 
-// ClientHeader names the API client. An AI agent sends its name in it (ai-skills, claude-code, cursor).
-const ClientHeader = "X-OLake-Client"
+// AIAgentNameHeader carries the name of the AI agent making the call (ai-skills, claude-code, cursor);
+// its presence marks the call as agent-driven.
+const AIAgentNameHeader = "X-OLAKE-AI-AGENT-NAME"
 
 type aiAgentCtxKey struct{}
 
-// WithAIAgent marks ctx as a request from an AI agent when the client header has any value.
-func WithAIAgent(ctx context.Context, client string) context.Context {
-	if strings.TrimSpace(client) == "" {
+// WithAIAgent marks ctx as a request from an AI agent when the agent name header has any value.
+func WithAIAgent(ctx context.Context, agentName string) context.Context {
+	if strings.TrimSpace(agentName) == "" {
 		return ctx
 	}
 	return context.WithValue(ctx, aiAgentCtxKey{}, true)

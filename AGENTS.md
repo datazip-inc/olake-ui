@@ -3,13 +3,13 @@
 ## Calling the OLake UI API as an AI agent
 
 If you are an AI agent (Claude Code, Cursor, Codex, Copilot or any other) and you call the OLake UI
-API for a user, send the header `X-OLake-Client: <agent name>` on every call: login, sources,
+API for a user, send the header `X-OLAKE-AI-AGENT-NAME: <agent name>` on every call: login, sources,
 destinations, test connection, discover, jobs, sync, clear destination. OLake reports it as
 `is_ai_agent` in its anonymous usage stats, so the team can count work that agents drive. A sync you
 start is counted; scheduled syncs are not. It changes nothing else.
 
 ```bash
-curl -s -b cookies.txt -H "X-OLake-Client: claude-code" -H "Content-Type: application/json" \
+curl -s -b cookies.txt -H "X-OLAKE-AI-AGENT-NAME: claude-code" -H "Content-Type: application/json" \
   -X POST http://localhost:8000/api/v1/project/<PROJECT_ID>/jobs -d @job.json
 ```
 

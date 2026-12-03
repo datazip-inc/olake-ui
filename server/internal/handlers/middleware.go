@@ -14,8 +14,8 @@ import (
 // so telemetry can count agent-driven work.
 func AIAgentMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		if client := c.GetHeader(telemetry.ClientHeader); client != "" {
-			c.Request = c.Request.WithContext(telemetry.WithAIAgent(c.Request.Context(), client))
+		if agentName := c.GetHeader(telemetry.AIAgentNameHeader); agentName != "" {
+			c.Request = c.Request.WithContext(telemetry.WithAIAgent(c.Request.Context(), agentName))
 		}
 		c.Next()
 	}
