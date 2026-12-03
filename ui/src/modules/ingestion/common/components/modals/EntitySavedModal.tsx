@@ -7,6 +7,7 @@ import {
 import { Button, Modal, Tooltip } from "antd"
 import { useNavigate } from "react-router"
 
+import { trackEvent, AnalyticsEvent } from "@/core/analytics"
 import { EntitySavedModalProps } from "@/modules/ingestion/common/types"
 
 const EntitySavedModal: React.FC<EntitySavedModalProps> = ({
@@ -91,8 +92,10 @@ const EntitySavedModal: React.FC<EntitySavedModalProps> = ({
 							onClick={() => {
 								onClose()
 								if (isSource) {
+									trackEvent(AnalyticsEvent.CreateDestinationClicked)
 									navigate("/destinations/new")
 								} else if (isDestination) {
+									trackEvent(AnalyticsEvent.CreateJobClicked)
 									navigate("/jobs/new")
 								} else {
 									navigate("/jobs")

@@ -7,7 +7,19 @@ import (
 
 	"github.com/datazip-inc/olake-ui/server/internal/constants"
 	"github.com/datazip-inc/olake-ui/server/internal/utils"
+	"github.com/datazip-inc/olake-ui/server/internal/utils/telemetry"
 )
+
+// AIAgentMiddleware marks the request context when an AI agent made the call,
+// so telemetry can count agent-driven work.
+func AIAgentMiddleware() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if agentName := c.GetHeader(telemetry.AIAgentNameHeader); agentName != "" {
+			c.Request = c.Request.WithContext(telemetry.WithAIAgent(c.Request.Context(), agentName))
+		}
+		c.Next()
+	}
+}
 
 func (h *Handler) AuthMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
