@@ -36,6 +36,7 @@ type jobDetails struct {
 	DestinationName    string
 	DestinationVersion string
 	DestinationCatalog string
+	IsAIAgent          bool
 }
 
 func getJobDetails(jobID int) (*jobDetails, error) {
@@ -55,6 +56,7 @@ func getJobDetails(jobID int) (*jobDetails, error) {
 	details := &jobDetails{
 		JobName:   job.Name,
 		CreatedAt: job.CreatedAt,
+		IsAIAgent: job.IsAIAgent,
 	}
 
 	if job.CreatedBy != nil {
@@ -114,6 +116,7 @@ func prepareCommonProperties(info SyncEventInfo, eventType string, details *jobD
 		"destination_version": details.DestinationVersion,
 		"catalog":             details.DestinationCatalog,
 		"environment":         info.ExecutionEnvironment,
+		"is_ai_agent":         details.IsAIAgent,
 	}
 
 	timeKey := "ended_at"

@@ -11,6 +11,7 @@ import (
 	"github.com/datazip-inc/olake-ui/server/internal/models"
 	"github.com/datazip-inc/olake-ui/server/internal/storage"
 	"github.com/datazip-inc/olake-ui/server/internal/types"
+	"github.com/datazip-inc/olake-ui/server/internal/utils/telemetry"
 	"go.temporal.io/sdk/client"
 )
 
@@ -44,6 +45,7 @@ func buildExecutionReqForSync(job *models.Job, workflowID string) *ExecutionRequ
 		ProjectID:     job.ProjectID,
 		Timeout:       GetWorkflowTimeout(Sync),
 		OutputFile:    "state.json",
+		IsAIAgent:     job.IsAIAgent,
 	}
 }
 
@@ -101,6 +103,7 @@ func buildExecutionReqForClearDestination(ctx context.Context, job *models.Job, 
 		Timeout:       GetWorkflowTimeout(ClearDestination),
 		OutputFile:    "state.json",
 		TempPath:      tempPath,
+		IsAIAgent:     job.IsAIAgent || telemetry.IsAIAgent(ctx),
 	}, nil
 }
 

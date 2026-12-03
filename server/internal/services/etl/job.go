@@ -143,6 +143,7 @@ func (s Service) CreateJob(ctx context.Context, req *dto.CreateJobRequest, proje
 		SelectedStreamsConfig:  utils.StringPtr(req.SelectedStreamsConfig),
 		State:                  "{}",
 		AdvancedSettings:       advancedSettings,
+		IsAIAgent:              telemetry.IsAIAgent(ctx),
 		ProjectID:              projectID,
 		CreatedByID:            user.ID,
 		UpdatedByID:            user.ID,
@@ -290,6 +291,18 @@ func (s Service) SyncJob(ctx context.Context, projectID string, jobID int) (inte
 
 	if !job.Active {
 		return nil, fmt.Errorf("job is paused, please unpause to run sync")
+	}
+
+	// an agent running a job a person created marks the job, so this and later syncs count as agent-driven
+	if telemetry.IsAIAgent(ctx) && !job.IsAIAgent {
+		if err := s.db.UpdateJob(job.ID, map[string]any{"is_ai_agent": true}); err != nil {
+			logger.Warnf("failed to mark job_id[%d] as agent-driven: %s", job.ID, err)
+		} else {
+			job.IsAIAgent = true
+			if err := s.temporal.RestoreSyncSchedule(ctx, job); err != nil {
+				logger.Warnf("failed to update schedule of job_id[%d] with is_ai_agent: %s", job.ID, err)
+			}
+		}
 	}
 
 	if err := s.temporal.TriggerSchedule(ctx, projectID, jobID); err != nil {

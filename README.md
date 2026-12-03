@@ -22,6 +22,7 @@ OLake-UI offers an intuitive web interface to configure, monitor, and manage you
 - [UI Readme](/ui/README.md)
 - [Server Readme](/server/README.md)
 - [API Contracts](/api-contract.md)
+- [AI agents](/AGENTS.md): send `X-OLake-Client: <agent name>` on every API call
 
 ## Running with Docker Compose
 
