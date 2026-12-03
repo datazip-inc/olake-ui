@@ -194,7 +194,7 @@ func getLocationFromIP(ip string) *LocationInfo {
 }
 
 // TrackEvent sends a custom event to Segment
-func TrackEvent(_ context.Context, eventName string, properties map[string]interface{}) error {
+func TrackEvent(ctx context.Context, eventName string, properties map[string]interface{}) error {
 	if instance.httpClient == nil {
 		return fmt.Errorf("telemetry client is nil")
 	}
@@ -205,6 +205,10 @@ func TrackEvent(_ context.Context, eventName string, properties map[string]inter
 	// Add username to properties if available
 	if instance.username != "" {
 		properties["username"] = instance.username
+	}
+	// sync events carry the job's flag from the worker; keep it over the request's
+	if _, ok := properties["is_ai_agent"]; !ok {
+		properties["is_ai_agent"] = IsAIAgent(ctx)
 	}
 	props := map[string]interface{}{
 		"os":                  instance.platform.OS,
