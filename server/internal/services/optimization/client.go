@@ -17,7 +17,12 @@ import (
 
 	"github.com/datazip-inc/olake-ui/server/internal/appconfig"
 	"github.com/datazip-inc/olake-ui/server/internal/constants"
+	"github.com/datazip-inc/olake-ui/server/internal/services/optimization/mock"
+	"github.com/datazip-inc/olake-ui/server/internal/utils/logger"
 )
+
+// placeholder host for OPTIMIZATION_MOCK; requests never leave the process
+const mockBaseURL = "http://fusion.mock"
 
 type Service struct {
 	baseURL  string
@@ -34,6 +39,11 @@ type Service struct {
 // Token Expiration: There is "no" expiration logic for optimization
 // https://github.com/datazip-inc/olake-fusion/blob/master/amoro-ams/src/main/java/org/apache/amoro/server/dashboard/controller/ApiTokenController.java
 func NewClient() (*Service, error) {
+	if cfg := appconfig.Load(); cfg.OptimizationMock {
+		logger.Warn("OPTIMIZATION_MOCK is on: optimization is served from in-process mock data, Fusion is not called")
+		return newMockService(cfg.OptimizationRequestTimeout), nil
+	}
+
 	baseURL, username, password, err := getCredentials()
 	if err != nil {
 		return nil, fmt.Errorf("failed to get credentials: %s", err)
@@ -59,6 +69,22 @@ func NewClient() (*Service, error) {
 			Timeout: reqTimeout,
 		},
 	}, nil
+}
+
+// newMockService returns a Service wired to the in-process fake Fusion: same request path as
+// production, only the HTTP transport differs, so no credentials or token are needed.
+func newMockService(reqTimeout time.Duration) *Service {
+	if reqTimeout <= 0 {
+		reqTimeout = constants.OptMaxTimeout
+	}
+
+	return &Service{
+		baseURL: mockBaseURL,
+		client: &http.Client{
+			Transport: mock.NewTransport(),
+			Timeout:   reqTimeout,
+		},
+	}
 }
 
 func (s *Service) credentials() (apiKey, apiSecret string, version int64) {

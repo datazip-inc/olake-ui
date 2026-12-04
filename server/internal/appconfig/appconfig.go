@@ -43,6 +43,7 @@ type Config struct {
 	ContainerRegistryCACert        string
 	MetricsEnabled                 bool
 	EnableOptimization             bool
+	OptimizationMock               bool // serve optimization from in-process temp data instead of Fusion
 	OptimizationGroup              string
 	OptimizationBaseURL            string
 	OptimizationUsername           string
@@ -144,6 +145,7 @@ func loadConfig() Config {
 		MetricsEnabled: v.GetBool("METRICS_ENABLED"),
 
 		EnableOptimization:         v.GetBool("ENABLE_OPTIMIZATION"),
+		OptimizationMock:           v.GetBool("OPTIMIZATION_MOCK"),
 		OptimizationGroup:          strings.TrimSpace(v.GetString("OPTIMIZATION_GROUP")),
 		OptimizationBaseURL:        strings.TrimSpace(v.GetString("OPTIMIZATION_BASE_URL")),
 		OptimizationUsername:       strings.TrimSpace(v.GetString("USERNAME")),

@@ -49,6 +49,8 @@ METRICS_ENABLED: false
 
 # Optimization module configuration
 ENABLE_OPTIMIZATION: false
+# Dev only: serve the module from in-process mock data instead of Fusion (no URL or credentials needed).
+OPTIMIZATION_MOCK: false
 OPTIMIZATION_BASE_URL: http://127.0.0.1:1630
 OPTIMIZATION_GROUP: spark-container
 OPTIMIZATION_REQUEST_TIMEOUT: "10m"

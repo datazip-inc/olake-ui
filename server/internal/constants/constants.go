@@ -137,6 +137,8 @@ var (
 	ConfOptimizationUsername = "USERNAME"
 	ConfOptimizationPassword = "PASSWORD"
 	ConfOptimizationGroup    = "OPTIMIZATION_GROUP"
+	// serves the optimization module from in-process temp data instead of Fusion (dev only)
+	ConfOptimizationMock = "OPTIMIZATION_MOCK"
 
 	// api paths
 	OptPathCatalogs                 = "/api/ams/v1/catalogs"
@@ -233,6 +235,7 @@ func Init() {
 	viper.SetDefault("BASE_URL", fmt.Sprintf("%s:%v", viper.GetString("BASE_HOST"), viper.GetString("PORT")))
 	viper.SetDefault(FrontendIndexPath, "/opt/frontend/dist/index.html")
 	viper.SetDefault(ConfEnableOptimization, false)
+	viper.SetDefault(ConfOptimizationMock, false)
 
 	checkForRequiredVariables()
 
