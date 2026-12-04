@@ -5,7 +5,6 @@ export { default as ConfigureOptimizationModalSingle } from "./modals/ConfigureO
 export { default as DatabaseNotAvailableModal } from "./modals/DatabaseNotAvailableModal"
 export { default as FilterChips } from "./FilterChips"
 export { default as LatestRunsPopoverContent } from "./LatestRunsPopoverContent"
-export { default as RunLogSidebar } from "./RunLogSidebar"
 export { default as RunLogsPanel } from "./RunLogsPanel"
 export { default as RunMetricsSidebar } from "./RunMetricsSidebar"
 export { default as RunStatusCell } from "./RunStatusCell"

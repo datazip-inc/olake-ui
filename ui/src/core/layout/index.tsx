@@ -29,15 +29,6 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
 	const showSettings = useSettingsEnabled() ?? false
 
 	const breadcrumbItems = getBreadcrumbTrail(location.pathname, navModules)
-	const breadcrumbModuleLabel = getBreadcrumbModuleLabel(
-		location.pathname,
-		navModules,
-	)
-	// A standalone deployment shows no module groups, so its breadcrumb skips the module label.
-	const showBreadcrumbModuleLabel = !(
-		navModules.length === 1 &&
-		breadcrumbModuleLabel === navModules[0].moduleLabel
-	)
 
 	useEffect(() => {
 		const hasReleases = releases && Object.keys(releases).length > 0
@@ -64,12 +55,10 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
 			<div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-[#f5f5f5]">
 				<div className="h-16 border-b border-[#d9d9d9] bg-white px-6">
 					<div className="flex h-full items-center gap-2 text-sm text-[#8c8c8c]">
-						{showBreadcrumbModuleLabel && (
-							<>
-								<span>{breadcrumbModuleLabel}</span>
-								<span>/</span>
-							</>
-						)}
+						<span>
+							{getBreadcrumbModuleLabel(location.pathname, navModules)}
+						</span>
+						<span>/</span>
 						{breadcrumbItems.map((item, index) => (
 							<span
 								key={`${item}-${index}`}

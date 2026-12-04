@@ -11,17 +11,6 @@ import SidebarModuleGroup from "./SidebarModuleGroup"
 import SidebarNavItem from "./SidebarNavItem"
 import UpdateNotification from "./UpdateNotification"
 
-const getOpenModules = (
-	navModules: NavModule[],
-	pathname: string,
-): Record<string, boolean> =>
-	Object.fromEntries(
-		navModules.map(m => [
-			m.key,
-			m.items.some(item => matchesPath(pathname, item.path)),
-		]),
-	)
-
 const Sidebar: React.FC<{
 	collapsed: boolean
 	onToggle: () => void
@@ -39,25 +28,22 @@ const Sidebar: React.FC<{
 }) => {
 	const { pathname } = useLocation()
 
-	const [openModules, setOpenModules] = useState<Record<string, boolean>>(() =>
-		getOpenModules(navModules, pathname),
-	)
+	// Every module group starts expanded and is collapsed or expanded on its own.
+	const [openModules, setOpenModules] = useState<Record<string, boolean>>({})
 
+	// Re-expand the group holding the current page, so navigating never lands in a collapsed group.
+	const activeModuleKey = navModules.find(m =>
+		m.items.some(item => matchesPath(pathname, item.path)),
+	)?.key
 	useEffect(() => {
-		setOpenModules(getOpenModules(navModules, pathname))
-	}, [pathname, navModules])
+		if (!activeModuleKey) return
+		setOpenModules(prev => ({ ...prev, [activeModuleKey]: true }))
+	}, [pathname, activeModuleKey])
 
 	const toggleModule = (key: string) =>
-		setOpenModules(prev =>
-			Object.fromEntries(
-				navModules.map(m => [m.key, m.key === key ? !prev[key] : false]),
-			),
-		)
+		setOpenModules(prev => ({ ...prev, [key]: !(prev[key] ?? true) }))
 
 	const navSections = [...new Set(navModules.map(m => m.section))]
-	// With a single module (standalone Ingestion or Fusion) its pages are listed directly,
-	// without the collapsible module group.
-	const singleModule = navModules.length === 1
 	const systemItems = showSettings ? SYSTEM_ITEMS : []
 
 	return (
@@ -177,35 +163,20 @@ const Sidebar: React.FC<{
 					<>
 						{navSections.map(section => (
 							<div key={section}>
-								{!singleModule && (
-									<p className="mb-2 text-[12px] font-medium leading-5 text-olake-icon-muted">
-										{section}
-									</p>
-								)}
+								<p className="mb-2 text-[12px] font-medium leading-5 text-olake-icon-muted">
+									{section}
+								</p>
 
 								{navModules
 									.filter(m => m.section === section)
-									.map(mod =>
-										singleModule ? (
-											mod.items.map(({ path, label, icon }) => (
-												<SidebarNavItem
-													key={path}
-													path={path}
-													label={label}
-													icon={icon}
-													iconSize={16}
-													className="mb-2 h-8"
-												/>
-											))
-										) : (
-											<SidebarModuleGroup
-												key={mod.key}
-												mod={mod}
-												isOpen={openModules[mod.key] ?? false}
-												onToggle={() => toggleModule(mod.key)}
-											/>
-										),
-									)}
+									.map(mod => (
+										<SidebarModuleGroup
+											key={mod.key}
+											mod={mod}
+											isOpen={openModules[mod.key] ?? true}
+											onToggle={() => toggleModule(mod.key)}
+										/>
+									))}
 							</div>
 						))}
 
