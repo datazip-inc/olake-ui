@@ -4,6 +4,7 @@ import {
 	ArrowsClockwiseIcon,
 	DownloadIcon,
 	LightbulbIcon,
+	MegaphoneIcon,
 } from "@phosphor-icons/react"
 import { Input, Spin, Button, Segmented, Tooltip, message } from "antd"
 import clsx from "clsx"
@@ -18,7 +19,9 @@ import {
 import { useParams, useNavigate, Link, useSearchParams } from "react-router"
 import { Virtuoso, type VirtuosoHandle } from "react-virtuoso"
 
+import { ReportIssueModal } from "@/common/components/modals"
 import { getLogLevelClass, getLogTextColor } from "@/common/utils"
+import { AnalyticsEvent, trackEvent } from "@/core/analytics"
 import { getConnectorImage } from "@/modules/ingestion/common/utils"
 
 import { LOG_SOURCE_STYLES, LOG_SOURCE_TABS, LOGS_CONFIG } from "../constants"
@@ -37,6 +40,7 @@ const JobLogs: React.FC = () => {
 	const [searchParams] = useSearchParams()
 	const filePath = searchParams.get("file")
 	const isTaskLog = Boolean(filePath)
+	const [showReport, setShowReport] = useState(false)
 
 	const navigate = useNavigate()
 	const [searchText, setSearchText] = useState("")
@@ -388,6 +392,18 @@ const JobLogs: React.FC = () => {
 				<Button
 					type="default"
 					className="font-extralight"
+					icon={<MegaphoneIcon size={16} />}
+					onClick={() => {
+						trackEvent(AnalyticsEvent.ReportOpened, { group: "sync" })
+						setShowReport(true)
+					}}
+					disabled={!jobId || !filePath}
+				>
+					Report issue
+				</Button>
+				<Button
+					type="default"
+					className="font-extralight"
 					onClick={handleDownloadLogs}
 					disabled={!jobId || !filePath}
 				>
@@ -403,6 +419,19 @@ const JobLogs: React.FC = () => {
 					<ArrowRightIcon size={16} />
 				</Button>
 			</div>
+
+			{showReport && jobId && filePath && (
+				<ReportIssueModal
+					open
+					onClose={() => setShowReport(false)}
+					context={{
+						group: "sync",
+						flow: "job_history",
+						job_id: Number(jobId),
+					}}
+					runId={filePath}
+				/>
+			)}
 		</div>
 	)
 }

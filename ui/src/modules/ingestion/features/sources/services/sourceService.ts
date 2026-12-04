@@ -4,7 +4,7 @@ import {
 	SpecResponse,
 	TestConnectionResponse,
 } from "@/common/types"
-import { awaitOperation, runOperation } from "@/common/utils"
+import { awaitOperation, OperationError, runOperation } from "@/common/utils"
 import { API_CONFIG } from "@/config"
 import { trackTestConnection } from "@/core/analytics/analyticsUtils"
 import { api } from "@/core/api"
@@ -105,6 +105,8 @@ export const sourceService = {
 		existing: boolean = false,
 		signal?: AbortSignal,
 	) => {
+		// The check's operation ID names the run if the user reports a failure.
+		let operation_id: string | undefined
 		try {
 			// The POST only starts the check; the result arrives by polling.
 			const data = await runOperation<TestConnectionResponse>(async () => {
@@ -121,6 +123,7 @@ export const sourceService = {
 						disableErrorNotification: true,
 					},
 				)
+				operation_id = response.data.operation_id
 				return response.data
 			}, signal)
 
@@ -129,6 +132,7 @@ export const sourceService = {
 				success: true,
 				message: "success",
 				data,
+				operation_id,
 			}
 		} catch (error) {
 			// a cancelled test is not a failed connection; let the caller see the abort
@@ -138,6 +142,7 @@ export const sourceService = {
 			return {
 				success: false,
 				message: errorMessage,
+				operation_id,
 				data: {
 					connection_result: {
 						message: errorMessage,
@@ -252,6 +257,8 @@ export const sourceService = {
 			}, signal)
 		} catch (error: any) {
 			console.error("Error getting source streams:", error)
+			// A discover that ran and failed keeps its operation ID for a report.
+			if (error instanceof OperationError) throw error
 			const serverMessage = error?.response?.data?.message
 			throw new Error(
 				serverMessage ?? error?.message ?? "Failed to get source streams",

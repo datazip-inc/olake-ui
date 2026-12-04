@@ -86,6 +86,7 @@ export const useSourceConnectionTest = () => {
 				error: {
 					message: connection?.message || "Source connection test failed",
 					logs: result?.data?.logs || [],
+					operation_id: result?.operation_id,
 				},
 			})
 			return

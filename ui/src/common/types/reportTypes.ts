@@ -1,54 +1,38 @@
-import { LogEntry } from "./errorTypes"
-
-export type ReportKind = "destination_test_connection"
+// The command whose failure a report is about.
+export type ReportGroup = "check" | "discover" | "sync"
 
 // Page the failure happened on.
-export type ReportFlow = "create" | "edit" | "job_create"
+export type ReportFlow =
+	| "create"
+	| "edit"
+	| "job_create"
+	| "job_edit"
+	| "job_history"
 
-// What the page knows about a failure. The failure modal adds the error, the
-// logs and what the user writes, then sends it as a ReportRequest.
+// What the page knows about a failed run. The server reads the run's error,
+// configs and logs itself, so a report needs only the run and this context.
 export interface ReportContext {
-	kind: ReportKind
-	connector_type: string
-	connector_version: string
-	config: string
+	group: ReportGroup
 	flow: ReportFlow
-	// The job's source during job creation; the destination test runs in its
-	// driver image.
+	// What failed within the group. The page sets it only for a check; the
+	// server reads it from the run for discover and sync.
+	operation?: "source_check" | "destination_check"
+	// For a destination check, the driver whose image ran the test.
 	source_type?: string
-	// Failed test connections on this page, including this one.
-	attempt: number
+	source_version?: string
+	destination_type?: string
+	destination_version?: string
+	job_id?: number
+	job_name?: string
+	max_discover_threads?: number
+	target_query_engines?: string[]
 }
 
 export interface ReportRequest extends ReportContext {
-	error_message: string
-	logs: LogEntry[]
-	note?: string
-	contact?: string
-}
-
-// The report as the server sends it to OLake, with credentials masked.
-export interface Report {
-	id?: string
-	created_at?: string
-	kind: ReportKind
-	install_id?: string
-	olake_ui_version: string
-	deployment: string
-	storage_mode: string
-	os: string
-	arch: string
-	connector_type: string
-	connector_version: string
-	catalog_type?: string
-	flow: ReportFlow
-	// Source driver whose image ran the test.
-	test_driver?: string
-	attempt: number
-	error_message: string
-	logs: LogEntry[]
-	config: unknown
-	note?: string
+	// The failed run: a check or discover operation ID, or a sync workflow ID.
+	run_id: string
+	// What the page showed, used only when the server cannot read the failure.
+	error_message?: string
 	contact?: string
 }
 

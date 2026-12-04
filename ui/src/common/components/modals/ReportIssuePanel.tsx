@@ -1,19 +1,14 @@
-import {
-	CheckCircleIcon,
-	CopySimpleIcon,
-	ShieldCheckIcon,
-} from "@phosphor-icons/react"
+import { CheckCircleIcon, ShieldCheckIcon } from "@phosphor-icons/react"
 import { useMutation } from "@tanstack/react-query"
-import { Alert, Button, Input, message } from "antd"
+import { Alert, Button, Input } from "antd"
 import { AxiosError } from "axios"
 import { useEffect, useRef, useState } from "react"
 
 import { reportService } from "@/common/services/reportService"
-import { ReportContext, TestConnectionError } from "@/common/types"
-import { copyToClipboard } from "@/common/utils"
+import { ReportContext } from "@/common/types"
+import { reportedConnector } from "@/common/utils"
 import { AnalyticsEvent, trackEvent } from "@/core/analytics"
 
-const NOTE_MAX_LENGTH = 2000
 const CONTACT_MAX_LENGTH = 200
 
 const describeError = (error: unknown): string => {
@@ -26,66 +21,51 @@ const describeError = (error: unknown): string => {
 	return error instanceof Error ? error.message : "Unknown error"
 }
 
-// The report form shown inside a failure modal. Everything goes through the
-// OLake server, which masks credentials, so the preview is exactly what is sent.
+// The report form shown inside a failure modal. The OLake server reads the
+// failed run, removes credentials and sends the report; the run's logs follow in
+// the background, so the user does not wait for them.
 const ReportIssuePanel = ({
 	context,
-	testConnectionError,
+	runId,
+	errorMessage,
 	onBack,
 	onClose,
 }: {
 	context: ReportContext
-	testConnectionError: TestConnectionError | null
+	runId: string
+	// What the page showed, used only when the server cannot read the failure.
+	errorMessage?: string
 	onBack: () => void
 	onClose: () => void
 }) => {
-	const [note, setNote] = useState("")
 	const [contact, setContact] = useState("")
-	const [showPreview, setShowPreview] = useState(false)
 	const sendErrorRef = useRef<HTMLDivElement>(null)
 
-	const request = {
-		...context,
-		error_message: testConnectionError?.message ?? "",
-		logs: testConnectionError?.logs ?? [],
-		note: note.trim(),
-		contact: contact.trim(),
-	}
-
-	const preview = useMutation({ mutationFn: reportService.preview })
 	const send = useMutation({
 		mutationFn: reportService.send,
 		onSuccess: () => {
 			trackEvent(AnalyticsEvent.ReportSent, {
-				kind: context.kind,
-				type: context.connector_type,
-				version: context.connector_version,
+				group: context.group,
+				operation: context.operation,
+				type: reportedConnector(context),
 			})
 		},
 	})
 
-	// The panel scrolls, so bring the error and its Copy report fallback into view.
+	// The panel scrolls, so bring the error into view.
 	useEffect(() => {
 		if (send.isError) {
 			sendErrorRef.current?.scrollIntoView({ behavior: "smooth", block: "end" })
 		}
 	}, [send.isError])
 
-	const handleTogglePreview = () => {
-		if (!showPreview) preview.mutate(request)
-		setShowPreview(!showPreview)
-	}
-
-	// The fallback when the report cannot reach OLake: the user can paste it in
-	// the OLake community Slack or a GitHub issue instead.
-	const handleCopyReport = async () => {
-		try {
-			const report = await reportService.preview(request)
-			await copyToClipboard(JSON.stringify(report, null, 2), "Report")
-		} catch (error) {
-			message.error(`Could not build the report: ${describeError(error)}`)
-		}
-	}
+	const handleSend = () =>
+		send.mutate({
+			...context,
+			run_id: runId,
+			error_message: errorMessage || undefined,
+			contact: contact.trim() || undefined,
+		})
 
 	if (send.isSuccess) {
 		return (
@@ -99,7 +79,7 @@ const ReportIssuePanel = ({
 					Report sent
 				</p>
 				<p className="text-sm leading-[22px] text-olake-text-secondary">
-					Thank you. The OLake team uses these reports to make setup easier.
+					Thank you. The OLake team uses these reports to fix what goes wrong.
 					<br />
 					Report ID: <span className="font-mono">{send.data.id}</span>
 				</p>
@@ -121,7 +101,7 @@ const ReportIssuePanel = ({
 					Report this issue to OLake
 				</p>
 				<p className="text-sm leading-[22px] text-olake-text-secondary">
-					Help us find out what makes destination setup hard
+					Help us find out what went wrong
 				</p>
 			</div>
 
@@ -132,27 +112,11 @@ const ReportIssuePanel = ({
 						weight="fill"
 						className="shrink-0 text-olake-primary"
 					/>
-					<div className="text-sm leading-[22px] text-olake-text">
-						<p className="font-medium">No sensitive info is shared.</p>
-						<p className="text-olake-text-secondary">
-							Passwords, keys and tokens are removed on your OLake server before
-							the report is sent. The error, logs, versions and your other
-							destination settings, such as hostnames and bucket names, are
-							included so we can see what went wrong.
-						</p>
-					</div>
+					<p className="text-sm font-medium leading-[22px] text-olake-text">
+						No sensitive info is shared. Passwords, keys and tokens are removed
+						on your OLake server before the report is sent.
+					</p>
 				</div>
-
-				<label className="flex flex-col gap-1 text-sm text-olake-text">
-					What were you trying to do? (optional)
-					<Input.TextArea
-						value={note}
-						onChange={e => setNote(e.target.value)}
-						maxLength={NOTE_MAX_LENGTH}
-						autoSize={{ minRows: 2, maxRows: 4 }}
-						placeholder="For example: connecting to a Glue catalog in another AWS account"
-					/>
-				</label>
 
 				<label className="flex flex-col gap-1 text-sm text-olake-text">
 					Email or Slack handle, if you want us to follow up (optional)
@@ -163,47 +127,13 @@ const ReportIssuePanel = ({
 					/>
 				</label>
 
-				<div>
-					<button
-						type="button"
-						onClick={handleTogglePreview}
-						aria-expanded={showPreview}
-						className="text-sm text-olake-primary hover:underline"
-					>
-						{showPreview ? "Hide what is sent" : "View what is sent"}
-					</button>
-					{showPreview && (
-						<pre className="mt-2 max-h-[200px] overflow-auto whitespace-pre-wrap break-all rounded-lg bg-olake-surface-muted p-3 font-mono text-xs leading-4 text-olake-text-secondary">
-							{preview.isPending && "Building preview..."}
-							{preview.isError && describeError(preview.error)}
-							{preview.data && JSON.stringify(preview.data, null, 2)}
-						</pre>
-					)}
-				</div>
-
 				{send.isError && (
 					<div ref={sendErrorRef}>
 						<Alert
 							type="error"
 							showIcon
 							message="Could not send the report"
-							description={
-								<div className="flex flex-col gap-2">
-									<span>{describeError(send.error)}</span>
-									<span>
-										You can copy the report and share it in the OLake community
-										Slack instead.
-									</span>
-									<Button
-										size="small"
-										className="w-fit"
-										icon={<CopySimpleIcon size={14} />}
-										onClick={handleCopyReport}
-									>
-										Copy report
-									</Button>
-								</div>
-							}
+							description={describeError(send.error)}
 						/>
 					</div>
 				)}
@@ -213,7 +143,7 @@ const ReportIssuePanel = ({
 				<Button
 					type="primary"
 					loading={send.isPending}
-					onClick={() => send.mutate(request)}
+					onClick={handleSend}
 				>
 					Send report
 				</Button>

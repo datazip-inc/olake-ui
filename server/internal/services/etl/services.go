@@ -3,6 +3,7 @@ package etl
 import (
 	"github.com/datazip-inc/olake-ui/server/internal/constants"
 	"github.com/datazip-inc/olake-ui/server/internal/database"
+	"github.com/datazip-inc/olake-ui/server/internal/models"
 	"github.com/datazip-inc/olake-ui/server/internal/services/temporal"
 )
 
@@ -12,6 +13,7 @@ type Service struct {
 	db       *database.Database
 	temporal *temporal.Temporal
 	metrics  *metricsCollector
+	reports  *reporter
 }
 
 // InitAppService constructs a unified AppService with singletons.
@@ -25,6 +27,9 @@ func InitService(db *database.Database) (*Service, error) {
 		db:       db,
 		temporal: client,
 		metrics:  newMetricsCollector(db, client, constants.DefaultConfigDir),
+		reports: newReporter(client, func(id int) (*models.Job, error) {
+			return db.GetJobByID(id, true)
+		}),
 	}, nil
 }
 

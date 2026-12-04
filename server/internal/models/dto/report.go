@@ -1,67 +1,124 @@
 package dto
 
-// ReportKindDestinationTestConnection is a report sent from a failed destination test connection.
-const ReportKindDestinationTestConnection = "destination_test_connection"
+// Report groups: the command whose failure a report is about.
+const (
+	ReportGroupCheck    = "check"
+	ReportGroupDiscover = "discover"
+	ReportGroupSync     = "sync"
+)
 
-// ReportRequest is an issue report the user chose to send from a failure in the UI. The server
-// masks credentials and adds install details before it leaves the OLake server.
+// Report operations: what failed within a group. Each name is unique across groups, so an
+// operation reads on its own.
+const (
+	ReportOperationSourceCheck      = "source_check"
+	ReportOperationDestinationCheck = "destination_check"
+	ReportOperationDiscover         = "discover"
+	ReportOperationStreamDifference = "stream_difference"
+	ReportOperationSync             = "sync"
+	ReportOperationClearDestination = "clear_destination"
+)
+
+// ReportRequest is an issue report the user chose to send from a failed command in the UI. It
+// names the failed run; the server reads the run's error, configs and logs itself, masks
+// credentials and adds install details before anything leaves the OLake server.
 type ReportRequest struct {
-	Kind             string           `json:"kind" binding:"required,oneof=destination_test_connection" example:"destination_test_connection"`
-	ConnectorType    string           `json:"connector_type" binding:"required" example:"iceberg"`
-	ConnectorVersion string           `json:"connector_version" binding:"required" example:"v0.2.7"`
-	Config           JSONConfig       `json:"config" binding:"required" example:"{\"writer\":{\"catalog_type\":\"glue\"}}"`
-	ErrorMessage     string           `json:"error_message" example:"failed to load catalog: AccessDenied"`
-	Logs             []ReportLogEntry `json:"logs"`
-	// Flow is the page the failure happened on: creating or editing a destination, or creating a job.
-	Flow string `json:"flow" binding:"required,oneof=create edit job_create" example:"create"`
-	// SourceType is the job's source when the destination is tested during job creation. The
-	// destination test runs inside that source's driver image.
-	SourceType string `json:"source_type,omitempty" example:"postgres"`
-	// Attempt counts the failed test connections on this page, including this one.
-	Attempt int    `json:"attempt" binding:"min=0" example:"3"`
-	Note    string `json:"note,omitempty" binding:"max=2000" example:"Trying to connect to Glue in another account"`
+	Group string `json:"group" binding:"required,oneof=check discover sync" example:"check"`
+	// RunID is the operation ID of a check or discover, or the workflow ID of a sync run.
+	RunID string `json:"run_id" binding:"required,max=256" example:"test-connection-123-0f1e2d3c4b5a69788796a5b4c3d2e1f0"`
+	// Flow is the page the failure happened on.
+	Flow string `json:"flow" binding:"required,oneof=create edit job_create job_edit job_history" example:"create"`
+	// Operation is source_check or destination_check for a check. Discover and sync reports read
+	// it from the run.
+	Operation string `json:"operation,omitempty" binding:"omitempty,oneof=source_check destination_check" example:"destination_check"`
+
+	// Connector details the page knows, for check and discover. A sync report reads them from
+	// the job. For a destination check, SourceType is the driver whose image ran the test.
+	SourceType         string `json:"source_type,omitempty" binding:"max=100" example:"postgres"`
+	SourceVersion      string `json:"source_version,omitempty" binding:"max=100" example:"v0.2.7"`
+	DestinationType    string `json:"destination_type,omitempty" binding:"max=100" example:"iceberg"`
+	DestinationVersion string `json:"destination_version,omitempty" binding:"max=100" example:"v0.2.7"`
+
+	// JobID is required for a sync report, and set for a discover on an existing job.
+	JobID   int    `json:"job_id,omitempty" binding:"min=0" example:"42"`
+	JobName string `json:"job_name,omitempty" binding:"max=200" example:"orders_to_lake"`
+
+	// Discover settings the page used.
+	MaxDiscoverThreads int      `json:"max_discover_threads,omitempty" binding:"min=0" example:"50"`
+	TargetQueryEngines []string `json:"target_query_engines,omitempty" binding:"max=20,dive,max=50" example:"trino"`
+
+	// ErrorMessage is what the page showed. It is used only when the server cannot read the
+	// failure from the run, for example after Temporal dropped the run's history.
+	ErrorMessage string `json:"error_message,omitempty" binding:"max=20000" example:"failed to load catalog: AccessDenied"`
+
 	Contact string `json:"contact,omitempty" binding:"max=200" example:"jane@example.com"`
 }
 
-type ReportLogEntry struct {
-	Level   string `json:"level" example:"error"`
-	Time    string `json:"time" example:"2026-11-27T10:00:00Z"`
-	Message string `json:"message"`
-}
-
-// Report is exactly what is sent to OLake. The preview endpoint returns it without an ID and a
-// creation time, which are assigned on send.
+// Report is the report.json sent to OLake. A field that does not apply to the report is left out.
+// The run's configs and logs follow separately, as a gzipped tar in the report's Slack thread.
 type Report struct {
-	ID        string `json:"id,omitempty" example:"rpt_76cb9aeb02f8"`
-	CreatedAt string `json:"created_at,omitempty" example:"2026-11-27T10:00:00Z"`
-	Kind      string `json:"kind" example:"destination_test_connection"`
+	ID        string `json:"id" example:"rpt_76cb9aeb02f8"`
+	CreatedAt string `json:"created_at" example:"2026-11-27T10:00:00Z"`
+	Group     string `json:"group" example:"check"`
+	Operation string `json:"operation" example:"destination_check"`
+	RunID     string `json:"run_id" example:"test-connection-123-0f1e2d3c4b5a69788796a5b4c3d2e1f0"`
+	// Status is connection_failed when a check ran and the connection failed, workflow_failed when
+	// a check or discover workflow failed, and the Temporal status of a sync run.
+	Status       string `json:"status" example:"connection_failed"`
+	ErrorMessage string `json:"error_message,omitempty" example:"failed to load catalog: AccessDenied"`
 
-	// Install details.
-	InstallID      string `json:"install_id,omitempty"`
-	OLakeUIVersion string `json:"olake_ui_version"`
-	Deployment     string `json:"deployment" example:"docker"`
-	StorageMode    string `json:"storage_mode" example:"nfs"`
-	OS             string `json:"os" example:"linux"`
-	Arch           string `json:"arch" example:"amd64"`
+	// Install details. TelemetryUserID is the install's telemetry distinct_id, which links the
+	// report to that install's telemetry events. It is left out when telemetry is disabled.
+	TelemetryUserID string `json:"telemetry_user_id,omitempty" example:"3f2a9c0d4b1e5f6a7b8c9d0e1f2a3b4c"`
+	OLakeUIVersion  string `json:"olake_ui_version" example:"v0.3.0"`
+	Deployment      string `json:"deployment" example:"docker"`
+	StorageMode     string `json:"storage_mode" example:"nfs"`
+	GitOpsMode      string `json:"gitops_mode,omitempty" example:"file"`
+	OS              string `json:"os" example:"linux"`
+	Arch            string `json:"arch" example:"amd64"`
 
-	// What failed and where.
-	ConnectorType    string `json:"connector_type" example:"iceberg"`
-	ConnectorVersion string `json:"connector_version" example:"v0.2.7"`
-	CatalogType      string `json:"catalog_type,omitempty" example:"glue"`
-	Flow             string `json:"flow" example:"create"`
-	// TestDriver is the source driver whose image ran the test, tagged with ConnectorVersion: the
-	// job's source during job creation, otherwise the default driver the server picks.
-	TestDriver string `json:"test_driver,omitempty" example:"postgres"`
-	Attempt    int    `json:"attempt" example:"3"`
+	// Connectors.
+	SourceType         string `json:"source_type,omitempty" example:"postgres"`
+	SourceVersion      string `json:"source_version,omitempty" example:"v0.2.7"`
+	DestinationType    string `json:"destination_type,omitempty" example:"iceberg"`
+	DestinationVersion string `json:"destination_version,omitempty" example:"v0.2.7"`
+	CatalogType        string `json:"catalog_type,omitempty" example:"glue"`
+	// ConnectorImage is the image the worker ran, without a private registry prefix, which only
+	// the worker knows.
+	ConnectorImage string `json:"connector_image,omitempty" example:"olakego/source-postgres:v0.2.7"`
 
-	// Evidence, with credentials masked.
-	ErrorMessage string           `json:"error_message"`
-	Logs         []ReportLogEntry `json:"logs"`
-	Config       any              `json:"config" swaggertype:"object"`
+	// Where it happened.
+	Flow    string `json:"flow" example:"create"`
+	JobID   int    `json:"job_id,omitempty" example:"42"`
+	JobName string `json:"job_name,omitempty" example:"orders_to_lake"`
+
+	Discover *ReportDiscover `json:"discover,omitempty"`
+	Sync     *ReportSync     `json:"sync,omitempty"`
 
 	// Written by the user.
-	Note    string `json:"note,omitempty"`
 	Contact string `json:"contact,omitempty"`
+}
+
+type ReportDiscover struct {
+	MaxDiscoverThreads int      `json:"max_discover_threads,omitempty" example:"50"`
+	TargetQueryEngines []string `json:"target_query_engines,omitempty" example:"trino"`
+	// StreamCount is the number of streams discovered, when the run wrote its catalog.
+	StreamCount *int `json:"stream_count,omitempty" example:"12"`
+}
+
+type ReportSync struct {
+	Frequency        string      `json:"frequency,omitempty" example:"0 * * * *"`
+	AdvancedSettings any         `json:"advanced_settings,omitempty" swaggertype:"object"`
+	StartTime        string      `json:"start_time,omitempty" example:"2026-11-27T10:00:00Z"`
+	CloseTime        string      `json:"close_time,omitempty" example:"2026-11-27T10:05:00Z"`
+	Runtime          string      `json:"runtime,omitempty" example:"5m0s"`
+	RecentRuns       []ReportRun `json:"recent_runs,omitempty"`
+}
+
+// ReportRun is one of the job's latest runs, newest first.
+type ReportRun struct {
+	Operation string `json:"operation" example:"sync"`
+	Status    string `json:"status" example:"failed"`
+	StartTime string `json:"start_time" example:"2026-11-27T09:00:00Z"`
 }
 
 type ReportSentResponse struct {

@@ -14,6 +14,7 @@ import {
 	copyToClipboard,
 	getLogLevelClass,
 	getLogTextColor,
+	reportedConnector,
 } from "@/common/utils"
 import { AnalyticsEvent, trackEvent } from "@/core/analytics"
 
@@ -30,17 +31,16 @@ const connectionLabelMap: Record<ConnectionType, string> = {
 const TestConnectionFailureModal = ({
 	open,
 	onClose,
-	onEdit,
 	connectionType = "source",
 	testConnectionError,
 	report,
 }: {
 	open: boolean
 	onClose: () => void
-	onEdit?: () => void
 	connectionType?: ConnectionType
 	testConnectionError: TestConnectionError | null
-	// When set, the modal offers to report the failure to the OLake team.
+	// When set, and the failed check names its run, the modal offers to report
+	// the failure to the OLake team.
 	report?: ReportContext | null
 }) => {
 	const [reporting, setReporting] = useState(false)
@@ -57,25 +57,18 @@ const TestConnectionFailureModal = ({
 			: `Failed to test ${entityLabel} connection`
 	const subtitle = "Please check your connection and try again"
 
-	const labelMap = {
-		source: "Source",
-		destination: "Destination",
-		catalog: "Catalog",
-	} as const
-
 	const logs = testConnectionError?.logs ?? []
 	const fallbackMessage = testConnectionError?.message ?? ""
 
-	const handleEdit = () => {
-		onEdit?.()
-	}
+	const runId = testConnectionError?.operation_id
+	const canReport = !!report && !!runId
 
 	const handleOpenReport = () => {
 		if (!report) return
 		trackEvent(AnalyticsEvent.ReportOpened, {
-			kind: report.kind,
-			type: report.connector_type,
-			version: report.connector_version,
+			group: report.group,
+			operation: report.operation,
+			type: reportedConnector(report),
 		})
 		setReporting(true)
 	}
@@ -105,10 +98,11 @@ const TestConnectionFailureModal = ({
 			}}
 		>
 			<div className="flex h-[672px] flex-col bg-white">
-				{reporting && report ? (
+				{reporting && report && runId ? (
 					<ReportIssuePanel
 						context={report}
-						testConnectionError={testConnectionError}
+						runId={runId}
+						errorMessage={fallbackMessage}
 						onBack={() => setReporting(false)}
 						onClose={onClose}
 					/>
@@ -193,21 +187,14 @@ const TestConnectionFailureModal = ({
 						</div>
 
 						<div className="mt-8 flex w-[573px] items-center gap-2 self-center">
-							<Button
-								type="primary"
-								onClick={handleEdit}
-							>
-								Edit {labelMap[connectionType]}
-							</Button>
 							<Button onClick={onClose}>Cancel</Button>
-							{report && (
+							{canReport && (
 								<Button
-									type="text"
-									className="ml-auto"
+									type="primary"
 									icon={<MegaphoneIcon size={16} />}
 									onClick={handleOpenReport}
 								>
-									Report issue
+									Report
 								</Button>
 							)}
 						</div>

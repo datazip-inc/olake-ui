@@ -52,6 +52,7 @@ import {
 	ENTITY_TYPES,
 	DISPLAYED_JOBS_COUNT,
 } from "@/modules/ingestion/common/constants"
+import { useCheckReport } from "@/modules/ingestion/common/hooks"
 import { Entity, EntityType } from "@/modules/ingestion/common/types"
 import {
 	getConnectorImage,
@@ -67,7 +68,6 @@ import {
 	useDestinationSpec,
 	useUpdateDestination,
 	useDeleteDestination,
-	useDestinationReport,
 	useTestDestinationConnection,
 } from "../hooks"
 import { useDestinationStore } from "../stores"
@@ -114,7 +114,7 @@ const DestinationEdit: React.FC = () => {
 	const updateDestinationMutation = useUpdateDestination(destinationId ?? "")
 	const deleteDestinationMutation = useDeleteDestination()
 	const testDestinationMutation = useTestDestinationConnection()
-	const destinationReport = useDestinationReport("edit")
+	const checkReport = useCheckReport("edit")
 	const { mutate: activateJob } = useActivateJob()
 
 	// Spec query for selected connector and version.
@@ -257,8 +257,9 @@ const DestinationEdit: React.FC = () => {
 			setTestConnectionError({
 				message: testResult.data?.connection_result.message || "",
 				logs: testResult.data?.logs || [],
+				operation_id: testResult.operation_id,
 			})
-			destinationReport.recordFailure(destinationData)
+			checkReport.recordFailure("destination", destinationData)
 			setShowFailureModal(true)
 		}
 	}
@@ -295,8 +296,9 @@ const DestinationEdit: React.FC = () => {
 			setTestConnectionError({
 				message: testResult.data?.connection_result.message || "",
 				logs: testResult.data?.logs || [],
+				operation_id: testResult.operation_id,
 			})
-			destinationReport.recordFailure(destinationData)
+			checkReport.recordFailure("destination", destinationData)
 			setShowFailureModal(true)
 		}
 	}
@@ -702,10 +704,9 @@ const DestinationEdit: React.FC = () => {
 			<TestConnectionFailureModal
 				open={showFailureModal}
 				onClose={() => setShowFailureModal(false)}
-				onEdit={() => setShowFailureModal(false)}
 				connectionType="destination"
 				testConnectionError={testConnectionError}
-				report={destinationReport.report}
+				report={checkReport.report}
 			/>
 			<EntityEditModal
 				entityType={ENTITY_TYPES.DESTINATION as EntityType}

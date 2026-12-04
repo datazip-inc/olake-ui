@@ -22,9 +22,9 @@ import {
 	EntityCancelModal,
 } from "@/modules/ingestion/common/components"
 import { ENTITY_TYPES } from "@/modules/ingestion/common/constants"
+import { useCheckReport } from "@/modules/ingestion/common/hooks"
 import { validationService } from "@/modules/ingestion/common/services/validationService"
 import {
-	useDestinationReport,
 	useTestDestinationConnection,
 	useDestinations,
 } from "@/modules/ingestion/features/destinations/hooks"
@@ -140,7 +140,7 @@ const JobCreation: React.FC = () => {
 	const { mutateAsync: addJob, isPending: isCreatingJob } = useCreateJob()
 	const sourceConnectionTest = useSourceConnectionTest()
 	const testDestinationMutation = useTestDestinationConnection()
-	const destinationReport = useDestinationReport("job_create")
+	const checkReport = useCheckReport("job_create")
 	const [testConnectionError, setTestConnectionError] =
 		useState<TestConnectionError | null>(null)
 	// Track which entity the connection test is for (source vs destination)
@@ -183,6 +183,7 @@ const JobCreation: React.FC = () => {
 			)
 			if (result.outcome === "connection_failed") {
 				setTestConnectionError(result.error)
+				checkReport.recordFailure("source", sourceConnectorPayload)
 				setShowFailureModal(true)
 			}
 			return result.outcome === "passed"
@@ -211,8 +212,10 @@ const JobCreation: React.FC = () => {
 			setTestConnectionError({
 				message: testResult.data?.connection_result.message || "",
 				logs: testResult.data?.logs || [],
+				operation_id: testResult.operation_id,
 			})
-			destinationReport.recordFailure(
+			checkReport.recordFailure(
+				"destination",
 				destinationTest,
 				sourceConnectorPayload.type,
 			)
@@ -468,14 +471,9 @@ const JobCreation: React.FC = () => {
 					<TestConnectionFailureModal
 						open={showFailureModal}
 						onClose={() => setShowFailureModal(false)}
-						onEdit={() => setShowFailureModal(false)}
 						connectionType={connectionTestType}
 						testConnectionError={testConnectionError}
-						report={
-							connectionTestType === "destination"
-								? destinationReport.report
-								: null
-						}
+						report={checkReport.report}
 					/>
 					<EntityCancelModal
 						open={showCancelModal}

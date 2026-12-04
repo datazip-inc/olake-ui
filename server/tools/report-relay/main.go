@@ -1,7 +1,16 @@
 // Command report-relay is a local stand-in for OLake's hosted report relay
 // (analytics.olake.io/report). OLake servers send issue reports to it, and it posts them to a
-// Slack channel: a short summary message, then the full report as a JSON file in that message's
-// thread. It is also the reference for how the hosted relay should behave.
+// Slack channel. It is also the reference for how the hosted relay should behave.
+//
+// A report arrives in two requests:
+//
+//  1. POST /report with report.json. The relay posts a summary message, attaches report.json in
+//     the message's thread, and answers with an upload token.
+//  2. POST /report/files with the run's files as a gzipped tar, the token in the X-OLake-Report-Token
+//     header and a Content-Length. The relay streams the archive into the same thread.
+//
+// The token is signed, so the relay keeps no state between the two requests. Set
+// RELAY_SIGNING_KEY to keep tokens valid across restarts and between relay instances.
 //
 // It needs a Slack app with the chat:write and files:write bot scopes, invited to the channel.
 //
@@ -14,6 +23,10 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -28,37 +41,51 @@ import (
 )
 
 const (
-	// maxReportBytes bounds a report. OLake's own caps keep a report under about 1 MB.
-	maxReportBytes = 2 << 20
-	slackAPI       = "https://slack.com/api/"
+	// maxReportBytes bounds report.json. The run's files go in the archive, not here.
+	maxReportBytes = 1 << 20
+	// maxArchiveBytes is Slack's limit for one file.
+	maxArchiveBytes = 1 << 30
+	slackAPI        = "https://slack.com/api/"
 	// Slack rejects a section block whose text is longer than 3000 characters.
 	maxSectionText = 2900
+	// tokenTTL bounds how long after report.json its archive may follow. The server uploads it
+	// right away; the margin covers retries and a large archive being built.
+	tokenTTL    = 2 * time.Hour
+	tokenHeader = "X-OLake-Report-Token"
 )
 
-// report holds the fields the summary message shows. The full report, every field included, is
-// uploaded as a file.
+// report holds the fields the summary message shows. report.json itself is attached in full.
 type report struct {
-	ID               string `json:"id"`
-	Kind             string `json:"kind"`
-	InstallID        string `json:"install_id"`
-	OLakeUIVersion   string `json:"olake_ui_version"`
-	Deployment       string `json:"deployment"`
-	StorageMode      string `json:"storage_mode"`
-	ConnectorType    string `json:"connector_type"`
-	ConnectorVersion string `json:"connector_version"`
-	CatalogType      string `json:"catalog_type"`
-	Flow             string `json:"flow"`
-	TestDriver       string `json:"test_driver"`
-	Attempt          int    `json:"attempt"`
-	ErrorMessage     string `json:"error_message"`
-	Note             string `json:"note"`
-	Contact          string `json:"contact"`
+	ID                 string `json:"id"`
+	Group              string `json:"group"`
+	Operation          string `json:"operation"`
+	RunID              string `json:"run_id"`
+	Status             string `json:"status"`
+	ErrorMessage       string `json:"error_message"`
+	TelemetryUserID    string `json:"telemetry_user_id"`
+	OLakeUIVersion     string `json:"olake_ui_version"`
+	Deployment         string `json:"deployment"`
+	StorageMode        string `json:"storage_mode"`
+	GitOpsMode         string `json:"gitops_mode"`
+	SourceType         string `json:"source_type"`
+	SourceVersion      string `json:"source_version"`
+	DestinationType    string `json:"destination_type"`
+	DestinationVersion string `json:"destination_version"`
+	CatalogType        string `json:"catalog_type"`
+	ConnectorImage     string `json:"connector_image"`
+	Flow               string `json:"flow"`
+	JobID              int    `json:"job_id"`
+	JobName            string `json:"job_name"`
+	Contact            string `json:"contact"`
 }
 
 type relay struct {
-	token   string
-	channel string
-	client  *http.Client
+	token      string
+	channel    string
+	signingKey []byte
+	client     *http.Client
+	// uploadClient has no overall timeout: an archive can take minutes to stream to Slack.
+	uploadClient *http.Client
 }
 
 func main() {
@@ -72,17 +99,32 @@ func main() {
 		addr = ":9999"
 	}
 
-	r := &relay{token: token, channel: channel, client: &http.Client{Timeout: 30 * time.Second}}
+	signingKey := []byte(os.Getenv("RELAY_SIGNING_KEY"))
+	if len(signingKey) == 0 {
+		signingKey = make([]byte, 32)
+		if _, err := rand.Read(signingKey); err != nil {
+			log.Fatalf("failed to create a signing key: %s", err)
+		}
+		log.Print("RELAY_SIGNING_KEY is not set: upload tokens stop working when the relay restarts")
+	}
+
+	r := &relay{
+		token:        token,
+		channel:      channel,
+		signingKey:   signingKey,
+		client:       &http.Client{Timeout: 30 * time.Second},
+		uploadClient: &http.Client{},
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /report", r.handleReport)
+	mux.HandleFunc("POST /report/files", r.handleFiles)
 
 	log.Printf("report relay listening on %s, posting to channel %s", addr, channel)
 	server := &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	log.Fatal(server.ListenAndServe())
 }
 
-// handleReport answers 2xx only when both the summary and the file reached Slack, so OLake never
-// reports success for a report that lost its logs.
+// handleReport posts the summary and report.json, and answers 2xx only when both reached Slack.
 func (r *relay) handleReport(w http.ResponseWriter, req *http.Request) {
 	body, err := io.ReadAll(http.MaxBytesReader(w, req.Body, maxReportBytes))
 	if err != nil {
@@ -95,7 +137,7 @@ func (r *relay) handleReport(w http.ResponseWriter, req *http.Request) {
 	}
 
 	var rep report
-	if err := json.Unmarshal(body, &rep); err != nil || rep.ID == "" || rep.Kind == "" {
+	if err := json.Unmarshal(body, &rep); err != nil || rep.ID == "" || rep.Group == "" {
 		http.Error(w, "invalid report", http.StatusBadRequest)
 		return
 	}
@@ -114,32 +156,105 @@ func (r *relay) handleReport(w http.ResponseWriter, req *http.Request) {
 		http.Error(w, "failed to post report", http.StatusBadGateway)
 		return
 	}
-	if err := r.uploadReport(ctx, &rep, pretty.Bytes(), threadTS); err != nil {
-		log.Printf("report %s: file upload failed: %s", rep.ID, err)
+	filename := "olake-report-" + rep.ID + ".json"
+	if err := r.upload(ctx, r.client, filename, bytes.NewReader(pretty.Bytes()), int64(pretty.Len()), threadTS); err != nil {
+		log.Printf("report %s: report.json upload failed: %s", rep.ID, err)
 		http.Error(w, "failed to attach report", http.StatusBadGateway)
 		return
 	}
 
-	log.Printf("report %s posted (%s %s, %d bytes)", rep.ID, rep.ConnectorType, rep.ConnectorVersion, len(body))
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write([]byte(`{"ok":true}`))
+	log.Printf("report %s posted (%s %s, %d bytes)", rep.ID, rep.Group, rep.Operation, len(body))
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]string{"upload_token": r.signToken(rep.ID, threadTS, time.Now())})
 }
 
-// kindTitles, kindSides and flowLabels turn report codes into words for the summary. An unknown code is
-// shown as it is, so a newer OLake can send a new kind before the relay learns its label.
-var (
-	kindTitles = map[string]string{
-		"destination_test_connection": "Destination test connection failed",
+// handleFiles streams the run's archive into the report's thread, without holding it in memory.
+func (r *relay) handleFiles(w http.ResponseWriter, req *http.Request) {
+	id, threadTS, err := r.verifyToken(req.Header.Get(tokenHeader), time.Now())
+	if err != nil {
+		http.Error(w, "invalid upload token", http.StatusUnauthorized)
+		return
 	}
-	// kindSides names the side of the connector a report is about, which labels the connector
-	// and its version: "Destination version" here, "Source version" for future source reports.
-	kindSides = map[string]string{
-		"destination_test_connection": "Destination",
+	// Slack needs the length before the bytes.
+	if req.ContentLength <= 0 {
+		http.Error(w, "Content-Length is required", http.StatusLengthRequired)
+		return
+	}
+	if req.ContentLength > maxArchiveBytes {
+		http.Error(w, "archive too large", http.StatusRequestEntityTooLarge)
+		return
+	}
+
+	filename := "olake-report-" + id + "-files.tar.gz"
+	if err := r.upload(req.Context(), r.uploadClient, filename, req.Body, req.ContentLength, threadTS); err != nil {
+		log.Printf("report %s: archive upload failed: %s", id, err)
+		http.Error(w, "failed to attach the files", http.StatusBadGateway)
+		return
+	}
+
+	log.Printf("report %s: files attached (%d bytes)", id, req.ContentLength)
+	w.WriteHeader(http.StatusOK)
+}
+
+// signToken binds the report ID and its thread, so an archive can only join the thread of a report
+// this relay posted, and only for tokenTTL.
+func (r *relay) signToken(id, threadTS string, now time.Time) string {
+	payload := id + "|" + threadTS + "|" + strconv.FormatInt(now.Add(tokenTTL).Unix(), 10)
+	return base64.RawURLEncoding.EncodeToString([]byte(payload)) + "." + r.sign(payload)
+}
+
+func (r *relay) verifyToken(token string, now time.Time) (id, threadTS string, err error) {
+	encoded, signature, ok := strings.Cut(token, ".")
+	if !ok {
+		return "", "", errors.New("malformed token")
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(encoded)
+	if err != nil {
+		return "", "", errors.New("malformed token")
+	}
+	payload := string(raw)
+	if !hmac.Equal([]byte(signature), []byte(r.sign(payload))) {
+		return "", "", errors.New("bad signature")
+	}
+	parts := strings.Split(payload, "|")
+	if len(parts) != 3 {
+		return "", "", errors.New("malformed token")
+	}
+	expires, err := strconv.ParseInt(parts[2], 10, 64)
+	if err != nil || now.Unix() > expires {
+		return "", "", errors.New("expired token")
+	}
+	return parts[0], parts[1], nil
+}
+
+func (r *relay) sign(payload string) string {
+	mac := hmac.New(sha256.New, r.signingKey)
+	mac.Write([]byte(payload))
+	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+}
+
+// groupLabels, operationLabels and flowLabels turn report codes into words for the summary. An unknown
+// code is shown as it is, so a newer OLake can send a new code before the relay learns its label.
+var (
+	groupLabels = map[string]string{
+		"check":    "Test connection",
+		"discover": "Discover",
+		"sync":     "Sync",
+	}
+	operationLabels = map[string]string{
+		"source_check":      "Source test connection",
+		"destination_check": "Destination test connection",
+		"discover":          "Discover",
+		"stream_difference": "Stream difference",
+		"sync":              "Sync",
+		"clear_destination": "Clear destination",
 	}
 	flowLabels = map[string]string{
-		"create":     "Create destination",
-		"edit":       "Edit destination",
-		"job_create": "Create job",
+		"create":      "Create connector",
+		"edit":        "Edit connector",
+		"job_create":  "Create job",
+		"job_edit":    "Edit job",
+		"job_history": "Job history",
 	}
 	deploymentLabels = map[string]string{
 		"docker":     "Docker",
@@ -147,18 +262,16 @@ var (
 	}
 )
 
-// postSummary posts the summary message and returns its timestamp, which the file upload uses to
-// land in the message's thread. Details are one bullet per line; empty details are left out.
+// postSummary posts the summary message and returns its timestamp, which the uploads use to land
+// in the message's thread. Details are one bullet per line; empty details are left out.
 func (r *relay) postSummary(ctx context.Context, rep *report) (string, error) {
-	title := fmt.Sprintf("%s: %s %s", labelOr(kindTitles, rep.Kind), rep.ConnectorType, rep.ConnectorVersion)
-	if rep.CatalogType != "" {
-		title += " (" + rep.CatalogType + " catalog)"
+	// The operation names what failed on its own, such as "Source test connection failed". The group
+	// stands in for a report without one.
+	failed := labelOr(operationLabels, rep.Operation)
+	if failed == "" {
+		failed = labelOr(groupLabels, rep.Group)
 	}
-
-	version := rep.OLakeUIVersion
-	if version == "" {
-		version = "unknown"
-	}
+	title := failed + " failed: " + connectors(rep)
 
 	var lines []string
 	bullet := func(label, value string) {
@@ -166,38 +279,32 @@ func (r *relay) postSummary(ctx context.Context, rep *report) (string, error) {
 			lines = append(lines, "• *"+label+":* "+value)
 		}
 	}
+	bullet("Error group", labelOr(groupLabels, rep.Group))
+	bullet("Operation", labelOr(operationLabels, rep.Operation))
+	bullet("Status", code(rep.Status))
 	bullet("Page", labelOr(flowLabels, rep.Flow))
+	if rep.JobID > 0 {
+		bullet("Job", fmt.Sprintf("%s (ID %d)", rep.JobName, rep.JobID))
+	}
+	bullet("Source", versioned(rep.SourceType, rep.SourceVersion))
+	destination := versioned(rep.DestinationType, rep.DestinationVersion)
+	if rep.CatalogType != "" {
+		destination += " (" + rep.CatalogType + " catalog)"
+	}
+	bullet("Destination", destination)
+	bullet("Connector image", code(rep.ConnectorImage))
+	version := rep.OLakeUIVersion
+	if version == "" {
+		version = "unknown"
+	}
 	bullet("OLake UI", version)
 	bullet("Deployment", labelOr(deploymentLabels, rep.Deployment))
 	bullet("Storage", strings.ToUpper(rep.StorageMode))
-	bullet("Failed tests on this page", strconv.Itoa(rep.Attempt))
-
-	side, ok := kindSides[rep.Kind]
-	if !ok {
-		side = "Connector"
-	}
-	connector := rep.ConnectorType
-	if rep.CatalogType != "" {
-		connector += " (" + rep.CatalogType + " catalog)"
-	}
-	bullet(side, connector)
-	bullet(side+" version", "`"+rep.ConnectorVersion+"`")
-
-	// A test runs in image source-<driver>:<connector version>. During job creation the driver is
-	// the job's source; on the destination pages there is none, so OLake picks a default driver.
-	if rep.TestDriver != "" {
-		from := "OLake default driver, no source on this page"
-		if rep.Flow == "job_create" {
-			from = "job source driver"
-		}
-		bullet("Test image", "`source-"+rep.TestDriver+":"+rep.ConnectorVersion+"` ("+from+")")
-	}
-	bullet("Report ID", "`"+rep.ID+"`")
-	if rep.InstallID != "" {
-		bullet("Install ID", "`"+rep.InstallID+"`")
-	}
+	bullet("GitOps", rep.GitOpsMode)
+	bullet("Run ID", code(rep.RunID))
+	bullet("Report ID", code(rep.ID))
+	bullet("Telemetry user ID", code(rep.TelemetryUserID))
 	bullet("Contact", clip(rep.Contact, 200))
-	bullet("Trying to do", clip(strings.Join(strings.Fields(rep.Note), " "), 1000))
 
 	blocks := []any{
 		map[string]any{"type": "header", "text": map[string]string{"type": "plain_text", "text": clip(title, 150)}},
@@ -216,28 +323,27 @@ func (r *relay) postSummary(ctx context.Context, rep *report) (string, error) {
 	return resp.TS, err
 }
 
-// uploadReport attaches the full report with Slack's external upload flow: get an upload URL,
-// send the bytes, then complete the upload into the summary's thread.
-func (r *relay) uploadReport(ctx context.Context, rep *report, content []byte, threadTS string) error {
-	filename := "olake-report-" + rep.ID + ".json"
-
-	var upload struct {
+// upload attaches a file with Slack's external upload flow: get an upload URL for the file's
+// length, stream the bytes, then complete the upload into the thread.
+func (r *relay) upload(ctx context.Context, client *http.Client, filename string, content io.Reader, length int64, threadTS string) error {
+	var target struct {
 		UploadURL string `json:"upload_url"`
 		FileID    string `json:"file_id"`
 	}
 	if err := r.callForm(ctx, "files.getUploadURLExternal", url.Values{
 		"filename": {filename},
-		"length":   {strconv.Itoa(len(content))},
-	}, &upload); err != nil {
+		"length":   {strconv.FormatInt(length, 10)},
+	}, &target); err != nil {
 		return err
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, upload.UploadURL, bytes.NewReader(content))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target.UploadURL, io.NopCloser(content))
 	if err != nil {
 		return err
 	}
+	req.ContentLength = length
 	req.Header.Set("Content-Type", "application/octet-stream")
-	resp, err := r.client.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		return fmt.Errorf("upload bytes: %w", err)
 	}
@@ -246,7 +352,7 @@ func (r *relay) uploadReport(ctx context.Context, rep *report, content []byte, t
 		return fmt.Errorf("upload bytes: status %s", resp.Status)
 	}
 
-	files, _ := json.Marshal([]map[string]string{{"id": upload.FileID, "title": filename}})
+	files, _ := json.Marshal([]map[string]string{{"id": target.FileID, "title": filename}})
 	return r.callForm(ctx, "files.completeUploadExternal", url.Values{
 		"files":      {string(files)},
 		"channel_id": {r.channel},
@@ -300,6 +406,36 @@ func (r *relay) call(ctx context.Context, method, contentType string, body io.Re
 		return json.Unmarshal(raw, out)
 	}
 	return nil
+}
+
+// connectors names the connectors of a report for its title, such as "postgres → iceberg".
+func connectors(rep *report) string {
+	switch {
+	case rep.SourceType != "" && rep.DestinationType != "" && rep.Group != "check":
+		return rep.SourceType + " → " + rep.DestinationType
+	case rep.Operation == "destination_check":
+		return versioned(rep.DestinationType, rep.DestinationVersion)
+	case rep.SourceType != "":
+		return versioned(rep.SourceType, rep.SourceVersion)
+	}
+	return "unknown connector"
+}
+
+func versioned(name, version string) string {
+	if name == "" {
+		return ""
+	}
+	if version == "" {
+		return name
+	}
+	return name + " " + version
+}
+
+func code(text string) string {
+	if text == "" {
+		return ""
+	}
+	return "`" + text + "`"
 }
 
 func section(text string) map[string]any {

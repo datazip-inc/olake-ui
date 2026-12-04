@@ -63,7 +63,6 @@ func RegisterRoutes(engine *gin.Engine, h *handlers.Handler) {
 	etl.POST("/project/:projectid/jobs/:id/stream-difference", etlHandler.GetStreamDifference)
 
 	// issue report routes
-	etl.POST("/project/:projectid/reports/preview", etlHandler.PreviewReport)
 	etl.POST("/project/:projectid/reports", etlHandler.SendReport)
 
 	// Long-running work (spec, test connection, discover, stream difference)

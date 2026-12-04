@@ -10,6 +10,8 @@ import React, { useEffect, useState, useMemo } from "react"
 import { useShallow } from "zustand/react/shallow"
 
 import { ErrorLogsModal } from "@/common/components/modals"
+import type { ReportContext } from "@/common/types"
+import { operationIdOf } from "@/common/utils"
 import StepTitle from "@/modules/ingestion/common/components/StepTitle"
 import { DESTINATION_INTERNAL_TYPES } from "@/modules/ingestion/common/constants"
 import {
@@ -101,10 +103,24 @@ const SchemaConfiguration: React.FC<SchemaConfigurationProps> = ({
 		"All tables",
 	])
 	const [showDiscoverErrorModal, setShowDiscoverErrorModal] = useState(false)
+	// The failed discover's operation ID, which names the run in a report.
+	const [discoverRunId, setDiscoverRunId] = useState<string>()
 	const [showBulkConfigureStreamsModal, setShowBulkConfigureStreamsModal] =
 		useState(false)
 	const [showNoCommonUpdateTypeModal, setShowNoCommonUpdateTypeModal] =
 		useState(false)
+
+	const discoverReport: ReportContext = {
+		group: "discover",
+		flow: fromJobEditFlow ? "job_edit" : "job_create",
+		source_type: sourceConnector?.toLowerCase(),
+		source_version: sourceVersion,
+		destination_type: destinationType?.toLowerCase(),
+		job_id: fromJobEditFlow && jobId > 0 ? jobId : undefined,
+		job_name: jobName,
+		max_discover_threads: advancedSettings?.max_discover_threads ?? undefined,
+		target_query_engines: advancedSettings?.target_query_engines,
+	}
 
 	const triggerStreamsDiscovery = () => {
 		if (
@@ -183,6 +199,7 @@ const SchemaConfiguration: React.FC<SchemaConfigurationProps> = ({
 				},
 				onError: error => {
 					setDiscovering(false)
+					setDiscoverRunId(operationIdOf(error))
 					const errMsg =
 						error instanceof Error
 							? error.message
@@ -458,6 +475,8 @@ const SchemaConfiguration: React.FC<SchemaConfigurationProps> = ({
 				onClose={() => setShowDiscoverErrorModal(false)}
 				title="Failed to discover streams"
 				error={discoverError ?? ""}
+				report={discoverReport}
+				runId={discoverRunId}
 				onAction={() => {
 					setShowDiscoverErrorModal(false)
 					triggerStreamsDiscovery()
