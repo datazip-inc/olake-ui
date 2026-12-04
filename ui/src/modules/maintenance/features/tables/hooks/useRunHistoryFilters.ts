@@ -2,12 +2,12 @@ import { useEffect, useState } from "react"
 import { useSearchParams } from "react-router"
 
 import {
-	PAGE_SIZE,
 	RUN_HISTORY_QUERY_PARAM,
 	RUN_STATUS,
 	RUN_STATUS_FILTER_STATUSES,
 	RUN_TYPE_FILTER,
 	RUN_TYPE_FILTER_PROCESS_TYPES,
+	RUNS_PAGE_SIZE,
 } from "../constants"
 import type { RunHistoryFilter, RunTypeFilter } from "../types"
 
@@ -37,14 +37,14 @@ const applyFilterToSearchParams = (
 	params.delete(queryParamKey)
 }
 
-// Manages Run History filters + pagination and syncs the `status` and `type`
+// Manages the Runs tab filters + pagination and syncs the `status` and `type`
 // query params so the view survives a reload.
 export const useRunHistoryFilters = () => {
 	const [searchParams, setSearchParams] = useSearchParams()
 	const activeFilter = getStatusFilter(searchParams)
 	const activeTypeFilter = getTypeFilter(searchParams)
 	const [currentPage, setCurrentPage] = useState(1)
-	const pageSize = PAGE_SIZE
+	const pageSize = RUNS_PAGE_SIZE
 
 	const status = RUN_STATUS_FILTER_STATUSES[activeFilter]
 	const runType = RUN_TYPE_FILTER_PROCESS_TYPES[activeTypeFilter]

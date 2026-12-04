@@ -4,22 +4,58 @@ import { API_CONFIG } from "@/config"
 import { api } from "@/core/api"
 
 import type {
+	GetHealthHistoryApiResponse,
 	GetProcessLogsApiResponse,
+	GetTableFilesApiResponse,
+	GetTableListApiResponse,
 	GetTableRunsApiResponse,
+	GetTableSnapshotsApiResponse,
+	HistoryRangeDays,
+	RefreshTableHealthApiResponse,
 	TableDetailsApiResponse,
-	GetTablesApiResponse,
-	TableMetricsApiResponse,
+	TableFilesQuery,
+	TableListQuery,
+	TablePageQuery,
 	TableRunsQuery,
 	UpdateTableConfigApiRequest,
 	UpdateTableConfigApiResponse,
 	UpdateTablesConfigApiRequest,
 } from "../types"
 
+// Fusion waits up to 10 s for a health check before answering "still checking".
+const HEALTH_REFRESH_TIMEOUT_MS = 20000
+
 export const tableService = {
-	getTables: async (catalog: string, database: string) => {
-		const response = await api.get<GetTablesApiResponse>(
-			API_CONFIG.ENDPOINTS.OPT.TABLES(catalog, database),
-			{ timeout: 600000 },
+	// Every table across catalogs; filtering, sorting and paging happen in Fusion.
+	getTableList: async ({
+		search,
+		catalogs,
+		statuses,
+		optimizing,
+		source,
+		sort,
+		order,
+		page,
+		pageSize,
+		includeProblems,
+	}: TableListQuery) => {
+		const searchParams = new URLSearchParams({
+			sort,
+			order,
+			page: String(page),
+			pageSize: String(pageSize),
+		})
+		if (search) searchParams.set("search", search)
+		if (catalogs?.length) searchParams.set("catalog", catalogs.join(","))
+		if (statuses?.length) searchParams.set("status", statuses.join(","))
+		if (optimizing !== undefined) {
+			searchParams.set("optimizing", String(optimizing))
+		}
+		if (source) searchParams.set("source", source)
+		if (includeProblems) searchParams.set("include", "problems")
+
+		const response = await api.get<GetTableListApiResponse>(
+			`${API_CONFIG.ENDPOINTS.OPT.TABLE_LIST}?${searchParams.toString()}`,
 		)
 		return response.data
 	},
@@ -35,13 +71,68 @@ export const tableService = {
 		return response.data
 	},
 
-	getTableMetrics: async (
+	getHealthHistory: async (
+		catalog: string,
+		database: string,
+		tableName: string,
+		days: HistoryRangeDays,
+	) => {
+		const response = await api.get<GetHealthHistoryApiResponse>(
+			`${API_CONFIG.ENDPOINTS.OPT.TABLE(catalog, database, tableName)}/health-history?days=${days}`,
+			// A week of per-minute checks is a large payload.
+			{ timeout: 60000 },
+		)
+		return response.data
+	},
+
+	// Checks the table now. Fusion answers with the new health, or `refreshing` when the check is still running.
+	refreshTableHealth: async (
 		catalog: string,
 		database: string,
 		tableName: string,
 	) => {
-		const response = await api.get<TableMetricsApiResponse>(
-			`${API_CONFIG.ENDPOINTS.OPT.TABLE(catalog, database, tableName)}/snapshots?page=1&pageSize=1`,
+		const response = await api.post<RefreshTableHealthApiResponse>(
+			`${API_CONFIG.ENDPOINTS.OPT.TABLE(catalog, database, tableName)}/health/refresh`,
+			undefined,
+			{ timeout: HEALTH_REFRESH_TIMEOUT_MS },
+		)
+		return response.data
+	},
+
+	// Every live file of the table: without a specId Fusion ignores the partition segment.
+	// `order` sorts the whole list by file size before the page is cut.
+	getTableFiles: async ({
+		catalog,
+		database,
+		tableName,
+		page,
+		pageSize,
+		order,
+	}: TableFilesQuery) => {
+		const searchParams = new URLSearchParams({
+			page: String(page),
+			pageSize: String(pageSize),
+		})
+		if (order) {
+			searchParams.set("sort", "fileSize")
+			searchParams.set("order", order)
+		}
+
+		const response = await api.get<GetTableFilesApiResponse>(
+			`${API_CONFIG.ENDPOINTS.OPT.TABLE(catalog, database, tableName)}/partitions/all/files?${searchParams.toString()}`,
+		)
+		return response.data
+	},
+
+	getTableSnapshots: async ({
+		catalog,
+		database,
+		tableName,
+		page,
+		pageSize,
+	}: TablePageQuery) => {
+		const response = await api.get<GetTableSnapshotsApiResponse>(
+			`${API_CONFIG.ENDPOINTS.OPT.TABLE(catalog, database, tableName)}/snapshots?page=${page}&pageSize=${pageSize}`,
 		)
 		return response.data
 	},
@@ -54,6 +145,8 @@ export const tableService = {
 		pageSize,
 		status,
 		runType,
+		days,
+		processId,
 	}: TableRunsQuery) => {
 		const searchParams = new URLSearchParams({
 			page: String(page),
@@ -62,11 +155,13 @@ export const tableService = {
 		if (status) {
 			searchParams.set("status", status)
 		}
-		// Fusion lists compaction and snapshot-expiry runs together; `type` takes one
-		// process type or a comma-separated list (e.g. MINOR,MAJOR,FULL).
+		// Fusion lists compaction and snapshot-expiry runs together; `type` narrows the list
+		// to one process type.
 		if (runType) {
 			searchParams.set("type", runType)
 		}
+		if (days) searchParams.set("days", String(days))
+		if (processId) searchParams.set("processId", processId)
 
 		const response = await api.get<GetTableRunsApiResponse>(
 			`${API_CONFIG.ENDPOINTS.OPT.TABLE(catalog, database, tableName)}/optimizing-processes?${searchParams.toString()}`,
@@ -74,6 +169,7 @@ export const tableService = {
 		return response.data
 	},
 
+	// Stops a run in flight; Fusion closes it.
 	cancelTableRun: async (
 		catalog: string,
 		database: string,

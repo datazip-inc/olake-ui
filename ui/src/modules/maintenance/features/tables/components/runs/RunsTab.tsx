@@ -1,0 +1,339 @@
+import {
+	ArrowRightIcon,
+	ArrowsClockwiseIcon,
+	InfoIcon,
+} from "@phosphor-icons/react"
+import { Button, Tooltip } from "antd"
+import clsx from "clsx"
+import { useEffect, useState } from "react"
+import { useNavigate, useSearchParams } from "react-router"
+
+import { DataTable, TruncatedText } from "@/common/components"
+import type { ColumnDef } from "@/common/components"
+import { formatUtcDayTime } from "@/modules/maintenance/common/utils"
+
+import RunImpactPanel from "./RunImpactPanel"
+import {
+	RUN_LOGS_TYPE_QUERY_PARAM,
+	RUN_STATUS,
+	RUN_STATUS_FILTER_OPTIONS,
+	RUN_TYPE_FILTER_OPTIONS,
+	RUN_TYPE_TAG,
+	RUNS_RANGE_DAYS,
+	TABLE_DETAIL_QUERY_PARAM,
+} from "../../constants"
+import { useRunHistoryFilters, useTableRuns } from "../../hooks"
+import type { TableRef, TableRun } from "../../types"
+import { getRunStatusConfig, getTableDetailPath } from "../../utils"
+import FilterChips from "../FilterChips"
+
+type Props = {
+	table: TableRef
+}
+
+const MONO_CLASS = "font-mono text-[13px] text-olake-text-secondary"
+
+const Dash = () => <span className="text-olake-text-tertiary">—</span>
+
+const getColumns = (
+	onViewLogs: (run: TableRun) => void,
+): ColumnDef<TableRun>[] => [
+	{
+		key: "started",
+		header: "Started",
+		width: 11,
+		render: row => (
+			<div className="flex flex-col">
+				<span className="text-sm leading-5 text-olake-text">
+					{formatUtcDayTime(row.startTime)}
+				</span>
+				{/* Fusion starts runs only from their crons. */}
+				<span className="text-xs leading-[18px] text-olake-text-tertiary">
+					Scheduled
+				</span>
+			</div>
+		),
+	},
+	{
+		key: "runId",
+		header: "Run ID",
+		width: 12,
+		render: row => (
+			<TruncatedText
+				text={row.runId}
+				className={MONO_CLASS}
+			/>
+		),
+	},
+	{
+		key: "run",
+		header: "Run",
+		width: 9,
+		render: row => {
+			const failed = row.status === RUN_STATUS.FAILED
+			return (
+				<div className="flex items-center gap-2">
+					<span
+						className={clsx(
+							"flex size-[18px] shrink-0 items-center justify-center rounded-full border text-[10px] font-medium leading-none",
+							failed
+								? "border-olake-error bg-olake-error-bg text-olake-error"
+								: "border-olake-body bg-white text-olake-text",
+						)}
+					>
+						{RUN_TYPE_TAG[row.runType]}
+					</span>
+					<span>{row.type}</span>
+				</div>
+			)
+		},
+	},
+	{
+		key: "status",
+		header: "Status",
+		width: 11,
+		render: row => {
+			const cfg = getRunStatusConfig(row.status)
+			const reason = row.failReason ?? row.skipReason
+			return (
+				<div className="flex items-center gap-1.5">
+					<span
+						className={clsx(
+							"inline-flex h-[22px] items-center gap-1 rounded-full px-2",
+							cfg.bgClass,
+						)}
+					>
+						<cfg.Icon
+							size={12}
+							className={cfg.textClass}
+						/>
+						<span className={clsx("text-xs leading-5", cfg.textClass)}>
+							{cfg.label}
+						</span>
+					</span>
+					{reason && (
+						<Tooltip title={reason}>
+							<InfoIcon
+								size={14}
+								className="shrink-0 cursor-help text-olake-text-tertiary"
+							/>
+						</Tooltip>
+					)}
+				</div>
+			)
+		},
+	},
+	// The columns below hold a value or a dash; centring both keeps the dashes in line.
+	{
+		key: "duration",
+		header: "Duration",
+		width: 8,
+		align: "center",
+		render: row =>
+			row.status === RUN_STATUS.SKIPPED ? <Dash /> : row.duration,
+	},
+	{
+		key: "health",
+		header: "Health",
+		width: 9,
+		align: "center",
+		render: row =>
+			row.scoreBefore === null || row.scoreAfter === null ? (
+				<Dash />
+			) : (
+				<span>
+					{row.scoreBefore} →{" "}
+					<span
+						className={
+							row.scoreAfter >= row.scoreBefore
+								? "text-olake-success"
+								: "text-olake-error"
+						}
+					>
+						{row.scoreAfter}
+					</span>
+				</span>
+			),
+	},
+	{
+		key: "snapshotId",
+		header: "Snapshot ID",
+		align: "center",
+		render: row =>
+			row.snapshotId ? (
+				<TruncatedText
+					text={row.snapshotId}
+					className={MONO_CLASS}
+				/>
+			) : (
+				<Dash />
+			),
+	},
+	{
+		key: "logs",
+		header: "Run Logs",
+		width: 11,
+		align: "center",
+		render: row =>
+			// A skipped run never started, so it has nothing to show.
+			row.status === RUN_STATUS.SKIPPED ? (
+				<Dash />
+			) : (
+				<Button
+					size="small"
+					onClick={event => {
+						event.stopPropagation()
+						onViewLogs(row)
+					}}
+				>
+					View Logs
+					<ArrowRightIcon size={14} />
+				</Button>
+			),
+	},
+]
+
+// Runs tab: compaction and cleanup runs for as long as Fusion keeps them, each expanding to what it did.
+const RunsTab: React.FC<Props> = ({ table }) => {
+	const navigate = useNavigate()
+	const [searchParams, setSearchParams] = useSearchParams()
+	const [expandedRunId, setExpandedRunId] = useState<string | null>(null)
+	const {
+		activeFilter,
+		activeTypeFilter,
+		currentPage,
+		setCurrentPage,
+		pageSize,
+		status,
+		runType,
+		handleFilterChange,
+		handleTypeFilterChange,
+	} = useRunHistoryFilters()
+
+	// One run opened from the health chart or the table list; the list shows only it until cleared.
+	const openedRunId =
+		searchParams.get(TABLE_DETAIL_QUERY_PARAM.RUN) ?? undefined
+
+	const { data, isPending, isFetching, isError, refetch } = useTableRuns({
+		catalog: table.catalog,
+		database: table.database,
+		tableName: table.name,
+		page: openedRunId ? 1 : currentPage,
+		pageSize,
+		status: openedRunId ? undefined : status,
+		runType: openedRunId ? undefined : runType,
+		days: RUNS_RANGE_DAYS,
+		processId: openedRunId,
+	})
+
+	const runs = data?.runs ?? []
+	const totalPages = Math.max(1, Math.ceil((data?.total ?? 0) / pageSize))
+
+	// The run opened from the chart starts expanded; a new filter or page closes the open row.
+	useEffect(() => {
+		setExpandedRunId(openedRunId ?? null)
+	}, [openedRunId, activeFilter, activeTypeFilter, currentPage])
+
+	const showAllRuns = () =>
+		setSearchParams(
+			previous => {
+				const next = new URLSearchParams(previous)
+				next.delete(TABLE_DETAIL_QUERY_PARAM.RUN)
+				return next
+			},
+			{ replace: true },
+		)
+
+	// The run kind rides along so the logs page can tell a cleanup run from a compaction run;
+	// the filters ride along too so its back link can restore them.
+	const handleViewLogs = (run: TableRun) => {
+		const params = new URLSearchParams(searchParams)
+		params.delete(TABLE_DETAIL_QUERY_PARAM.TAB)
+		params.delete(TABLE_DETAIL_QUERY_PARAM.RUN)
+		params.set(RUN_LOGS_TYPE_QUERY_PARAM, run.runType)
+		navigate(
+			`${getTableDetailPath(table)}/runs/${encodeURIComponent(run.runId)}/logs?${params.toString()}`,
+		)
+	}
+
+	return (
+		<div className="flex flex-col gap-4">
+			<div className="flex flex-wrap items-center justify-between gap-3">
+				{openedRunId ? (
+					<div className="flex items-center gap-3 text-sm leading-[22px] text-olake-text-secondary">
+						<span>Showing run {openedRunId}</span>
+						<Button
+							size="small"
+							onClick={showAllRuns}
+						>
+							Show all runs
+						</Button>
+					</div>
+				) : (
+					<div className="flex items-center gap-4">
+						<Button
+							aria-label="Refresh runs"
+							icon={<ArrowsClockwiseIcon size={14} />}
+							loading={isFetching}
+							onClick={() => void refetch()}
+						/>
+						<FilterChips
+							options={RUN_STATUS_FILTER_OPTIONS}
+							value={activeFilter}
+							onChange={handleFilterChange}
+						/>
+						{/* Run type: compaction (Lite/Medium/Full) vs cleanup */}
+						<div className="border-l border-olake-border pl-4">
+							<FilterChips
+								options={RUN_TYPE_FILTER_OPTIONS}
+								value={activeTypeFilter}
+								onChange={handleTypeFilterChange}
+							/>
+						</div>
+					</div>
+				)}
+				<span className="text-xs leading-5 text-olake-text-tertiary">
+					Last {RUNS_RANGE_DAYS} days · click a run for its impact
+				</span>
+			</div>
+
+			<DataTable
+				columns={getColumns(handleViewLogs)}
+				rows={isError ? [] : runs}
+				rowKey={row => row.id}
+				loading={isPending}
+				className={isFetching && !isPending ? "opacity-60" : undefined}
+				minWidth={1040}
+				// Only runs that did something have an impact to show.
+				onRowClick={row =>
+					row.impact.length > 0 &&
+					setExpandedRunId(current => (current === row.id ? null : row.id))
+				}
+				expandedRowKey={expandedRunId}
+				renderExpandedRow={row => <RunImpactPanel items={row.impact} />}
+				pagination={
+					openedRunId
+						? undefined
+						: { currentPage, totalPages, onPageChange: setCurrentPage }
+				}
+				emptyStateConfig={
+					openedRunId
+						? {
+								title: "Run not found",
+								subtitle:
+									"This run is older than Fusion keeps runs for, or it does not exist.",
+							}
+						: {
+								title: "No runs found",
+								subtitle:
+									"No runs are available for the selected filter. Try switching filters or refresh.",
+								onRefetch: () => void refetch(),
+								refetchLabel: "Refresh",
+							}
+				}
+			/>
+		</div>
+	)
+}
+
+export default RunsTab

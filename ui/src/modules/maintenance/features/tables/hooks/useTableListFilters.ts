@@ -1,0 +1,157 @@
+import { useEffect, useState } from "react"
+import { useSearchParams } from "react-router"
+
+import { HEALTH_STATUS } from "@/modules/maintenance/common/constants"
+import type { HealthStatus } from "@/modules/maintenance/common/types"
+
+import {
+	DEFAULT_TABLE_SORT,
+	PAGE_SIZE,
+	SORT_ORDER,
+	TABLE_LIST_QUERY_PARAM,
+	TABLE_SORT_KEY,
+	TABLE_SOURCE,
+} from "../constants"
+import type {
+	SortOrder,
+	TableListQuery,
+	TableSortKey,
+	TableSource,
+} from "../types"
+
+// Typing pauses this long before the search reaches the URL and Fusion.
+const SEARCH_DEBOUNCE_MS = 300
+
+const STATUS_VALUES = new Set<string>(Object.values(HEALTH_STATUS))
+const SOURCE_VALUES = new Set<string>(Object.values(TABLE_SOURCE))
+const SORT_VALUES = new Set<string>(Object.values(TABLE_SORT_KEY))
+
+const getListParam = (params: URLSearchParams, key: string): string[] =>
+	(params.get(key) ?? "")
+		.split(",")
+		.map(value => value.trim())
+		.filter(Boolean)
+
+const getOptimizationFilter = (
+	params: URLSearchParams,
+): boolean | undefined => {
+	const value = params.get(TABLE_LIST_QUERY_PARAM.OPTIMIZATION)
+	if (value === "on") return true
+	if (value === "off") return false
+	return undefined
+}
+
+const getPage = (params: URLSearchParams): number => {
+	const page = Number.parseInt(
+		params.get(TABLE_LIST_QUERY_PARAM.PAGE) ?? "",
+		10,
+	)
+	return Number.isNaN(page) || page < 1 ? 1 : page
+}
+
+// Filters, sort and page of the Tables page, kept in the URL: the Overview links to a
+// filtered list, and the view survives a reload or a trip to a table and back.
+export const useTableListFilters = () => {
+	const [searchParams, setSearchParams] = useSearchParams()
+
+	const search = searchParams.get(TABLE_LIST_QUERY_PARAM.SEARCH) ?? ""
+	const catalogs = getListParam(searchParams, TABLE_LIST_QUERY_PARAM.CATALOG)
+	const statuses = getListParam(
+		searchParams,
+		TABLE_LIST_QUERY_PARAM.STATUS,
+	).filter(value => STATUS_VALUES.has(value)) as HealthStatus[]
+	const optimization = getOptimizationFilter(searchParams)
+	const sourceParam = searchParams.get(TABLE_LIST_QUERY_PARAM.SOURCE) ?? ""
+	const source = SOURCE_VALUES.has(sourceParam)
+		? (sourceParam as TableSource)
+		: undefined
+	const sortParam = searchParams.get(TABLE_LIST_QUERY_PARAM.SORT) ?? ""
+	const sort = SORT_VALUES.has(sortParam)
+		? (sortParam as TableSortKey)
+		: DEFAULT_TABLE_SORT.sort
+	const order: SortOrder =
+		searchParams.get(TABLE_LIST_QUERY_PARAM.ORDER) === SORT_ORDER.DESC
+			? SORT_ORDER.DESC
+			: DEFAULT_TABLE_SORT.order
+	const page = getPage(searchParams)
+
+	// The input updates at once; the URL (and so the request) follows after a pause.
+	const [searchInput, setSearchInput] = useState(search)
+	useEffect(() => setSearchInput(search), [search])
+
+	// Every filter change goes back to page 1; an empty value drops its param.
+	const setParams = (changes: Record<string, string | undefined>) =>
+		setSearchParams(
+			previous => {
+				const next = new URLSearchParams(previous)
+				if (!(TABLE_LIST_QUERY_PARAM.PAGE in changes)) {
+					next.delete(TABLE_LIST_QUERY_PARAM.PAGE)
+				}
+				for (const [key, value] of Object.entries(changes)) {
+					if (value) next.set(key, value)
+					else next.delete(key)
+				}
+				return next
+			},
+			{ replace: true },
+		)
+
+	useEffect(() => {
+		if (searchInput.trim() === search) return
+		const timer = setTimeout(
+			() => setParams({ [TABLE_LIST_QUERY_PARAM.SEARCH]: searchInput.trim() }),
+			SEARCH_DEBOUNCE_MS,
+		)
+		return () => clearTimeout(timer)
+		// setParams only wraps the stable setSearchParams
+	}, [searchInput, search])
+
+	const query: TableListQuery = {
+		search: search || undefined,
+		catalogs,
+		statuses,
+		optimizing: optimization,
+		source,
+		sort,
+		order,
+		page,
+		pageSize: PAGE_SIZE,
+	}
+
+	return {
+		query,
+		searchInput,
+		setSearchInput,
+		catalogs,
+		statuses,
+		optimization,
+		source,
+		sort,
+		order,
+		page,
+		setCatalogs: (next: string[]) =>
+			setParams({ [TABLE_LIST_QUERY_PARAM.CATALOG]: next.join(",") }),
+		setStatuses: (next: HealthStatus[]) =>
+			setParams({ [TABLE_LIST_QUERY_PARAM.STATUS]: next.join(",") }),
+		setOptimization: (next: boolean | undefined) =>
+			setParams({
+				[TABLE_LIST_QUERY_PARAM.OPTIMIZATION]:
+					next === undefined ? undefined : next ? "on" : "off",
+			}),
+		setSource: (next: TableSource | undefined) =>
+			setParams({ [TABLE_LIST_QUERY_PARAM.SOURCE]: next }),
+		// Clicking the active column flips its direction; a new column starts worst or smallest first.
+		toggleSort: (key: TableSortKey) =>
+			setParams({
+				[TABLE_LIST_QUERY_PARAM.SORT]: key,
+				[TABLE_LIST_QUERY_PARAM.ORDER]:
+					key === sort && order === SORT_ORDER.ASC
+						? SORT_ORDER.DESC
+						: SORT_ORDER.ASC,
+			}),
+		setPage: (next: number) =>
+			setParams({
+				[TABLE_LIST_QUERY_PARAM.PAGE]: next > 1 ? String(next) : undefined,
+			}),
+	} as const
+}

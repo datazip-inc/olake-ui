@@ -31,6 +31,17 @@ export const MAINTENANCE_TAB_ITEMS: Array<{
 	{ key: MAINTENANCE_TAB.CLEANUP, label: "Cleanup" },
 ]
 
+// What each maintenance feature does, shown as a banner above its settings.
+export const MAINTENANCE_TAB_DESCRIPTION: Record<MaintenanceTabKey, string> = {
+	[MAINTENANCE_TAB.OPTIMIZE]:
+		"Merges small files and applies deletes so queries read fewer, larger files. Lite, Medium and Full each run on their own schedule.",
+	[MAINTENANCE_TAB.CLEANUP]:
+		"Removes old snapshots from table history. Data files are not deleted in this version.",
+}
+
+// Width the settings rows keep on a wide page; the same as the configure modal's body.
+export const CONFIG_FORM_WIDTH_CLASS = "max-w-[632px]"
+
 // The three compaction schedules of the Optimize tab, in display order.
 export const OPTIMIZE_SCHEDULES: Array<{
 	key: CompactionCronKey

@@ -8,8 +8,11 @@ import {
 	DRIVER_SOURCE_KEY,
 	RUN_LOGS_TYPE_QUERY_PARAM,
 	RUN_TYPE,
+	TABLE_DETAIL_QUERY_PARAM,
+	TABLE_DETAIL_TAB,
 	tableKeys,
 } from "../constants"
+import { getTableDetailPath } from "../utils"
 
 const RunLogs: React.FC = () => {
 	const navigate = useNavigate()
@@ -35,13 +38,18 @@ const RunLogs: React.FC = () => {
 		}) > 0
 
 	const [selectedSourceKey, setSelectedSourceKey] = useState(DRIVER_SOURCE_KEY)
-	// Back restores the run history filters that came along in the URL; runType is the logs page's own.
-	const runsSearch = (() => {
-		const params = new URLSearchParams(searchParams)
-		params.delete(RUN_LOGS_TYPE_QUERY_PARAM)
-		return params.toString()
-	})()
-	const runsPath = `/maintenance/tables/${encodeURIComponent(decodedCatalog)}/${encodeURIComponent(decodedDatabase)}/${encodeURIComponent(decodedTableName)}/runs`
+	// Back returns to the table's Runs tab with the filters that came along in the URL;
+	// runType is the logs page's own.
+	const runsParams = Object.fromEntries(searchParams)
+	delete runsParams[RUN_LOGS_TYPE_QUERY_PARAM]
+	const runsPath = getTableDetailPath(
+		{
+			catalog: decodedCatalog,
+			database: decodedDatabase,
+			name: decodedTableName,
+		},
+		{ ...runsParams, [TABLE_DETAIL_QUERY_PARAM.TAB]: TABLE_DETAIL_TAB.RUNS },
+	)
 
 	return (
 		<div className="relative flex h-full min-h-0">
@@ -56,7 +64,7 @@ const RunLogs: React.FC = () => {
 				isExpiryRun={isExpiryRun}
 				selectedSourceKey={selectedSourceKey}
 				onSelectSource={setSelectedSourceKey}
-				onBack={() => navigate({ pathname: runsPath, search: runsSearch })}
+				onBack={() => navigate(runsPath)}
 			/>
 			<RunLogsPanel
 				runId={decodedRunId}

@@ -1,0 +1,137 @@
+import type {
+	HealthCheckId,
+	HealthCheckStatus,
+	HealthStatus,
+} from "@/modules/maintenance/common/types"
+
+import { HEALTH_METRIC, HISTORY_RANGE_DAYS } from "../constants"
+import type { MaintenanceTabKey, RunType } from "./tableTypes"
+
+type ValueOf<T> = T[keyof T]
+
+// Backend API Types
+export interface FusionHealthCheck {
+	check: HealthCheckId
+	status: HealthCheckStatus
+	pointsLost: number
+	// ratio (0–1); a snapshot count for SNAPSHOT_BUILDUP
+	value: number
+	warningLimit: number | null
+	criticalLimit: number | null
+	reason: string
+}
+
+export interface FusionHealthTableTotals {
+	dataSize: number
+	dataFiles: number
+	smallFiles: number
+	equalityDeleteFiles: number
+	positionDeleteFiles: number
+}
+
+// health section of /details, also returned by a refresh.
+export interface FusionTableHealth {
+	// null until the table has been checked
+	score: number | null
+	status: HealthStatus
+	snapshotId: string | null
+	checkedAt: number | null
+	checks: FusionHealthCheck[]
+	table: FusionHealthTableTotals | null
+}
+
+export interface RefreshTableHealthApiResponse {
+	result?: {
+		// true when the check outlived the wait; the stored health is unchanged
+		refreshing: boolean
+		health: FusionTableHealth | null
+	}
+}
+
+export interface FusionHealthLimits {
+	warningLimit: number | null
+	criticalLimit: number | null
+}
+
+export interface FusionHistoryRunTotals {
+	dataFiles: number
+	smallFiles: number
+	dataSize: number
+}
+
+export interface FusionHistoryPoint {
+	ts: number
+	snapshotId: string
+	operation: string
+	producer: string
+	score: number
+	checks: Record<HealthCheckId, number>
+	addedFiles: number
+	deletedFiles: number
+	records: number
+	// Set when a compaction run committed this snapshot.
+	run: {
+		processId: string
+		type: RunType
+		before: FusionHistoryRunTotals
+		after: FusionHistoryRunTotals
+	} | null
+}
+
+export interface GetHealthHistoryApiResponse {
+	result?: {
+		rules?: Partial<Record<HealthCheckId, FusionHealthLimits>>
+		failedRuns?: number
+		points?: FusionHistoryPoint[]
+	}
+}
+
+// Frontend Domain Types
+export type HistoryRangeDays = (typeof HISTORY_RANGE_DAYS)[number]
+
+// What the health chart plots.
+export type HealthMetric = ValueOf<typeof HEALTH_METRIC>
+
+// One row of the score breakdown. "Small files" merges the fragment and undersized checks.
+export interface HealthCheckRow {
+	key: string
+	title: string
+	// Half of the Configuration tab that fixes this row.
+	configSection: MaintenanceTabKey
+	status: HealthCheckStatus
+	pointsLost: number
+	reasons: string[]
+}
+
+export interface TableMetricCard {
+	key: string
+	value: string
+	label: string
+	note?: string
+	// Colours the note by the check's status.
+	noteStatus?: HealthCheckStatus
+}
+
+export interface TableHealth {
+	score: number | null
+	status: HealthStatus
+	snapshotId: string | null
+	checkedAt: number | null
+	checks: HealthCheckRow[]
+	metrics: TableMetricCard[]
+}
+
+export type HealthLimits = Record<HealthCheckId, FusionHealthLimits>
+
+export interface HealthHistory {
+	points: FusionHistoryPoint[]
+	// Indexes of the points a compaction run committed, ascending.
+	runIndexes: number[]
+	failedRuns: number
+	limits: HealthLimits
+}
+
+export interface RefreshTableHealthResult {
+	// true when Fusion is still checking and the shown health is unchanged
+	refreshing: boolean
+}

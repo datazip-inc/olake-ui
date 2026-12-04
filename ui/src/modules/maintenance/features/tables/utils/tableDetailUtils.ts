@@ -1,0 +1,142 @@
+import { toSentenceCase } from "@/common/utils"
+import {
+	formatBytes,
+	formatCount,
+	formatUtcDayTime,
+} from "@/modules/maintenance/common/utils"
+
+import {
+	DEFAULT_FRAGMENT_RATIO,
+	DEFAULT_MIN_TARGET_SIZE_RATIO,
+	DEFAULT_TARGET_SIZE_BYTES,
+	FILE_CONTENT_LABEL,
+	FILE_SIZE_LABEL,
+	FRAGMENT_RATIO_PROPERTY_KEY,
+	MIN_TARGET_SIZE_RATIO_PROPERTY_KEY,
+	TARGET_FILE_SIZE_PROPERTY_KEY,
+} from "../constants"
+import type {
+	FileSizeLabel,
+	FileSizeLimits,
+	GetTableFilesApiResponse,
+	GetTableSnapshotsApiResponse,
+	TableDetailsApiResponse,
+	TableFile,
+	TableSnapshot,
+	TableStructure,
+} from "../types"
+import { getCommittedByLabel } from "./tableHealthUtils"
+
+const DATA_FILE_CONTENT = "Data"
+
+// Positive number from a table property, or the fallback when it is absent or not a number.
+const parsePositiveNumber = (raw: string | undefined, fallback: number) => {
+	const parsed = Number(raw)
+	return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback
+}
+
+// The size bands health and optimizing share, from the table's own settings or Fusion's defaults.
+export const getFileSizeLimits = (
+	properties: Record<string, string>,
+): FileSizeLimits => {
+	const targetSize = parsePositiveNumber(
+		properties[TARGET_FILE_SIZE_PROPERTY_KEY],
+		DEFAULT_TARGET_SIZE_BYTES,
+	)
+	return {
+		targetSize,
+		fragmentSize:
+			targetSize /
+			parsePositiveNumber(
+				properties[FRAGMENT_RATIO_PROPERTY_KEY],
+				DEFAULT_FRAGMENT_RATIO,
+			),
+		minTargetSize:
+			targetSize *
+			parsePositiveNumber(
+				properties[MIN_TARGET_SIZE_RATIO_PROPERTY_KEY],
+				DEFAULT_MIN_TARGET_SIZE_RATIO,
+			),
+	}
+}
+
+export const getFileSizeLabel = (
+	fileSize: number,
+	limits: FileSizeLimits,
+): FileSizeLabel => {
+	if (fileSize <= limits.fragmentSize) return FILE_SIZE_LABEL.TINY
+	if (fileSize <= limits.minTargetSize) return FILE_SIZE_LABEL.SMALL
+	if (fileSize <= limits.targetSize) return FILE_SIZE_LABEL.MEDIUM
+	return FILE_SIZE_LABEL.LARGE
+}
+
+// Schema, properties and size limits of a table, all from the one /details call.
+export const mapTableDetailsResponseToTableStructure = (
+	data: TableDetailsApiResponse,
+): TableStructure => {
+	const properties = data.result?.properties ?? {}
+	return {
+		schema: (data.result?.schema ?? []).map((field, index) => ({
+			id: `${field.fieldId ?? index}-${field.field}`,
+			fieldId: field.fieldId === undefined ? "--" : String(field.fieldId),
+			name: field.field,
+			type: field.type,
+			nullability: field.required ? "required" : "optional",
+		})),
+		properties: Object.entries(properties)
+			.map(([key, value]) => ({ key, value }))
+			.sort((a, b) => a.key.localeCompare(b.key)),
+		sizeLimits: getFileSizeLimits(properties),
+	}
+}
+
+// Files are listed from the table's data/ or metadata/ folder down; the warehouse prefix is noise.
+const shortenFilePath = (path: string): string => {
+	const match = path.match(/\/((?:data|metadata)\/.*)$/)
+	return match ? match[1] : path
+}
+
+export const mapGetTableFilesResponseToTableFiles = (
+	response: GetTableFilesApiResponse,
+	sizeLimits: FileSizeLimits,
+): { files: TableFile[]; total: number } => ({
+	files: (response.result?.list ?? []).map((file, index) => {
+		const content =
+			FILE_CONTENT_LABEL[file.fileType] ??
+			toSentenceCase(file.fileType.replace(/_/g, " "))
+		return {
+			id: `${file.path}-${index}`,
+			path: shortenFilePath(file.path),
+			content,
+			sizeLabel:
+				content === DATA_FILE_CONTENT
+					? getFileSizeLabel(file.fileSize, sizeLimits)
+					: undefined,
+			size: formatBytes(file.fileSize),
+			records: file.records === undefined ? "--" : formatCount(file.records),
+		}
+	}),
+	total: response.result?.total ?? 0,
+})
+
+// Count from a snapshot summary, where every value is a string and absent means zero.
+const formatSummaryCount = (value: string | undefined): string => {
+	const parsed = Number(value ?? 0)
+	return Number.isFinite(parsed) ? formatCount(parsed) : "--"
+}
+
+export const mapGetTableSnapshotsResponseToTableSnapshots = (
+	response: GetTableSnapshotsApiResponse,
+): { snapshots: TableSnapshot[]; total: number } => ({
+	snapshots: (response.result?.list ?? []).map(snapshot => ({
+		id: snapshot.snapshotId,
+		committedAt: formatUtcDayTime(snapshot.commitTime),
+		snapshotId: snapshot.snapshotId,
+		operation: snapshot.operation,
+		committedBy: getCommittedByLabel(snapshot.producer),
+		addedFiles: formatSummaryCount(snapshot.summary?.["added-data-files"]),
+		deletedFiles: formatSummaryCount(snapshot.summary?.["deleted-data-files"]),
+		records: formatSummaryCount(snapshot.summary?.["total-records"]),
+	})),
+	total: response.result?.total ?? 0,
+})

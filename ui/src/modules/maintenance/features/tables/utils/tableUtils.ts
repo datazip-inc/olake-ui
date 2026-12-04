@@ -7,10 +7,10 @@ import {
 import {
 	bytesToMb,
 	formatDuration,
-	formatTimestampToUtcTime,
 	getRelativeTimeString,
 	toSentenceCase,
 } from "@/common/utils"
+import { formatBytes, formatCount } from "@/modules/maintenance/common/utils"
 
 import { mapTableConfigApiModelToCleanupConfig } from "./cleanupUtils"
 import { mapTriggerIntervalToCronConfigOption } from "./cronUtils"
@@ -18,10 +18,12 @@ import {
 	DEFAULT_TARGET_FILE_SIZE,
 	FULL_CRON_PROPERTY_KEY,
 	FULL_DEFAULT_TRIGGER_INTERVAL,
+	LATEST_RUN_SLOTS,
 	LITE_DEFAULT_TRIGGER_INTERVAL,
 	MAJOR_CRON_PROPERTY_KEY,
 	MEDIUM_DEFAULT_TRIGGER_INTERVAL,
 	MINOR_CRON_PROPERTY_KEY,
+	OLAKE_CREATED_PROPERTY_KEY,
 	OPTIMIZATION_ENABLED_PROPERTY_KEY,
 	RUN_STATUS,
 	RUN_TYPE,
@@ -33,22 +35,23 @@ import {
 	TARGET_FILE_SIZE_PROPERTY_KEY,
 } from "../constants"
 import type {
-	FusionLatestRun,
-	LatestRun,
+	FusionLastRuns,
 	FusionRun,
-	FusionTable,
-	RunType,
-	RunMetricRow,
-	Table,
-	TableDetailsApiResponse,
-	TableConfigApiModel,
-	TableDetailsApiModel,
-	TableConfigFormModel,
-	TableDetailsViewModel,
+	FusionRunTotals,
+	FusionTableListItem,
+	GetTableListApiResponse,
 	GetTableRunsApiResponse,
-	TableMetricsApiResponse,
-	TableMetricsFileSummary,
-	TableMetricsModalData,
+	LatestRun,
+	LatestRunsByKind,
+	RunImpactItem,
+	RunType,
+	Table,
+	TableConfigApiModel,
+	TableConfigFormModel,
+	TableDetailsApiModel,
+	TableDetailsApiResponse,
+	TableDetailsViewModel,
+	TableRef,
 	TableRun,
 } from "../types"
 
@@ -110,95 +113,63 @@ export const getRunStatusConfig = (status?: string) => {
 	}
 }
 
-export const getRunLogsStatusConfig = (status?: string) => {
-	switch (status) {
-		case RUN_STATUS.SUCCESS:
-			return {
-				Icon: CheckCircleIcon,
-				bgClass: "bg-olake-success-bg",
-				textClass: "text-olake-success",
-				label: "Success",
-				iconClass: undefined,
-			}
-		case RUN_STATUS.SKIPPED:
-			return {
-				Icon: WarningCircleIcon,
-				bgClass: "bg-olake-surface-muted",
-				textClass: "text-olake-text-tertiary",
-				label: "Skipped",
-				iconClass: undefined,
-			}
-		case RUN_STATUS.CLOSED:
-			return {
-				Icon: WarningCircleIcon,
-				bgClass: "bg-olake-surface-muted",
-				textClass: "text-olake-text-tertiary",
-				label: "Closed",
-				iconClass: undefined,
-			}
-		case RUN_STATUS.RUNNING:
-			return {
-				Icon: SpinnerIcon,
-				bgClass: "bg-olake-warning-bg",
-				textClass: "text-olake-warning",
-				label: "Running",
-				iconClass: undefined,
-			}
-		case RUN_STATUS.FAILED:
-			return {
-				Icon: WarningCircleIcon,
-				bgClass: "bg-olake-error-bg",
-				textClass: "text-olake-error-alt",
-				label: "Failed",
-				iconClass: undefined,
-			}
-		default:
-			return {
-				...DEFAULT_RUN_STATUS_CONFIG,
-				label: toSentenceCase(status || "Unknown"),
-			}
-	}
+// Stable id of a table across catalogs, also its row key.
+export const getTableId = ({ catalog, database, name }: TableRef): string =>
+	`${catalog}/${database}/${name}`
+
+// Path of a table's detail page, optionally on a given tab with extra query params.
+export const getTableDetailPath = (
+	{ catalog, database, name }: TableRef,
+	params?: Record<string, string>,
+): string => {
+	const path = `/maintenance/tables/${encodeURIComponent(catalog)}/${encodeURIComponent(database)}/${encodeURIComponent(name)}`
+	const search = new URLSearchParams(params).toString()
+	return search ? `${path}?${search}` : path
 }
 
-const mapLatestRun = (run: FusionLatestRun | null): LatestRun => {
-	if (!run) return null
+// Latest run per job as the Last Run Status cell shows it.
+const mapLatestRuns = (lastRuns: FusionLastRuns): LatestRunsByKind =>
+	Object.fromEntries(
+		LATEST_RUN_SLOTS.map(({ key }) => {
+			const last = lastRuns[key]
+			const run: LatestRun = last && {
+				status: last.status,
+				runId: last.processId,
+				lastRun: last.finishTime
+					? getRelativeTimeString(last.finishTime)
+					: undefined,
+			}
+			return [key, run]
+		}),
+	) as LatestRunsByKind
+
+const mapFusionTableListItemToTable = (item: FusionTableListItem): Table => {
+	const ref: TableRef = {
+		catalog: item.catalog,
+		database: item.db,
+		name: item.table,
+	}
 	return {
-		status: run.status,
-		runID: run.runID,
-		lastRun: getRelativeTimeString(run.finish_time),
+		...ref,
+		id: getTableId(ref),
+		healthScore: item.healthScore,
+		healthStatus: item.healthStatus,
+		dataSize: item.dataSize,
+		olakeCreated: item.olakeCreated,
+		// The Status toggle covers both features; off switches both off.
+		maintenanceEnabled: item.optimizingEnabled || item.cleanupEnabled,
+		lastRuns: mapLatestRuns(item.lastRuns),
+		problems: item.problems ?? [],
 	}
 }
 
-// Converts a FusionTable into a Table, attaching a stable row id derived from name + index.
-export const mapFusionTableToTable = (
-	table: FusionTable,
-	idx: number,
-): Table => ({
-	id: `${table.name}-${idx}`,
-	name: table.name,
-	totalSize: table.totalSize,
-	healthScore: table.healthScore,
-	olakeCreated: table.olake_created,
-	minor: mapLatestRun(table.minor),
-	major: mapLatestRun(table.major),
-	full: mapLatestRun(table.full),
-	expiry: mapLatestRun(table.expiry),
-	// The Status toggle covers both features; off switches both off.
-	maintenanceEnabled: table.enabled || table.snapshot_expiry_enabled,
+// One page of Fusion's table list as rows, with the total across all pages.
+export const mapGetTableListResponseToTables = (
+	response: GetTableListApiResponse,
+): { tables: Table[]; total: number } => ({
+	tables: (response.result?.list ?? []).map(mapFusionTableListItemToTable),
+	total: response.result?.total ?? 0,
 })
-
-// Applies mapFusionTableToTable across the full tables array returned by the API.
-export const mapGetTablesResponseToTables = (tables: FusionTable[]): Table[] =>
-	tables.map(mapFusionTableToTable)
-
-// Returns the run id only when one of full/minor/major is currently RUNNING.
-// Cancel is offered for compaction runs only; expiry runs are not cancellable from the list.
-export const getCancelRunID = (table: Table): string | null => {
-	const runs: Array<LatestRun> = [table.full, table.minor, table.major]
-	const running = runs.find(run => run?.status === RUN_STATUS.RUNNING)
-	const runId = running?.runID
-	return typeof runId === "string" && runId.trim() ? runId : null
-}
 
 const runTypeToLabel: Record<RunType, TableRun["type"]> = {
 	[RUN_TYPE.MINOR]: RUN_TYPE_LABEL.LITE,
@@ -207,14 +178,88 @@ const runTypeToLabel: Record<RunType, TableRun["type"]> = {
 	[RUN_TYPE.EXPIRY]: RUN_TYPE_LABEL.EXPIRY,
 }
 
-// Failed runs carry the reason outside the summary; surface it with the metrics.
-const mapRunToMetricRows = (run: FusionRun): RunMetricRow[] => {
-	const rows = mapRunMetricsPayloadToRows(run.summary ?? {})
-	const failReason = run.failReason?.trim()
-	if (failReason && run.status === RUN_STATUS.FAILED) {
-		rows.push({ label: "Fail Reason", value: failReason })
+export const getRunTypeLabel = (runType: RunType): TableRun["type"] =>
+	runTypeToLabel[runType]
+
+// Snapshot ids are 19 digits; the first eight identify one well enough in a card.
+export const shortenSnapshotId = (snapshotId: string): string =>
+	snapshotId.length > 8 ? `${snapshotId.slice(0, 8)}…` : snapshotId
+
+// Table totals before and after a run, in the order the expanded row lists them.
+const mapRunTotalsToImpact = (
+	before: FusionRunTotals,
+	after: FusionRunTotals,
+): RunImpactItem[] => [
+	{
+		label: "Data files",
+		before: formatCount(before.dataFiles),
+		after: formatCount(after.dataFiles),
+	},
+	{
+		label: "Small files",
+		before: formatCount(before.smallFiles),
+		after: formatCount(after.smallFiles),
+	},
+	{
+		label: "Size",
+		before: formatBytes(before.dataSize),
+		after: formatBytes(after.dataSize),
+	},
+	{
+		label: "Equality delete files",
+		before: formatCount(before.equalityDeleteFiles),
+		after: formatCount(after.equalityDeleteFiles),
+	},
+	{
+		label: "Position delete files",
+		before: formatCount(before.positionDeleteFiles),
+		after: formatCount(after.positionDeleteFiles),
+	},
+	{
+		label: "Records",
+		before: formatCount(before.records),
+		after: formatCount(after.records),
+	},
+	{
+		label: "Snapshot",
+		before: shortenSnapshotId(before.snapshotId),
+		after: shortenSnapshotId(after.snapshotId),
+	},
+]
+
+// Count from a run summary, where every value is a number string; undefined when it is absent.
+const formatSummaryCount = (
+	value: string | number | null | undefined,
+): string | undefined => {
+	const count = Number(value ?? Number.NaN)
+	return Number.isFinite(count) ? count.toLocaleString("en-US") : undefined
+}
+
+// A cleanup run rewrites no file: what it did is the snapshots it expired and kept.
+const mapExpirySummaryToImpact = (
+	summary: FusionRun["summary"],
+): RunImpactItem[] => {
+	const before = formatSummaryCount(summary?.snapshotsBefore)
+	const retained = formatSummaryCount(summary?.snapshotsRetained)
+	const expired = formatSummaryCount(summary?.snapshotsExpired)
+	return [
+		...(retained === undefined
+			? []
+			: [{ label: "Snapshots", before, after: retained }]),
+		...(expired === undefined
+			? []
+			: [{ label: "Snapshots expired", after: expired }]),
+	]
+}
+
+const mapRunToImpact = (run: FusionRun): RunImpactItem[] => {
+	if (run.status !== RUN_STATUS.SUCCESS) return []
+	if (run.optimizingType === RUN_TYPE.EXPIRY) {
+		return mapExpirySummaryToImpact(run.summary)
 	}
-	return rows
+	return run.before && run.after
+		? mapRunTotalsToImpact(run.before, run.after)
+		: []
 }
 
 export const mapGetTableRunsResponseToTableRuns = (
@@ -222,60 +267,30 @@ export const mapGetTableRunsResponseToTableRuns = (
 ): { runs: TableRun[]; total: number } => {
 	const runs: FusionRun[] = response.result?.list ?? []
 	return {
-		runs: runs.map(run => ({
-			id: run.processId,
-			runId: run.processId,
-			status: run.status,
-			runType: run.optimizingType,
-			type: runTypeToLabel[run.optimizingType],
-			startTime: formatTimestampToUtcTime(run.startTime),
-			duration: formatDuration(run.duration) || "-",
-			metrics: mapRunToMetricRows(run),
-		})),
+		runs: runs.map(run => {
+			// Cleanup commits nothing: it has no health change and no snapshot of its own.
+			const isCompaction = run.optimizingType !== RUN_TYPE.EXPIRY
+			return {
+				id: run.processId,
+				runId: run.processId,
+				status: run.status,
+				runType: run.optimizingType,
+				type: runTypeToLabel[run.optimizingType],
+				startTime: run.startTime,
+				duration: formatDuration(run.duration) || "-",
+				failReason:
+					run.status === RUN_STATUS.FAILED
+						? run.failReason?.trim() || undefined
+						: undefined,
+				skipReason: getRunSkipReason(run),
+				scoreBefore: isCompaction ? (run.before?.score ?? null) : null,
+				scoreAfter: isCompaction ? (run.after?.score ?? null) : null,
+				snapshotId: isCompaction ? run.after?.snapshotId : undefined,
+				impact: mapRunToImpact(run),
+			}
+		}),
 		total: response.result?.total ?? 0,
 	}
-}
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-	typeof value === "object" && value !== null && !Array.isArray(value)
-
-const normalizeMetricKey = (key: string): string =>
-	key
-		.replace(/([a-z])([A-Z])/g, "$1 $2") // insert space between lower and upper case
-		.split(/[_\-\s]+/)
-		.filter(Boolean)
-		.map(part => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase())
-		.join(" ")
-
-// Excludde these fields from the Run Metrics sidebar.
-const HIDDEN_RUN_METRIC_KEYS = new Set([
-	"input-data-records(rewrite)",
-	"input-equality-delete-records",
-	"input-position-delete-records",
-	"output-data-records",
-	"output-delete-records",
-])
-
-const formatMetricValue = (value: unknown): string => {
-	if (value === null || value === undefined || value === "") return "--"
-	if (typeof value === "boolean") return value ? "True" : "False"
-	if (typeof value === "object") return JSON.stringify(value)
-	return String(value)
-}
-
-const extractRunMetricsObject = (payload: unknown): Record<string, unknown> => {
-	if (!isRecord(payload)) return {}
-
-	const data = payload.data
-	if (isRecord(data)) {
-		const nestedMetrics = data.metrics
-		if (isRecord(nestedMetrics)) return nestedMetrics
-	}
-
-	const rootMetrics = payload.metrics
-	if (isRecord(rootMetrics)) return rootMetrics
-
-	return payload
 }
 
 const TYPE_DISPLAY_REGEX = new RegExp(
@@ -283,34 +298,19 @@ const TYPE_DISPLAY_REGEX = new RegExp(
 	"g",
 )
 
-const TYPE_REPLACEABLE_KEYS = ["optimizingType", "skipReason"]
-
+// Fusion's reasons name its own process types; show the labels the UI uses instead.
 const replaceDisplayTypes = (text: string): string =>
 	text.replace(
 		TYPE_DISPLAY_REGEX,
 		match => runTypeToLabel[match as RunType] ?? match,
 	)
 
-// Converts metrics payload from API/run rows into display-ready label/value rows for the sidebar.
-export const mapRunMetricsPayloadToRows = (
-	payload: unknown,
-): RunMetricRow[] => {
-	const metricsObject = extractRunMetricsObject(payload)
-	return Object.entries(metricsObject)
-		.filter(([key]) => !HIDDEN_RUN_METRIC_KEYS.has(key))
-		.map(([key, value]) => {
-			const formattedValue = formatMetricValue(value)
-			const shouldReplaceDisplayTypes =
-				TYPE_REPLACEABLE_KEYS.includes(key) && typeof value === "string"
-
-			return {
-				label: normalizeMetricKey(key),
-				value: shouldReplaceDisplayTypes
-					? replaceDisplayTypes(formattedValue)
-					: formattedValue,
-			}
-		})
+const getRunSkipReason = (run: FusionRun): string | undefined => {
+	const skipReason = run.summary?.skipReason
+	if (typeof skipReason !== "string" || !skipReason.trim()) return undefined
+	return replaceDisplayTypes(skipReason.trim())
 }
+
 // Expands a TableConfigApiModel into the configure modal's form, one branch per tab.
 export const mapTableConfigApiModelToFormModel = (
 	config: TableConfigApiModel,
@@ -381,6 +381,7 @@ export const mapTableDetailsResponseToTableDetailsApiModel = (
 		snapshotKeepMinCount: parseOptionalInt(
 			properties[SNAPSHOT_KEEP_MIN_COUNT_PROPERTY_KEY],
 		),
+		olakeCreated: OLAKE_CREATED_PROPERTY_KEY in properties,
 		averageFileSize: baseMetrics.averageFileSize ?? "--",
 		fileCount: baseMetrics.fileCount ?? 0,
 		lastCommitTime: baseMetrics.lastCommitTime ?? 0,
@@ -395,40 +396,5 @@ export const mapTableDetailsResponseToTableDetailsViewModel = (
 	return {
 		...tableDetails,
 		...mapTableConfigApiModelToFormModel(tableDetails),
-	}
-}
-
-// Maps the snapshots/metrics payload to only data-files, delete-files and commit time.
-export const mapTableMetricsResponseToFileSummary = (
-	data: TableMetricsApiResponse,
-): TableMetricsFileSummary => {
-	const latestSnapshot = data.result?.list?.[0]
-	const filesSummary = latestSnapshot?.filesSummaryForChart
-	return {
-		"data-files": Number(filesSummary?.["data-files"] ?? 0),
-		"delete-files": Number(filesSummary?.["delete-files"] ?? 0),
-		commitTime: latestSnapshot?.commitTime,
-	}
-}
-
-// Combines details and snapshots metrics into one modal-friendly object.
-export const buildTableMetricsModalData = (
-	details?: TableDetailsApiModel,
-	metrics?: TableMetricsFileSummary,
-): TableMetricsModalData => {
-	const dataFiles = metrics?.["data-files"]
-	const deleteFiles = metrics?.["delete-files"]
-	const fallbackFileCount =
-		dataFiles !== undefined && deleteFiles !== undefined
-			? dataFiles + deleteFiles
-			: undefined
-
-	return {
-		fileCount: details?.fileCount ?? fallbackFileCount,
-		averageFileSize: details?.averageFileSize,
-		lastCommitTime: metrics?.commitTime,
-		totalSize: details?.totalSize,
-		dataFiles,
-		deleteFiles,
 	}
 }

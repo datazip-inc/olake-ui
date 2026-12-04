@@ -4,6 +4,7 @@ import { restrictNumericInput } from "@/common/utils"
 
 import { DEFAULT_TARGET_FILE_SIZE, OPTIMIZE_SCHEDULES } from "../../constants"
 import type { OptimizeConfigFormModel } from "../../types"
+import { getCronFromConfig } from "../../utils"
 import AdvancedConfigRow from "../AdvancedConfigRow"
 import AdvancedConfigSection from "../AdvancedConfigSection"
 import FeatureToggleRow from "../FeatureToggleRow"
@@ -12,16 +13,21 @@ import ScheduleSection from "../ScheduleSection"
 type OptimizeTabContentProps = {
 	value: OptimizeConfigFormModel
 	onChange: (next: OptimizeConfigFormModel) => void
+	toggleLabel?: string
+	// Saved config; when given, each schedule shows whether it has unsaved changes.
+	savedValue?: OptimizeConfigFormModel
 }
 
 const OptimizeTabContent: React.FC<OptimizeTabContentProps> = ({
 	value,
 	onChange,
+	toggleLabel = "Optimization",
+	savedValue,
 }) => (
 	<>
 		<div className="pt-6">
 			<FeatureToggleRow
-				label="Optimization"
+				label={toggleLabel}
 				checked={value.optimizationEnabled}
 				onChange={optimizationEnabled =>
 					onChange({ ...value, optimizationEnabled })
@@ -36,6 +42,11 @@ const OptimizeTabContent: React.FC<OptimizeTabContentProps> = ({
 				value={value[schedule.key]}
 				onChange={cron => onChange({ ...value, [schedule.key]: cron })}
 				isFirst={index === 0}
+				changed={
+					savedValue &&
+					getCronFromConfig(savedValue[schedule.key]) !==
+						getCronFromConfig(value[schedule.key])
+				}
 			/>
 		))}
 		<AdvancedConfigSection className="border-t border-olake-border-secondary">

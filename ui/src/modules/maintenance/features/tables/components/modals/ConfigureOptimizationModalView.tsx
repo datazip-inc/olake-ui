@@ -11,8 +11,8 @@ import {
 	DEFAULT_TABLE_CONFIG_FORM,
 	DEFAULT_TABLE_MODAL_STYLES,
 	MAINTENANCE_TAB,
+	MAINTENANCE_TAB_DESCRIPTION,
 	MAINTENANCE_TAB_ITEMS,
-	MIN_SNAPSHOTS_TO_KEEP_LOWEST,
 	OPTIMIZE_SCHEDULES,
 } from "../../constants"
 import type {
@@ -22,11 +22,11 @@ import type {
 	UpdateTableConfigApiRequest,
 } from "../../types"
 import {
-	getCronConfigError,
 	getNextRunsAcross,
-	mapCleanupConfigToApiRequest,
-	mapOptimizeConfigToApiRequest,
+	isTableConfigFormValid,
+	mapTableConfigFormToApiRequest,
 } from "../../utils"
+import SectionBanner from "../SectionBanner"
 
 export type SaveCallbacks = {
 	onSuccess: () => void
@@ -106,10 +106,10 @@ const ConfigureOptimizationModalView: React.FC<
 
 	// One save for both tabs: every property goes out in a single ALTER TABLE batch.
 	const handleSave = () => {
-		const payload: UpdateTableConfigApiRequest = {
-			...mapOptimizeConfigToApiRequest(optimize),
-			...(includeCleanup ? mapCleanupConfigToApiRequest(cleanup) : {}),
-		}
+		const payload: UpdateTableConfigApiRequest = mapTableConfigFormToApiRequest(
+			form,
+			includeCleanup,
+		)
 
 		onSave(payload, {
 			onSuccess: () => setActiveModal(ActiveOptimizationModalState.SUCCESS),
@@ -129,26 +129,11 @@ const ConfigureOptimizationModalView: React.FC<
 	const compactionCrons = OPTIMIZE_SCHEDULES.map(
 		schedule => optimize[schedule.key],
 	)
-	// Every field in the payload is validated whichever way its switch points: the save
-	// writes all of them, and Fusion rejects a bad cron or a min-count under its floor.
-	const activeCrons = [
-		...compactionCrons,
-		...(includeCleanup ? [cleanup.cron] : []),
-	]
-	const hasInvalidCron = activeCrons.some(
-		cron => getCronConfigError(cron) !== null,
-	)
-	const isCleanupValid =
-		!includeCleanup ||
-		(cleanup.keepDuration.value > 0 &&
-			cleanup.minSnapshotsToKeep >= MIN_SNAPSHOTS_TO_KEEP_LOWEST)
 	const canSave =
 		!disableSaveReason &&
 		!isConfigLoading &&
 		!isConfigError &&
-		optimize.targetFileSize > 0 &&
-		isCleanupValid &&
-		!hasInvalidCron
+		isTableConfigFormValid(form, includeCleanup)
 
 	const optimizeRuns = optimize.optimizationEnabled
 		? getNextRunsAcross(compactionCrons)
@@ -210,21 +195,29 @@ const ConfigureOptimizationModalView: React.FC<
 							<div className="flex h-full items-center justify-center">
 								<Spin size="large" />
 							</div>
-						) : activeTab === MAINTENANCE_TAB.OPTIMIZE ? (
-							<OptimizeTabContent
-								value={optimize}
-								onChange={next =>
-									setForm(prev => ({ ...prev, optimize: next }))
-								}
-							/>
 						) : (
-							<CleanupTabContent
-								value={cleanup}
-								onChange={next => {
-									setCleanupTouched(true)
-									setForm(prev => ({ ...prev, cleanup: next }))
-								}}
-							/>
+							<>
+								{/* The banner spans the full modal width, so it cancels the body padding. */}
+								<SectionBanner className="-mx-8 px-8">
+									{MAINTENANCE_TAB_DESCRIPTION[activeTab]}
+								</SectionBanner>
+								{activeTab === MAINTENANCE_TAB.OPTIMIZE ? (
+									<OptimizeTabContent
+										value={optimize}
+										onChange={next =>
+											setForm(prev => ({ ...prev, optimize: next }))
+										}
+									/>
+								) : (
+									<CleanupTabContent
+										value={cleanup}
+										onChange={next => {
+											setCleanupTouched(true)
+											setForm(prev => ({ ...prev, cleanup: next }))
+										}}
+									/>
+								)}
+							</>
 						)}
 					</div>
 

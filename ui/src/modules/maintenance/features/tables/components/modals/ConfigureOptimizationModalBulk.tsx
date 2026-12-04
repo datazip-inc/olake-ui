@@ -5,15 +5,17 @@ import { TruncatedText } from "@/common/components"
 
 import ConfigureOptimizationModalView from "./ConfigureOptimizationModalView"
 import { CONFIGURE_MODE } from "../../constants"
-import { useBulkUpdateTableConfig } from "../../hooks"
+import { useBulkUpdateTablesConfig } from "../../hooks"
+import type { TableRef } from "../../types"
+import { getTableId } from "../../utils"
 
 const MAX_VISIBLE_TABLES = 5
 
 const MIN_BULK_TABLES = 2
 
 const SelectedTablesHeader: React.FC<{
-	tables: string[]
-	onRemoveTable: (name: string) => void
+	tables: TableRef[]
+	onRemoveTable: (table: TableRef) => void
 }> = ({ tables, onRemoveTable }) => {
 	const [isExpanded, setIsExpanded] = useState(false)
 
@@ -28,20 +30,20 @@ const SelectedTablesHeader: React.FC<{
 				Tables Selected ({tables.length})
 			</span>
 			<div className="mt-2 flex w-full flex-wrap gap-2">
-				{visibleTables.map(name => (
+				{visibleTables.map(table => (
 					<div
-						key={name}
+						key={getTableId(table)}
 						className="flex h-7 items-center gap-2 rounded bg-olake-surface-muted px-3 py-0.5"
 					>
 						<TableIcon className="size-4 shrink-0 text-olake-text" />
 						<TruncatedText
-							text={name}
+							text={table.name}
 							className="max-w-[240px] text-sm text-olake-text"
 						/>
 						<button
 							type="button"
-							onClick={() => onRemoveTable(name)}
-							aria-label={`Remove ${name}`}
+							onClick={() => onRemoveTable(table)}
+							aria-label={`Remove ${table.name}`}
 							className="inline-flex items-center text-olake-text-tertiary hover:text-olake-text"
 						>
 							<XIcon className="size-4" />
@@ -84,19 +86,15 @@ const SelectedTablesHeader: React.FC<{
 type ConfigureOptimizationModalBulkProps = {
 	open: boolean
 	onClose: () => void
-	catalog: string
-	database: string
-	tables: string[]
-	onRemoveTable: (name: string) => void
+	// Tables may sit in different catalogs and databases.
+	tables: TableRef[]
+	onRemoveTable: (table: TableRef) => void
 }
 
 const ConfigureOptimizationModalBulk: React.FC<
 	ConfigureOptimizationModalBulkProps
-> = ({ open, onClose, catalog, database, tables, onRemoveTable }) => {
-	const { mutate, isPending: isSaving } = useBulkUpdateTableConfig(
-		catalog,
-		database,
-	)
+> = ({ open, onClose, tables, onRemoveTable }) => {
+	const { mutate, isPending: isSaving } = useBulkUpdateTablesConfig()
 
 	useEffect(() => {
 		if (open && tables.length === 0) {
@@ -124,7 +122,7 @@ const ConfigureOptimizationModalBulk: React.FC<
 			isSaving={isSaving}
 			onSave={(payload, { onSuccess, onError }) =>
 				mutate(
-					{ tables, sql_input: payload },
+					{ tables, config: payload },
 					{
 						onSuccess: result =>
 							result.success

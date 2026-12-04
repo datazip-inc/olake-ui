@@ -24,12 +24,6 @@ const CleanupTabContent: React.FC<CleanupTabContentProps> = ({
 	onChange,
 }) => (
 	<>
-		{/* Description banner spans the full modal width, so it cancels the body padding. */}
-		<div className="-mx-8 bg-olake-surface-muted px-8 py-2 text-sm leading-6 text-olake-text-secondary">
-			Removes old snapshots from table history. Data files are not deleted in
-			this version.
-		</div>
-
 		<div className="pt-6">
 			<FeatureToggleRow
 				label="Expire Snapshots"

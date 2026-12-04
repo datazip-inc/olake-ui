@@ -1,4 +1,4 @@
-import { useMutation } from "@tanstack/react-query"
+import { useMutation, useQueryClient } from "@tanstack/react-query"
 
 import {
 	DEFAULT_CLEANUP_CONFIG,
@@ -7,10 +7,14 @@ import {
 } from "../../constants"
 import { tableService } from "../../services"
 import type {
+	BulkUpdateTablesConfigRequest,
 	CancelRunRequest,
-	ToggleTableOptimizingRequest,
+	RefreshTableHealthResult,
+	TableDetailsApiResponse,
+	TableRef,
+	ToggleTableMaintenanceRequest,
 	UpdateTableConfigApiRequest,
-	UpdateTablesConfigApiRequest,
+	UpdateTableConfigApiResponse,
 } from "../../types"
 import {
 	mapCleanupConfigToApiRequest,
@@ -18,16 +22,17 @@ import {
 	mapTableDetailsResponseToTableDetailsApiModel,
 } from "../../utils"
 
-export const useToggleTableOptimizing = () => {
+// Flips a table's maintenance switch.
+export const useToggleTableMaintenance = () => {
 	return useMutation({
 		mutationKey: tableKeys.all(),
 		mutationFn: async ({
 			catalog,
 			database,
-			tableName,
+			name,
 			enabled,
-		}: ToggleTableOptimizingRequest) => {
-			// Status covers both features: on enables optimization and snapshot expiry,
+		}: ToggleTableMaintenanceRequest) => {
+			// The switch covers both features: on enables optimization and snapshot expiry,
 			// off disables both. Never-configured tables get the defaults on the way up.
 			let config: UpdateTableConfigApiRequest = {
 				enabled_for_optimization: enabled.toString(),
@@ -36,7 +41,7 @@ export const useToggleTableOptimizing = () => {
 
 			if (enabled) {
 				const details = mapTableDetailsResponseToTableDetailsApiModel(
-					await tableService.getTableDetails(catalog, database, tableName),
+					await tableService.getTableDetails(catalog, database, name),
 				)
 
 				if (!details.optimizationConfigured) {
@@ -68,21 +73,51 @@ export const useToggleTableOptimizing = () => {
 				}
 			}
 
-			return tableService.updateTableConfig(
-				catalog,
-				database,
-				tableName,
-				config,
-			)
+			return tableService.updateTableConfig(catalog, database, name, config)
 		},
 	})
 }
 
-export const useBulkUpdateTableConfig = (catalog: string, database: string) => {
+// Tables of one catalog and database, the unit Fusion's config endpoint works on.
+const groupTablesByDatabase = (tables: TableRef[]) => {
+	const groups = new Map<string, TableRef[]>()
+	for (const table of tables) {
+		const key = `${table.catalog}/${table.database}`
+		groups.set(key, [...(groups.get(key) ?? []), table])
+	}
+	return [...groups.values()]
+}
+
+// Writes one config to tables anywhere in the lake: one call per catalog and database.
+export const useBulkUpdateTablesConfig = () => {
 	return useMutation({
-		mutationKey: tableKeys.list(catalog, database),
-		mutationFn: (payload: UpdateTablesConfigApiRequest) =>
-			tableService.bulkUpdateTableConfig(catalog, database, payload),
+		mutationKey: tableKeys.all(),
+		mutationFn: async ({
+			tables,
+			config,
+		}: BulkUpdateTablesConfigRequest): Promise<UpdateTableConfigApiResponse> => {
+			const results = await Promise.all(
+				groupTablesByDatabase(tables).map(async group => {
+					const [{ catalog, database }] = group
+					const result = await tableService.bulkUpdateTableConfig(
+						catalog,
+						database,
+						{ tables: group.map(table => table.name), sql_input: config },
+					)
+					return { catalog, database, result }
+				}),
+			)
+
+			const failed = results.filter(({ result }) => !result.success)
+			return {
+				success: failed.length === 0,
+				// Each failed group's logs, prefixed with where they came from.
+				logs: failed.flatMap(({ catalog, database, result }) => [
+					`${catalog}.${database}:`,
+					...(result.logs ?? (result.message ? [result.message] : [])),
+				]),
+			}
+		},
 	})
 }
 
@@ -92,7 +127,7 @@ export const useUpdateTableConfig = (
 	tableName: string,
 ) => {
 	return useMutation({
-		mutationKey: tableKeys.list(catalog, database),
+		mutationKey: tableKeys.all(),
 		mutationFn: (payload: UpdateTableConfigApiRequest) =>
 			tableService.updateTableConfig(catalog, database, tableName, payload),
 	})
@@ -101,8 +136,40 @@ export const useUpdateTableConfig = (
 export const useCancelTableRun = () => {
 	return useMutation({
 		mutationKey: tableKeys.all(),
-		mutationFn: ({ catalog, database, tableName, runId }: CancelRunRequest) =>
-			tableService.cancelTableRun(catalog, database, tableName, runId),
+		mutationFn: ({ catalog, database, name, runId }: CancelRunRequest) =>
+			tableService.cancelTableRun(catalog, database, name, runId),
+	})
+}
+
+// Checks the table's health now. The new health replaces the cached /details section, so
+// no second /details call is made; the history is fetched again since it gained a point.
+export const useRefreshTableHealth = (
+	catalog: string,
+	database: string,
+	tableName: string,
+) => {
+	const queryClient = useQueryClient()
+
+	return useMutation({
+		mutationFn: async (): Promise<RefreshTableHealthResult> => {
+			const response = await tableService.refreshTableHealth(
+				catalog,
+				database,
+				tableName,
+			)
+			const health = response.result?.health
+			if (response.result?.refreshing || !health) return { refreshing: true }
+
+			queryClient.setQueryData<TableDetailsApiResponse>(
+				tableKeys.details(catalog, database, tableName),
+				details =>
+					details && { ...details, result: { ...details.result, health } },
+			)
+			void queryClient.invalidateQueries({
+				queryKey: tableKeys.healthHistories(catalog, database, tableName),
+			})
+			return { refreshing: false }
+		},
 	})
 }
 

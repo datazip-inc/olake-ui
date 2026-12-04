@@ -1,0 +1,415 @@
+import { toSentenceCase } from "@/common/utils"
+import {
+	HEALTH_CHECK,
+	HEALTH_CHECK_STATUS,
+	HEALTH_STATUS,
+	HEALTH_STATUS_CONFIG,
+} from "@/modules/maintenance/common/constants"
+import type {
+	HealthCheckId,
+	HealthCheckStatus,
+} from "@/modules/maintenance/common/types"
+import {
+	formatBytes,
+	formatCount,
+	formatRatio,
+	getHealthStatusForScore,
+} from "@/modules/maintenance/common/utils"
+
+import {
+	HEALTH_BREAKDOWN_ROWS,
+	HEALTH_CHECK_LABEL,
+	HEALTH_METRIC,
+	RUN_TYPE,
+	SNAPSHOT_PRODUCER_LABEL,
+} from "../constants"
+import type {
+	FusionHealthCheck,
+	FusionHealthLimits,
+	FusionHistoryPoint,
+	FusionTableHealth,
+	GetHealthHistoryApiResponse,
+	HealthCheckRow,
+	HealthHistory,
+	HealthLimits,
+	HealthMetric,
+	TableDetailsApiResponse,
+	TableHealth,
+	TableMetricCard,
+} from "../types"
+import { getRunTypeLabel } from "./tableUtils"
+
+const CHECK_STATUS_RANK: Record<HealthCheckStatus, number> = {
+	[HEALTH_CHECK_STATUS.OK]: 0,
+	[HEALTH_CHECK_STATUS.WARNING]: 1,
+	[HEALTH_CHECK_STATUS.CRITICAL]: 2,
+}
+
+// What a check's status is called next to a value ("Healthy", not "OK").
+export const CHECK_STATUS_LABEL: Record<HealthCheckStatus, string> = {
+	[HEALTH_CHECK_STATUS.OK]: "Healthy",
+	[HEALTH_CHECK_STATUS.WARNING]: "Warning",
+	[HEALTH_CHECK_STATUS.CRITICAL]: "Critical",
+}
+
+const NO_LIMITS: FusionHealthLimits = {
+	warningLimit: null,
+	criticalLimit: null,
+}
+
+// Where a ratio stands against its limits; a check without a warning limit goes straight to critical.
+export const getCheckStatusForValue = (
+	value: number,
+	{ warningLimit, criticalLimit }: FusionHealthLimits,
+): HealthCheckStatus => {
+	if (criticalLimit !== null && value >= criticalLimit) {
+		return HEALTH_CHECK_STATUS.CRITICAL
+	}
+	if (warningLimit !== null && value >= warningLimit) {
+		return HEALTH_CHECK_STATUS.WARNING
+	}
+	return HEALTH_CHECK_STATUS.OK
+}
+
+// "over warning 20%" / "under critical 50%": the value against the nearest limit it is compared with.
+const getLimitNote = (check: FusionHealthCheck): string | undefined => {
+	const { value, warningLimit, criticalLimit } = check
+	if (criticalLimit !== null && value >= criticalLimit) {
+		return `over critical ${formatRatio(criticalLimit)}`
+	}
+	if (warningLimit !== null) {
+		return `${value >= warningLimit ? "over" : "under"} warning ${formatRatio(warningLimit)}`
+	}
+	if (criticalLimit !== null)
+		return `under critical ${formatRatio(criticalLimit)}`
+	return undefined
+}
+
+const mapChecksToBreakdownRows = (
+	checks: FusionHealthCheck[],
+): HealthCheckRow[] =>
+	HEALTH_BREAKDOWN_ROWS.flatMap(row => {
+		const parts = checks.filter(check => row.checks.includes(check.check))
+		if (parts.length === 0) return []
+		return [
+			{
+				key: row.key,
+				title: row.title,
+				configSection: row.configSection,
+				// A merged row is as bad as its worse check and loses both checks' points.
+				status: parts.reduce<HealthCheckStatus>(
+					(worst, check) =>
+						CHECK_STATUS_RANK[check.status] > CHECK_STATUS_RANK[worst]
+							? check.status
+							: worst,
+					HEALTH_CHECK_STATUS.OK,
+				),
+				pointsLost: parts.reduce((sum, check) => sum + check.pointsLost, 0),
+				reasons: parts.map(check => check.reason).filter(Boolean),
+			},
+		]
+	})
+
+const mapHealthToMetricCards = (
+	health: FusionTableHealth,
+): TableMetricCard[] => {
+	const totals = health.table
+	if (!totals) return []
+
+	const checkById = new Map(health.checks.map(check => [check.check, check]))
+	const ratioCard = (id: HealthCheckId): TableMetricCard[] => {
+		const check = checkById.get(id)
+		if (!check) return []
+		return [
+			{
+				key: id,
+				value: formatRatio(check.value),
+				label: HEALTH_CHECK_LABEL[id],
+				note: getLimitNote(check),
+				noteStatus: check.status,
+			},
+		]
+	}
+	const deleteFilesCard = (
+		id: HealthCheckId,
+		files: number,
+		label: string,
+	): TableMetricCard => {
+		const check = checkById.get(id)
+		// A delete check can also trip on its file count while the row share is still in range.
+		const trippedByFileCount =
+			!!check &&
+			check.status !== HEALTH_CHECK_STATUS.OK &&
+			getCheckStatusForValue(check.value, check) === HEALTH_CHECK_STATUS.OK
+		const limitNote = trippedByFileCount
+			? `too many delete files (${CHECK_STATUS_LABEL[check.status].toLowerCase()})`
+			: check && getLimitNote(check)
+		return {
+			key: id,
+			value: formatCount(files),
+			label,
+			note: check
+				? [`${formatRatio(check.value)} of rows`, limitNote]
+						.filter(Boolean)
+						.join(" · ")
+				: undefined,
+			noteStatus: check?.status,
+		}
+	}
+
+	return [
+		{
+			key: "tableSize",
+			value: formatBytes(totals.dataSize),
+			label: "Table size",
+		},
+		{
+			key: "fileCount",
+			value: formatCount(totals.dataFiles),
+			label: "Total file count",
+			note: `${formatCount(totals.smallFiles)} small files`,
+		},
+		...ratioCard(HEALTH_CHECK.FRAGMENTS),
+		...ratioCard(HEALTH_CHECK.UNDERSIZED_FILES),
+		deleteFilesCard(
+			HEALTH_CHECK.EQUALITY_DELETES,
+			totals.equalityDeleteFiles,
+			"Equality delete files",
+		),
+		deleteFilesCard(
+			HEALTH_CHECK.POSITION_DELETES,
+			totals.positionDeleteFiles,
+			"Position delete files",
+		),
+	]
+}
+
+// Health section of /details as the Insights tab draws it. A table without one reads as not checked yet.
+export const mapTableDetailsResponseToTableHealth = (
+	data: TableDetailsApiResponse,
+): TableHealth => {
+	const health = data.result?.health
+	if (!health) {
+		return {
+			score: null,
+			status: HEALTH_STATUS.NOT_DETERMINED,
+			snapshotId: null,
+			checkedAt: null,
+			checks: [],
+			metrics: [],
+		}
+	}
+	return {
+		score: health.score,
+		status: health.status,
+		snapshotId: health.snapshotId,
+		checkedAt: health.checkedAt,
+		checks: mapChecksToBreakdownRows(health.checks ?? []),
+		metrics: mapHealthToMetricCards(health),
+	}
+}
+
+export const mapGetHealthHistoryResponseToHealthHistory = (
+	response: GetHealthHistoryApiResponse,
+): HealthHistory => {
+	const points = response.result?.points ?? []
+	const rules = response.result?.rules ?? {}
+	const limits = Object.fromEntries(
+		Object.values(HEALTH_CHECK).map(check => [
+			check,
+			rules[check] ?? NO_LIMITS,
+		]),
+	) as HealthLimits
+
+	return {
+		points,
+		runIndexes: points.flatMap((point, index) => (point.run ? [index] : [])),
+		failedRuns: response.result?.failedRuns ?? 0,
+		limits,
+	}
+}
+
+// Who committed a snapshot: OLake's ingestion, or Fusion with the run that did it.
+export const getCommittedByLabel = (
+	producer: string,
+	runType?: keyof typeof RUN_TYPE,
+): string => {
+	const label = SNAPSHOT_PRODUCER_LABEL[producer] ?? toSentenceCase(producer)
+	return runType ? `${label} ${getRunTypeLabel(runType)}` : label
+}
+
+// Heading of a pinned point: the compaction that committed it, or the kind of commit.
+export const getHistoryPointTitle = (point: FusionHistoryPoint): string =>
+	point.run
+		? `${getRunTypeLabel(point.run.type)} compaction`
+		: `${toSentenceCase(point.operation)} commit`
+
+// Tier name of a score, e.g. "Warning".
+export const getScoreStatusLabel = (score: number): string =>
+	HEALTH_STATUS_CONFIG[getHealthStatusForScore(score)].label
+
+export interface HistoryChangeCard {
+	label: string
+	// Omitted when the value did not change.
+	before?: string
+	after: string
+	note: string
+	// The note names a tier change, the part worth noticing.
+	highlight: boolean
+}
+
+// Signed difference in percentage points: "−4.6 pp".
+const formatPointsDelta = (before: number, after: number): string => {
+	const delta = (after - before) * 100
+	const abs = Math.abs(delta)
+	return `${delta < 0 ? "−" : "+"}${abs.toFixed(abs < 10 ? 1 : 0)} pp`
+}
+
+const formatCountDelta = (before: number, after: number): string => {
+	const delta = after - before
+	if (delta === 0) return "No change"
+	return `${delta < 0 ? "−" : "+"}${formatCount(Math.abs(delta))}`
+}
+
+const buildRatioChangeCard = (
+	label: string,
+	before: number,
+	after: number,
+	limits: FusionHealthLimits,
+): HistoryChangeCard => {
+	const beforeText = formatRatio(before)
+	const afterText = formatRatio(after)
+	const beforeStatus =
+		CHECK_STATUS_LABEL[getCheckStatusForValue(before, limits)]
+	const afterStatus = CHECK_STATUS_LABEL[getCheckStatusForValue(after, limits)]
+	// A move too small to show in one decimal is not worth an arrow.
+	const unchanged =
+		beforeText === afterText || Math.abs(after - before) * 100 < 0.05
+	if (beforeStatus !== afterStatus) {
+		return {
+			label,
+			before: beforeText,
+			after: afterText,
+			note: `${beforeStatus} → ${afterStatus}`,
+			highlight: true,
+		}
+	}
+	return {
+		label,
+		before: unchanged ? undefined : beforeText,
+		after: afterText,
+		note: `${afterStatus} · ${unchanged ? "no change" : formatPointsDelta(before, after)}`,
+		highlight: false,
+	}
+}
+
+// What a snapshot changed: the point before it against the point itself. Health and the check
+// ratios come from the two points; the file totals only exist for a compaction (its run).
+export const buildHistoryChangeCards = (
+	before: FusionHistoryPoint,
+	after: FusionHistoryPoint,
+	limits: HealthLimits,
+): HistoryChangeCard[] => {
+	const run = after.run
+	const beforeStatus = getScoreStatusLabel(before.score)
+	const afterStatus = getScoreStatusLabel(after.score)
+	const scoreUnchanged = before.score === after.score
+
+	const cards: HistoryChangeCard[] = [
+		{
+			label: "Health score",
+			before: scoreUnchanged ? undefined : String(before.score),
+			after: String(after.score),
+			note:
+				beforeStatus === afterStatus
+					? `${afterStatus} · ${scoreUnchanged ? "no change" : `${after.score > before.score ? "+" : "−"}${Math.abs(after.score - before.score)}`}`
+					: `${beforeStatus} → ${afterStatus}`,
+			highlight: beforeStatus !== afterStatus,
+		},
+		buildRatioChangeCard(
+			HEALTH_CHECK_LABEL[HEALTH_CHECK.FRAGMENTS],
+			before.checks.FRAGMENTS,
+			after.checks.FRAGMENTS,
+			limits.FRAGMENTS,
+		),
+		buildRatioChangeCard(
+			HEALTH_CHECK_LABEL[HEALTH_CHECK.UNDERSIZED_FILES],
+			before.checks.UNDERSIZED_FILES,
+			after.checks.UNDERSIZED_FILES,
+			limits.UNDERSIZED_FILES,
+		),
+		buildRatioChangeCard(
+			"Equality deletes (rows)",
+			before.checks.EQUALITY_DELETES,
+			after.checks.EQUALITY_DELETES,
+			limits.EQUALITY_DELETES,
+		),
+		buildRatioChangeCard(
+			"Position deletes (rows)",
+			before.checks.POSITION_DELETES,
+			after.checks.POSITION_DELETES,
+			limits.POSITION_DELETES,
+		),
+	]
+	if (!run) return cards
+
+	const countCard = (
+		label: string,
+		beforeCount: number,
+		afterCount: number,
+	): HistoryChangeCard => ({
+		label,
+		before: beforeCount === afterCount ? undefined : formatCount(beforeCount),
+		after: formatCount(afterCount),
+		note: formatCountDelta(beforeCount, afterCount),
+		highlight: false,
+	})
+	const sizeBefore = formatBytes(run.before.dataSize)
+	const sizeAfter = formatBytes(run.after.dataSize)
+
+	return [
+		...cards,
+		countCard("Data files", run.before.dataFiles, run.after.dataFiles),
+		countCard("Small files", run.before.smallFiles, run.after.smallFiles),
+		{
+			label: "Table size",
+			before: sizeBefore === sizeAfter ? undefined : sizeBefore,
+			after: sizeAfter,
+			note: sizeBefore === sizeAfter ? "No change" : "Rewritten",
+			highlight: false,
+		},
+	]
+}
+
+// Tooltip rows of one history point, in the order the chart lists them.
+export const getHistoryPointRows = (
+	point: FusionHistoryPoint,
+): Array<{ label: string; value: string }> => [
+	{ label: "Health score", value: String(point.score) },
+	{ label: "State", value: getScoreStatusLabel(point.score) },
+	{
+		label: HEALTH_CHECK_LABEL[HEALTH_CHECK.FRAGMENTS],
+		value: formatRatio(point.checks.FRAGMENTS),
+	},
+	{
+		label: HEALTH_CHECK_LABEL[HEALTH_CHECK.UNDERSIZED_FILES],
+		value: formatRatio(point.checks.UNDERSIZED_FILES),
+	},
+	{
+		label: HEALTH_CHECK_LABEL[HEALTH_CHECK.EQUALITY_DELETES],
+		value: `${formatRatio(point.checks.EQUALITY_DELETES)} of rows`,
+	},
+	{
+		label: HEALTH_CHECK_LABEL[HEALTH_CHECK.POSITION_DELETES],
+		value: `${formatRatio(point.checks.POSITION_DELETES)} of rows`,
+	},
+	{ label: "Operation", value: point.operation },
+	{
+		label: "Committed by",
+		value: getCommittedByLabel(point.producer, point.run?.type),
+	},
+]
+
+// True for the chart view that plots the score rather than check ratios.
+export const isScoreMetric = (metric: HealthMetric): boolean =>
+	metric === HEALTH_METRIC.SCORE

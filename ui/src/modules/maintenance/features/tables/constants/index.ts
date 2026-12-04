@@ -1,6 +1,7 @@
 export * from "./queryKeys"
 export * from "./runLogConstants"
 export * from "./tableConstants"
+export * from "./insightConstants"
 export * from "./cronConstants"
 export * from "./modalConstants"
 export * from "./configConstants"

@@ -1,7 +1,7 @@
 import { Button, Checkbox } from "antd"
 import clsx from "clsx"
 import type React from "react"
-import { useMemo } from "react"
+import { Fragment, useMemo } from "react"
 
 export type ColumnAlignment = "left" | "center" | "right"
 
@@ -67,6 +67,15 @@ export type DataTableProps<TRow> = {
 
 	/** Minimum width of the table in pixels before horizontal scrolling kicks in. Defaults to 720. */
 	minWidth?: number
+
+	/** Makes every row clickable. Controls inside a cell must stop the click from bubbling. */
+	onRowClick?: (row: TRow) => void
+
+	/** Key of the row whose expanded panel is open. Used together with renderExpandedRow. */
+	expandedRowKey?: string | null
+
+	/** Full-width panel shown under the row matching expandedRowKey. */
+	renderExpandedRow?: (row: TRow) => React.ReactNode
 }
 
 const EmptyState: React.FC<EmptyStateConfig> = ({
@@ -200,6 +209,9 @@ function DataTable<TRow>({
 	allSelectableRows,
 	onSelectionChange,
 	minWidth = 720,
+	onRowClick,
+	expandedRowKey,
+	renderExpandedRow,
 }: DataTableProps<TRow>) {
 	const getAlignmentClass = (align: ColumnAlignment = "left") => {
 		switch (align) {
@@ -296,33 +308,54 @@ function DataTable<TRow>({
 
 					{/* Data rows */}
 					{!loading &&
-						rows.map(row => (
-							<div
-								key={rowKey(row)}
-								className="grid h-14 items-center gap-4 border-t border-olake-border px-6 text-sm leading-[22px] text-olake-text hover:bg-olake-surface-subtle/50"
-								style={{ ...gridStyle, minWidth }}
-							>
-								{checkboxSelection && (
-									<div>
-										<Checkbox
-											checked={selectedRowKeys.includes(rowKey(row))}
-											onChange={e =>
-												handleToggleRow(rowKey(row), e.target.checked)
-											}
-										/>
-									</div>
-								)}
-								{columns.map(col => (
+						rows.map(row => {
+							const key = rowKey(row)
+							const isExpanded = !!renderExpandedRow && expandedRowKey === key
+							return (
+								<Fragment key={key}>
 									<div
-										key={`cell-${col.key}`}
-										// min-w-0 lets a grid cell shrink below its content so long values can truncate
-										className={clsx("min-w-0", getAlignmentClass(col.align))}
+										className={clsx(
+											"grid h-14 items-center gap-4 border-t border-olake-border px-6 text-sm leading-[22px] text-olake-text",
+											isExpanded
+												? "bg-olake-surface-subtle"
+												: "hover:bg-olake-surface-subtle/50",
+											onRowClick && "cursor-pointer",
+										)}
+										style={{ ...gridStyle, minWidth }}
+										onClick={onRowClick ? () => onRowClick(row) : undefined}
 									>
-										{col.render(row)}
+										{checkboxSelection && (
+											<div onClick={e => e.stopPropagation()}>
+												<Checkbox
+													checked={selectedRowKeys.includes(key)}
+													onChange={e => handleToggleRow(key, e.target.checked)}
+												/>
+											</div>
+										)}
+										{columns.map(col => (
+											<div
+												key={`cell-${col.key}`}
+												// min-w-0 lets a grid cell shrink below its content so long values can truncate
+												className={clsx(
+													"min-w-0",
+													getAlignmentClass(col.align),
+												)}
+											>
+												{col.render(row)}
+											</div>
+										))}
 									</div>
-								))}
-							</div>
-						))}
+									{isExpanded && (
+										<div
+											className="border-t border-olake-border bg-white px-6 py-4"
+											style={{ minWidth }}
+										>
+											{renderExpandedRow(row)}
+										</div>
+									)}
+								</Fragment>
+							)
+						})}
 
 					{/* Empty state */}
 					{!loading && rows.length === 0 && (
