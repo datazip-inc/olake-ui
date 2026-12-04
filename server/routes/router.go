@@ -2,6 +2,7 @@ package routes
 
 import (
 	"github.com/datazip-inc/olake-ui/server/internal/handlers"
+	etlhandlers "github.com/datazip-inc/olake-ui/server/internal/handlers/etl"
 	"github.com/gin-gonic/gin"
 )
 
@@ -25,6 +26,42 @@ func RegisterRoutes(engine *gin.Engine, h *handlers.Handler) {
 	etl.PUT("/users/:id", etlHandler.UpdateUser)
 	etl.DELETE("/users/:id", etlHandler.DeleteUser)
 
+	// Project settings routes
+	etl.PUT("/project/:projectid/settings", etlHandler.UpsertProjectSettings)
+	etl.GET("/project/:projectid/settings", etlHandler.GetProjectSettings)
+
+	// platform routes
+	etl.GET("/platform/releases", etlHandler.GetReleaseUpdates)
+
+	// module gate routes
+	etl.GET("/platform/opt/status", h.GetOptimizationStatus)
+	etl.GET("/platform/ingestion/status", h.GetIngestionStatus)
+
+	// Sources, destinations and jobs need Temporal; a Fusion-only install does not serve them.
+	if h.IngestionEnabled() {
+		registerIngestionRoutes(engine, etl, etlHandler)
+	}
+
+	if h.Optimization != nil {
+		optHandler := h.Optimization
+		opt := api.Group("/opt/v1")
+		// catalogs
+		opt.GET("/catalog/resources/spec", optHandler.GetCatalogSpec)
+		// catalogs: crud
+		opt.POST("/catalog", optHandler.CreateCatalog)
+		opt.GET("/catalog/:catalog", optHandler.GetCatalog)
+		opt.PUT("/catalog/:catalog", optHandler.UpdateCatalog)
+		opt.DELETE("/catalog/:catalog", optHandler.DeleteCatalog)
+
+		// terminal: cron, enable/disable optimization
+		opt.PUT("/:catalog/:database/tables/config", optHandler.SetProperties)
+
+		// tables: view
+		opt.GET("/:catalog/:database/tables", optHandler.GetTablesWithDetails)
+	}
+}
+
+func registerIngestionRoutes(engine *gin.Engine, etl *gin.RouterGroup, etlHandler *etlhandlers.Handler) {
 	// sources routes
 	etl.GET("/project/:projectid/sources", etlHandler.ListSources)
 	etl.POST("/project/:projectid/sources", etlHandler.CreateSource)
@@ -66,41 +103,13 @@ func RegisterRoutes(engine *gin.Engine, h *handlers.Handler) {
 	etl.GET("/project/:projectid/operations/:operationid", etlHandler.GetOperationStatus)
 	etl.GET("/project/:projectid/operations/:operationid/result", etlHandler.GetOperationResult)
 
-	// Project settings routes
-	etl.PUT("/project/:projectid/settings", etlHandler.UpsertProjectSettings)
-	etl.GET("/project/:projectid/settings", etlHandler.GetProjectSettings)
-
 	// validation routes
 	etl.POST("/project/:projectid/check-unique", etlHandler.CheckUniqueName)
-
-	// platform routes
-	etl.GET("/platform/releases", etlHandler.GetReleaseUpdates)
-
-	// module gate routes
-	etl.GET("/platform/opt/status", h.GetOptimizationStatus)
 
 	// internal routes
 	engine.POST("/internal/worker/callback/sync-telemetry", etlHandler.UpdateSyncTelemetry)
 	engine.POST("/internal/project/:projectid/jobs/:id/clear-destination/recover", etlHandler.RecoverClearDestination)
 	engine.PUT("/internal/project/:projectid/jobs/:id/statefile", etlHandler.UpdateStateFile)
-
-	if h.Optimization != nil {
-		optHandler := h.Optimization
-		opt := api.Group("/opt/v1")
-		// catalogs
-		opt.GET("/catalog/resources/spec", optHandler.GetCatalogSpec)
-		// catalogs: crud
-		opt.POST("/catalog", optHandler.CreateCatalog)
-		opt.GET("/catalog/:catalog", optHandler.GetCatalog)
-		opt.PUT("/catalog/:catalog", optHandler.UpdateCatalog)
-		opt.DELETE("/catalog/:catalog", optHandler.DeleteCatalog)
-
-		// terminal: cron, enable/disable optimization
-		opt.PUT("/:catalog/:database/tables/config", optHandler.SetProperties)
-
-		// tables: view
-		opt.GET("/:catalog/:database/tables", optHandler.GetTablesWithDetails)
-	}
 }
 
 type ModuleNoRouteHandler struct {

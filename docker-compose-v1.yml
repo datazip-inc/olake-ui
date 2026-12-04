@@ -1,6 +1,6 @@
 x-app-defaults:
   host_persistence_path: &hostPersistencePath ${PWD}/olake-data
-  amoro_log_persistence_path: &amoroLogPersistencePath ${PWD}/amoro-logs
+  amoro_log_persistence_path: &amoroLogPersistencePath ${PWD}/fusion-logs
   worker_config_volume_details: &workerConfigVolumeDetails
     type: bind
     source: *hostPersistencePath
@@ -26,7 +26,11 @@ x-envs:
     CONTAINER_REGISTRY_BASE: ${CONTAINER_REGISTRY_BASE:-docker.io}
     OLAKE_SECRET_KEY: *encryptionKey
     PERSISTENT_DIR: *hostPersistencePath
-    ENABLE_OPTIMIZATION: ${ENABLE_OPTIMIZATION:-false}
+    # Component switches, 1 = on, 0 = off. They also set how many containers each service runs.
+    #   ENABLE_INGESTION: sources, destinations, jobs (Temporal + worker). Default 1.
+    #   ENABLE_FUSION:    Iceberg compaction (Fusion + Spark optimizer on Kind). Default 0.
+    ENABLE_INGESTION: ${ENABLE_INGESTION:-1}
+    ENABLE_OPTIMIZATION: ${ENABLE_FUSION:-0}
     # S3 log file storage — uncomment and fill values below to enable
     # OLAKE_STORAGE_MODE: s3
     # OLAKE_S3_BUCKET: ""
@@ -38,7 +42,10 @@ x-envs:
 
 services:
   olake-ui:
-    image: ${CONTAINER_REGISTRY_BASE:-docker.io}/olakego/ui:latest
+    # image: ${CONTAINER_REGISTRY_BASE:-docker.io}/olakego/ui:latest
+    build:
+      context: .
+      dockerfile: Dockerfile
     pull_policy: always
     container_name: olake-ui
     environment:
@@ -70,8 +77,10 @@ services:
         condition: service_healthy # Wait for postgres to be healthy
       temporal:
         condition: service_healthy
+        required: false # not started when ENABLE_INGESTION=0
       temporal-create-namespace:
         condition: service_completed_successfully
+        required: false # not started when ENABLE_INGESTION=0
       fusion-init:
         condition: service_completed_successfully # Wait for initial Fusion setup to complete
         required: false
@@ -129,6 +138,7 @@ services:
     image: ${CONTAINER_REGISTRY_BASE:-docker.io}/olakego/ui-worker:latest
     pull_policy: always
     container_name: olake-temporal-worker
+    scale: ${ENABLE_INGESTION:-1}
     networks:
       - olake-network
     volumes:
@@ -175,6 +185,7 @@ services:
 
   temporal:
     container_name: temporal
+    scale: ${ENABLE_INGESTION:-1}
     image: ${CONTAINER_REGISTRY_BASE:-docker.io}/temporalio/server:1.32.0
     depends_on:
       temporal-schema-migrate:
@@ -202,6 +213,7 @@ services:
 
   temporal-schema-migrate:
     container_name: temporal-schema-migrate
+    scale: ${ENABLE_INGESTION:-1}
     image: ${CONTAINER_REGISTRY_BASE:-docker.io}/temporalio/admin-tools:1.32.0
     depends_on:
       postgresql:
@@ -225,6 +237,7 @@ services:
 
   temporal-create-namespace:
     container_name: temporal-create-namespace
+    scale: ${ENABLE_INGESTION:-1}
     image: ${CONTAINER_REGISTRY_BASE:-docker.io}/temporalio/admin-tools:1.32.0
     depends_on:
       temporal:
@@ -258,8 +271,7 @@ services:
   fusion-db-init:
     image: ${CONTAINER_REGISTRY_BASE:-docker.io}/library/postgres:13
     container_name: fusion-db-init
-    profiles:
-      - fusion
+    scale: ${ENABLE_FUSION:-0}
     depends_on:
       postgresql:
         condition: service_healthy
@@ -321,8 +333,7 @@ services:
     image: olakego/fusion:latest
     pull_policy: always
     container_name: olake-fusion
-    profiles:
-      - fusion
+    scale: ${ENABLE_FUSION:-0}
     depends_on:
       fusion-db-init:
         condition: service_completed_successfully
@@ -362,8 +373,7 @@ services:
   fusion-init:
     image: *curlImage
     container_name: fusion-init
-    profiles:
-      - fusion
+    scale: ${ENABLE_FUSION:-0}
     depends_on:
       fusion:
         condition: service_started
@@ -399,8 +409,7 @@ services:
   kind-setup:
     image: docker:27-cli
     container_name: fusion-kind-setup
-    profiles:
-      - fusion
+    scale: ${ENABLE_FUSION:-0}
     depends_on:
       fusion-db-init:
         condition: service_completed_successfully
@@ -460,8 +469,7 @@ services:
   kind-load-image:
     image: docker:27-cli
     container_name: fusion-kind-load-image
-    profiles:
-      - fusion
+    scale: ${ENABLE_FUSION:-0}
     depends_on:
       kind-setup:
         condition: service_completed_successfully
@@ -524,8 +532,7 @@ services:
     image: olakego/fusion-spark:latest
     pull_policy: always
     container_name: fusion-spark-copy
-    profiles:
-      - fusion
+    scale: ${ENABLE_FUSION:-0}
     entrypoint:
       - /bin/sh
       - -c

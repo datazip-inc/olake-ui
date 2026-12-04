@@ -13,6 +13,12 @@ export interface RunLogEntry {
 	level: RunLogLevel
 	message: string
 	stackTrace?: string
+	// Epoch ms of the log line, used to merge all sources in time order.
+	timestamp: number
+	// Log source the line came from: "driver" or "task-{taskId}".
+	sourceKey: string
+	// Tag shown on the row when all sources are listed together, e.g. "Driver" or "Subtask 3".
+	sourceLabel: string
 }
 
 export interface RunLogSource {

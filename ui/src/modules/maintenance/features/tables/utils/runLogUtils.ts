@@ -1,4 +1,4 @@
-import { DRIVER_SOURCE_KEY } from "../constants"
+import { ALL_SOURCE_KEY, DRIVER_SOURCE_KEY } from "../constants"
 import type {
 	GetProcessLogsApiResponse,
 	ProcessLogEntry,
@@ -11,6 +11,7 @@ const mapProcessEntry = (
 	entry: ProcessLogEntry,
 	index: number,
 	sourceKey: string,
+	sourceLabel: string,
 ): RunLogEntry => {
 	const { time: timestamp, level, message, stackTrace } = entry
 	let date = ""
@@ -32,6 +33,9 @@ const mapProcessEntry = (
 		level: level.toUpperCase() as RunLogEntry["level"],
 		message,
 		stackTrace,
+		timestamp: timestamp ? new Date(timestamp).getTime() || 0 : 0,
+		sourceKey,
+		sourceLabel,
 	}
 }
 
@@ -41,7 +45,8 @@ export const mapProcessLogsResponse = (response: GetProcessLogsApiResponse) => {
 	const taskLogs = response.result?.taskLogs ?? []
 
 	const driverLogs: RunLogEntry[] = (driverLog?.content ?? []).map(
-		(entry, index) => mapProcessEntry(entry, index, DRIVER_SOURCE_KEY),
+		(entry, index) =>
+			mapProcessEntry(entry, index, DRIVER_SOURCE_KEY, "Driver"),
 	)
 
 	// Each task log maps to a sidebar source entry keyed by task-{taskId}.
@@ -63,16 +68,29 @@ export const mapProcessLogsResponse = (response: GetProcessLogsApiResponse) => {
 			hasError: task.hasError,
 		}))
 
-	const logsBySource: Record<string, RunLogEntry[]> = {
-		[DRIVER_SOURCE_KEY]: driverLogs,
-		...Object.fromEntries(
-			(taskLogs ?? []).map(task => [
-				`task-${task.taskId}`,
-				(task.content ?? []).map((entry, index) =>
-					mapProcessEntry(entry, index, `task-${task.taskId}`),
+	const taskLogsBySource: Record<string, RunLogEntry[]> = Object.fromEntries(
+		(taskLogs ?? []).map(task => [
+			`task-${task.taskId}`,
+			(task.content ?? []).map((entry, index) =>
+				mapProcessEntry(
+					entry,
+					index,
+					`task-${task.taskId}`,
+					`Subtask ${task.taskId}`,
 				),
-			]),
-		),
+			),
+		]),
+	)
+
+	// All sources in one time-ordered list; the sort is stable, so lines with the same time keep their order.
+	const allLogs = [driverLogs, ...Object.values(taskLogsBySource)]
+		.flat()
+		.sort((a, b) => a.timestamp - b.timestamp)
+
+	const logsBySource: Record<string, RunLogEntry[]> = {
+		[ALL_SOURCE_KEY]: allLogs,
+		[DRIVER_SOURCE_KEY]: driverLogs,
+		...taskLogsBySource,
 	}
 
 	return { driverLogs, taskSources, logsBySource }

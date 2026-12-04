@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from "react-router"
 
 import { useAuthStore } from "@/core/auth/stores"
 import { useActiveModuleKeys } from "@/core/modules/registry"
+import { useSettingsEnabled } from "@/core/modules/useSettingsEnabled"
 import { UpdatesModal } from "@/core/platform/components"
 import { usePlatformStore } from "@/core/platform/stores"
 
@@ -25,6 +26,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
 
 	const enabledFeatures = useActiveModuleKeys()
 	const navModules = getNavModules(enabledFeatures)
+	const showSettings = useSettingsEnabled() ?? false
 
 	const breadcrumbItems = getBreadcrumbTrail(location.pathname, navModules)
 
@@ -48,6 +50,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
 				onLogout={handleLogout}
 				onOpenUpdates={() => setShowUpdatesModal(true)}
 				navModules={navModules}
+				showSettings={showSettings}
 			/>
 			<div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-[#f5f5f5]">
 				<div className="h-16 border-b border-[#d9d9d9] bg-white px-6">

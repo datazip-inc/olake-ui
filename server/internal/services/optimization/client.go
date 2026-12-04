@@ -17,6 +17,7 @@ import (
 
 	"github.com/datazip-inc/olake-ui/server/internal/appconfig"
 	"github.com/datazip-inc/olake-ui/server/internal/constants"
+	"github.com/datazip-inc/olake-ui/server/internal/utils/logger"
 )
 
 type Service struct {
@@ -39,9 +40,12 @@ func NewClient() (*Service, error) {
 		return nil, fmt.Errorf("failed to get credentials: %s", err)
 	}
 
+	// Fusion may still be starting, or be down. A failed login must not stop OLake-UI: the client
+	// starts without a token and logs in on the first request (see DoRequest).
 	apiKey, apiSecret, err := generateToken(baseURL, username, password)
 	if err != nil {
-		return nil, fmt.Errorf("failed to generate token: %s", err)
+		logger.Warnf("optimization login failed, will retry on first request: %s", err)
+		apiKey, apiSecret = "", ""
 	}
 
 	reqTimeout := appconfig.Load().OptimizationRequestTimeout
@@ -65,6 +69,20 @@ func (s *Service) credentials() (apiKey, apiSecret string, version int64) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.apiKey, s.apiSecret, s.tokenVersion
+}
+
+// ensureToken logs in when there is no token yet (Fusion was not reachable at startup) and returns
+// the token version the caller should pass to tryRefreshToken on a 401.
+func (s *Service) ensureToken() (int64, error) {
+	apiKey, _, version := s.credentials()
+	if apiKey != "" {
+		return version, nil
+	}
+	if err := s.tryRefreshToken(version); err != nil {
+		return 0, fmt.Errorf("optimization service unavailable: %s", err)
+	}
+	_, _, version = s.credentials()
+	return version, nil
 }
 
 func (s *Service) tryRefreshToken(observedVersion int64) error {
@@ -174,7 +192,11 @@ func (s *Service) DoRequest(ctx context.Context, method, path string, queryParam
 		}
 	}
 
-	_, _, version := s.credentials()
+	version, err := s.ensureToken()
+	if err != nil {
+		return nil, err
+	}
+
 	respBody, statusCode, _, err := s.sendRequest(ctx, method, path, queryParams, bodyBytes)
 	if err != nil {
 		return nil, err
