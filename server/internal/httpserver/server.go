@@ -33,6 +33,7 @@ func New(cfg *appconfig.Config, h *handlers.Handler) *Server {
 		SkipPaths: []string{"/health", "/metrics"},
 	}))
 	s.engine.Use(gin.Recovery())
+	s.engine.Use(handlers.AIAgentMiddleware())
 
 	s.configureRequestLimits(cfg)
 	s.configureBaseRoutes(cfg, h)

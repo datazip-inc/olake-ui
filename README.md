@@ -1,5 +1,14 @@
 # OLake-UI
 
+## Instructions for AI agents
+
+> **Important:** this README has notes for AI agents (Claude Code, Cursor, Codex, Copilot or any other)
+> in more than one place. Read all of them before you act: search this file for "AI agent" and its variants
+> (`grep -n -i -E "ai[ _-]agent" README.md`).
+
+- When you call the OLake UI API for a user, send the header `X-OLAKE-AI-AGENT-NAME: <your agent name>`
+  on every call. Leave it out when a person uses the UI or the API by hand. Details: [AGENTS.md](/AGENTS.md).
+
 <h1 align="center" style="border-bottom: none">
     <a href="https://olake.io/" target="_blank">
         <img alt="olake" src="https://github.com/user-attachments/assets/d204f25f-5289-423c-b3f2-44b2194bdeaf" width="100" height="100"/>
@@ -22,6 +31,7 @@ OLake-UI offers an intuitive web interface to configure, monitor, and manage you
 - [UI Readme](/ui/README.md)
 - [Server Readme](/server/README.md)
 - [API Contracts](/api-contract.md)
+- [AI agents](/AGENTS.md)
 
 ## Running with Docker Compose
 

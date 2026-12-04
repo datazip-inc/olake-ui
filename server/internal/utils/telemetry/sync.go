@@ -178,6 +178,8 @@ func buildProperties(info SyncEventInfo, eventType string) (map[string]interface
 
 		if details, err := getJobDetails(info.JobID); err == nil {
 			props["catalog"] = details.DestinationCatalog
+			props["source_type"] = details.SourceType
+			props["destination_type"] = details.DestinationType
 		}
 		return props, nil
 	}
