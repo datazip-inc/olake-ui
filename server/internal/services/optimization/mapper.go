@@ -92,6 +92,14 @@ func mapCatalogToDest(catalog *dto.CatalogRequest) (*models.Config, error) {
 		config.CatalogType = models.CatalogType(catalog.Properties[constants.OptOLakeCatalogType])
 	}
 
+	// BigLake: Fusion returns the service account key masked; if it comes back unchanged on
+	// update, Fusion keeps the stored key
+	if config.CatalogType == "biglake" && catalog.Properties != nil {
+		config.GCPServiceAccountJSON = catalog.Properties[constants.OptGCPServiceAccountJSON]
+		config.GCPAuthScopes = catalog.Properties[constants.OptGCPAuthScopes]
+		config.GCPProjectID = catalog.Properties[constants.OptGCPUserProjectHeader]
+	}
+
 	// ui has a drop down for rest auth type, the original value needs to be stored
 	// and fetched, for eg ("Token" instead of stored "oauth2")
 	// fallback for generic rest
@@ -181,9 +189,14 @@ func mapCatalogProperties(olakeConfig *models.Config, properties map[string]stri
 		utils.SetIfNotEmpty(properties, constants.OptOLakeAuthType, olakeConfig.RestAuthType)
 	}
 
-	// BigLake requires GoogleAuthManager for authentication
+	// BigLake requires GoogleAuthManager for authentication. The service account key is stored
+	// per catalog in Fusion, which uses it for the catalog login and GCS access; optimizer
+	// executors only get short-lived tokens. Mirrors OLake-Go's destination/iceberg/java_client.go.
 	if olakeConfig.CatalogType == "biglake" {
 		olakeConfig.RestAuthType = "org.apache.iceberg.gcp.auth.GoogleAuthManager"
+		utils.SetIfNotEmpty(properties, constants.OptGCPServiceAccountJSON, olakeConfig.GCPServiceAccountJSON)
+		utils.SetIfNotEmpty(properties, constants.OptGCPAuthScopes, olakeConfig.GCPAuthScopes)
+		utils.SetIfNotEmpty(properties, constants.OptGCPUserProjectHeader, olakeConfig.GCPProjectID)
 	}
 
 	olakeConfig.RestAuthType = olakeAuthTypeToIcebergAuthType(olakeConfig.RestAuthType)
