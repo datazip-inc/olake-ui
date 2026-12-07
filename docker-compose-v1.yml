@@ -42,10 +42,7 @@ x-envs:
 
 services:
   olake-ui:
-    # image: ${CONTAINER_REGISTRY_BASE:-docker.io}/olakego/ui:latest
-    build:
-      context: .
-      dockerfile: Dockerfile
+    image: ${CONTAINER_REGISTRY_BASE:-docker.io}/olakego/ui:latest
     pull_policy: always
     container_name: olake-ui
     environment:
