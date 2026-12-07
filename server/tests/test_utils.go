@@ -60,7 +60,7 @@ const (
 	startOLakeCmd = `
         cd /mnt && 
         mkdir -p /mnt/olake-data && 
-        docker compose up -d && 
+        docker compose -f docker-compose.yml -f server/tests/docker-compose.ci.yml up -d && 
         for i in $(seq 1 60); do
             if curl -f http://localhost:8000/health 2>/dev/null || curl -f http://localhost:8000 2>/dev/null; then
                 echo "OLake UI ready."
@@ -68,6 +68,15 @@ const (
             fi
             sleep 2
         done
+    `
+
+	// Fail the run if the stack would send telemetry. TELEMETRY_DISABLED comes
+	// from server/tests/docker-compose.ci.yml, not from this container's env.
+	verifyTelemetryOffCmd = `
+        for s in olake-ui olake-temporal-worker; do
+            [ "$(docker exec $s printenv TELEMETRY_DISABLED)" = "true" ] || { echo "telemetry not disabled in $s"; exit 1; }
+        done &&
+        curl -sf http://localhost:8000/telemetry-id | grep -q '"user_id":""' || { echo "telemetry-id is not empty"; exit 1; }
     `
 
 	// Network setup
@@ -109,7 +118,6 @@ func DinDTestContainer(t *testing.T) error {
 		Image: "ubuntu:22.04",
 		Env: map[string]string{
 			"DOCKER_TLS_CERTDIR":           "",
-			"TELEMETRY_DISABLED":           "true",
 			"TESTCONTAINERS_RYUK_DISABLED": "true",
 			"DEBIAN_FRONTEND":              "noninteractive",
 		},
@@ -201,6 +209,11 @@ func DinDTestContainer(t *testing.T) error {
 	t.Log("Starting OLake docker-compose services...")
 	if code, out, err := ExecCommand(ctx, ctr, startOLakeCmd); err != nil || code != 0 {
 		return fmt.Errorf("OLake startup failed (%d): %s\n%s", code, err, out)
+	}
+
+	t.Log("Verifying telemetry is disabled...")
+	if code, out, err := ExecCommand(ctx, ctr, verifyTelemetryOffCmd); err != nil || code != 0 {
+		return fmt.Errorf("telemetry check failed (%d): %s\n%s", code, err, out)
 	}
 
 	// Step 6: Setup networks
