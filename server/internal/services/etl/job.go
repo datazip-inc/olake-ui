@@ -292,7 +292,13 @@ func (s Service) SyncJob(ctx context.Context, projectID string, jobID int) (inte
 		return nil, fmt.Errorf("job is paused, please unpause to run sync")
 	}
 
-	if err := s.temporal.TriggerSchedule(ctx, projectID, jobID); err != nil {
+	// only a run an agent triggers is agent-driven; scheduled runs never are, whoever created the job
+	if telemetry.IsAIAgent(ctx) {
+		err = s.temporal.RunSyncAsAIAgent(ctx, job)
+	} else {
+		err = s.temporal.TriggerSchedule(ctx, projectID, jobID)
+	}
+	if err != nil {
 		return nil, fmt.Errorf("failed to trigger sync: %s", err)
 	}
 
