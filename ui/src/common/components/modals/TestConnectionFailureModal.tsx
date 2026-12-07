@@ -186,7 +186,7 @@ const TestConnectionFailureModal = ({
 							</div>
 						</div>
 
-						<div className="mt-8 flex w-[573px] items-center gap-2 self-center">
+						<div className="mt-8 flex w-[573px] items-center justify-end gap-2 self-center">
 							<Button onClick={onClose}>Cancel</Button>
 							{canReport && (
 								<Button

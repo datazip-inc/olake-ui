@@ -3931,6 +3931,7 @@ const docTemplate = `{
             ],
             "properties": {
                 "contact": {
+                    "description": "Contact is the email the user gives for a follow-up.",
                     "type": "string",
                     "maxLength": 200,
                     "example": "jane@example.com"

@@ -172,7 +172,7 @@ const ErrorLogsModal = ({
 							</div>
 						</div>
 
-						<div className="mb-6 mt-6 flex w-[573px] shrink-0 items-center justify-start gap-2 self-center">
+						<div className="mb-6 mt-6 flex w-[573px] shrink-0 items-center justify-end gap-2 self-center">
 							{onAction && (
 								<Button
 									type={canReport ? "default" : "primary"}

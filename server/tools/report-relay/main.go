@@ -304,7 +304,7 @@ func (r *relay) postSummary(ctx context.Context, rep *report) (string, error) {
 	bullet("Run ID", code(rep.RunID))
 	bullet("Report ID", code(rep.ID))
 	bullet("Telemetry user ID", code(rep.TelemetryUserID))
-	bullet("Contact", clip(rep.Contact, 200))
+	bullet("Email", clip(rep.Contact, 200))
 
 	blocks := []any{
 		map[string]any{"type": "header", "text": map[string]string{"type": "plain_text", "text": clip(title, 150)}},

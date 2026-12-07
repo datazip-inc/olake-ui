@@ -50,7 +50,8 @@ type ReportRequest struct {
 	// failure from the run, for example after Temporal dropped the run's history.
 	ErrorMessage string `json:"error_message,omitempty" binding:"max=20000" example:"failed to load catalog: AccessDenied"`
 
-	Contact string `json:"contact,omitempty" binding:"max=200" example:"jane@example.com"`
+	// Contact is the email the user gives for a follow-up.
+	Contact string `json:"contact,omitempty" binding:"omitempty,email,max=200" example:"jane@example.com"`
 }
 
 // Report is the report.json sent to OLake. A field that does not apply to the report is left out.
