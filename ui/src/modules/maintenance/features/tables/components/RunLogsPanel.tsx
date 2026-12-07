@@ -3,15 +3,23 @@ import {
 	DownloadSimpleIcon,
 	MagnifyingGlassIcon,
 } from "@phosphor-icons/react"
-import { Button, Input, message } from "antd"
+import { Button, Input, message, Select } from "antd"
 import clsx from "clsx"
 import { useEffect, useMemo, useState } from "react"
 import { Virtuoso } from "react-virtuoso"
 
 import { getLogLevelClass, getLogTextColor } from "@/common/utils/utils"
 
-import { DRIVER_SOURCE_KEY } from "../constants"
-import { useDownloadProcessLogFile, useProcessLogs } from "../hooks"
+import {
+	ALL_SOURCE_KEY,
+	DRIVER_SOURCE_KEY,
+	RUN_LOG_SOURCE_STYLES,
+} from "../constants"
+import {
+	useDownloadProcessLogFile,
+	useDownloadProcessLogsArchive,
+	useProcessLogs,
+} from "../hooks"
 import type { RunLogEntry } from "../types"
 import { getPrimaryLogTitle, getProcessLogFileId } from "../utils"
 
@@ -19,22 +27,60 @@ type RunLogsPanelProps = {
 	runId: string
 	isExpiryRun: boolean
 	selectedSourceKey: string
+	onSelectSource: (sourceKey: string) => void
 }
 
 const RunLogsPanel: React.FC<RunLogsPanelProps> = ({
 	runId,
 	isExpiryRun,
 	selectedSourceKey,
+	onSelectSource,
 }) => {
 	const { data, isFetching, refetch } = useProcessLogs(runId)
 	const downloadLogFile = useDownloadProcessLogFile()
+	const downloadArchive = useDownloadProcessLogsArchive()
 
 	const logs = data?.logsBySource[selectedSourceKey] ?? []
+	// Expiry runs have one log, so there is nothing to filter or tag.
+	const isAllSources = !isExpiryRun && selectedSourceKey === ALL_SOURCE_KEY
 
-	const title =
-		selectedSourceKey === DRIVER_SOURCE_KEY
+	const title = isAllSources
+		? "All Logs"
+		: selectedSourceKey === DRIVER_SOURCE_KEY ||
+			  selectedSourceKey === ALL_SOURCE_KEY
 			? getPrimaryLogTitle(isExpiryRun)
 			: `Subtask ${selectedSourceKey.replace("task-", "")}`
+
+	// Subtasks with errors come first (the API mapping sorts them) and show in red.
+	const sourceOptions = [
+		{ value: ALL_SOURCE_KEY, label: "All Logs" },
+		{ value: DRIVER_SOURCE_KEY, label: getPrimaryLogTitle(isExpiryRun) },
+		...(data?.taskSources ?? []).map(source => ({
+			value: source.key,
+			label: source.label,
+			className: source.hasError ? "text-olake-error" : undefined,
+		})),
+	]
+
+	const handleDownload = () => {
+		const onSuccess = () => message.success("Downloading logs...")
+		// All Logs downloads the archive with the driver and every subtask log.
+		if (isAllSources) {
+			downloadArchive.mutate(runId, { onSuccess })
+			return
+		}
+		downloadLogFile.mutate(
+			{
+				processId: runId,
+				fileId: getProcessLogFileId(
+					selectedSourceKey === ALL_SOURCE_KEY
+						? DRIVER_SOURCE_KEY
+						: selectedSourceKey,
+				),
+			},
+			{ onSuccess },
+		)
+	}
 
 	const [searchTerm, setSearchTerm] = useState("")
 
@@ -54,12 +100,22 @@ const RunLogsPanel: React.FC<RunLogsPanelProps> = ({
 	}, [selectedSourceKey])
 
 	return (
-		<div className="flex h-full min-h-0 flex-1 flex-col pt-5">
-			<div className="px-4">
+		<div className="flex min-h-0 flex-1 flex-col border-t border-olake-border pt-5">
+			<div className="px-6">
 				<h2 className="font-sans text-base font-medium leading-7 text-olake-text">
 					{title}
 				</h2>
 				<div className="mt-3 flex items-center gap-3">
+					{!isExpiryRun && (
+						<Select
+							value={selectedSourceKey}
+							onChange={onSelectSource}
+							options={sourceOptions}
+							showSearch
+							optionFilterProp="label"
+							className="w-[200px]"
+						/>
+					)}
 					<div className="flex h-8 w-[364px] overflow-hidden rounded-md border border-olake-border">
 						<Input
 							value={searchTerm}
@@ -81,19 +137,9 @@ const RunLogsPanel: React.FC<RunLogsPanelProps> = ({
 					/>
 					<Button
 						icon={<DownloadSimpleIcon size={14} />}
-						loading={downloadLogFile.isPending}
+						loading={downloadLogFile.isPending || downloadArchive.isPending}
 						disabled={logs.length === 0}
-						onClick={() =>
-							downloadLogFile.mutate(
-								{
-									processId: runId,
-									fileId: getProcessLogFileId(selectedSourceKey),
-								},
-								{
-									onSuccess: () => message.success("Downloading logs..."),
-								},
-							)
-						}
+						onClick={handleDownload}
 					>
 						Download Logs
 					</Button>
@@ -112,7 +158,12 @@ const RunLogsPanel: React.FC<RunLogsPanelProps> = ({
 						key={selectedSourceKey}
 						style={{ height: "100%" }}
 						data={filteredLogs}
-						itemContent={(_index, row) => <RunLogRow row={row} />}
+						itemContent={(_index, row) => (
+							<RunLogRow
+								row={row}
+								showSource={isAllSources}
+							/>
+						)}
 					/>
 				)}
 			</div>
@@ -120,20 +171,62 @@ const RunLogsPanel: React.FC<RunLogsPanelProps> = ({
 	)
 }
 
-const RunLogRow: React.FC<{ row: RunLogEntry }> = ({ row }) => {
+const RunLogRow: React.FC<{ row: RunLogEntry; showSource: boolean }> = ({
+	row,
+	showSource,
+}) => {
 	const levelKey = row.level.toLowerCase()
 	const normalizedStackTrace = row.stackTrace
 		? row.stackTrace.replace(/\\n/g, "\n").replace(/\\t/g, "\t")
 		: null
+	const sourceStyle =
+		RUN_LOG_SOURCE_STYLES[
+			row.sourceKey === DRIVER_SOURCE_KEY ? "driver" : "subtask"
+		]
 
 	return (
-		<div className="grid grid-cols-[87px_92px_79px_minmax(0,1fr)] items-start border-b border-olake-border py-2 pl-[30px] pr-5">
+		<div
+			className={clsx(
+				"relative grid items-start border-b border-olake-border py-2 pl-[30px] pr-5",
+				showSource
+					? [
+							"grid-cols-[87px_92px_112px_79px_minmax(0,1fr)]",
+							sourceStyle.rowClass,
+						]
+					: "grid-cols-[87px_92px_79px_minmax(0,1fr)]",
+			)}
+		>
+			{/* short source accent, vertically centred in the row */}
+			{showSource && (
+				<span
+					className={clsx(
+						"absolute left-1 top-1/2 h-5 w-1 -translate-y-1/2 rounded-full",
+						sourceStyle.accentClass,
+					)}
+				/>
+			)}
 			<span className="font-mono text-[10px] font-medium leading-[17px] text-olake-body">
 				{row.date}
 			</span>
 			<span className="font-mono text-[10px] font-medium leading-[17px] text-olake-body">
 				{row.time}
 			</span>
+			{showSource && (
+				<span className="min-w-0 pr-2">
+					<span
+						className={clsx(
+							"inline-flex max-w-full items-center gap-1 rounded-md border px-1.5 font-sans text-[10px] font-semibold uppercase leading-4",
+							sourceStyle.badgeClass,
+						)}
+					>
+						<sourceStyle.Icon
+							size={10}
+							className="shrink-0"
+						/>
+						<span className="truncate">{row.sourceLabel}</span>
+					</span>
+				</span>
+			)}
 			<span>
 				<span
 					className={clsx(

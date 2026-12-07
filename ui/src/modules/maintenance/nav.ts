@@ -41,12 +41,11 @@ const matchBreadcrumbs = (pathname: string): string[] | null => {
 export const maintenanceNavModule: NavModule = {
 	key: "maintenance",
 	section: "Services",
-	moduleLabel: "Maintenance",
+	moduleLabel: "Maintenance (Fusion)",
 	icon: ArrowsInCardinalIcon,
-	badge: "New",
 	items: [
-		{ path: "/maintenance/tables", label: "Tables", icon: TableIcon },
 		{ path: "/maintenance/catalogs", label: "Catalogs", icon: FolderIcon },
+		{ path: "/maintenance/tables", label: "Tables", icon: TableIcon },
 	],
 	getBreadcrumbTrail: matchBreadcrumbs,
 }

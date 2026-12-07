@@ -13,7 +13,11 @@ func (s *Service) PiggyBacking(ctx context.Context, method, path string, queryPa
 		bodyBytes = []byte(body)
 	}
 
-	_, _, version := s.credentials()
+	version, err := s.ensureToken()
+	if err != nil {
+		return nil, 0, nil, err
+	}
+
 	respBody, statusCode, headers, err := s.sendRequest(ctx, method, path, queryParams, bodyBytes)
 	if err != nil {
 		return nil, 0, nil, err

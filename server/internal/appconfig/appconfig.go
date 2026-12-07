@@ -42,6 +42,7 @@ type Config struct {
 	ContainerRegistryTLSSkipVerify bool
 	ContainerRegistryCACert        string
 	MetricsEnabled                 bool
+	EnableIngestion                bool // false = Fusion-only install: no Temporal, no ingestion routes
 	EnableOptimization             bool
 	OptimizationGroup              string
 	OptimizationBaseURL            string
@@ -91,6 +92,10 @@ func loadConfig() Config {
 
 	// Prometheus /metrics is on by default; METRICS_ENABLED=false turns the route off.
 	v.SetDefault("METRICS_ENABLED", true)
+
+	// Ingestion is on unless ENABLE_INGESTION=false (Fusion-only installs). The default matters for
+	// config files written before this setting existed.
+	v.SetDefault("ENABLE_INGESTION", true)
 
 	// GitOps file mode reads manifests from here; mount them at this path.
 	v.SetDefault("OLAKE_GITOPS_FILE_DIR", "/etc/olake/gitops")
@@ -143,6 +148,7 @@ func loadConfig() Config {
 
 		MetricsEnabled: v.GetBool("METRICS_ENABLED"),
 
+		EnableIngestion:            v.GetBool("ENABLE_INGESTION"),
 		EnableOptimization:         v.GetBool("ENABLE_OPTIMIZATION"),
 		OptimizationGroup:          strings.TrimSpace(v.GetString("OPTIMIZATION_GROUP")),
 		OptimizationBaseURL:        strings.TrimSpace(v.GetString("OPTIMIZATION_BASE_URL")),
