@@ -316,14 +316,24 @@ services:
         }
 
         echo "==> Installing curl..."
-        apt-get update -qq && apt-get install -y -qq curl ca-certificates --no-install-recommends >/dev/null 2>&1
+        if ! { apt-get update -qq && apt-get install -y -qq curl ca-certificates --no-install-recommends; } >/tmp/apt.log 2>&1; then
+          echo "ERROR: could not install curl. Is the package mirror reachable from this host? apt output:" >&2
+          cat /tmp/apt.log >&2
+          exit 1
+        fi
 
         echo "==> Fetching Fusion config files from GitHub..."
         BASE="https://raw.githubusercontent.com/datazip-inc/olake-ui/master/optimization"
-        curl -fsSL "$${BASE}/config.yaml"           -o /fusion-config/config.yaml
-        curl -fsSL "$${BASE}/kind-config.yaml"      -o /fusion-config/kind-config.yaml
-        curl -fsSL "$${BASE}/spark-rbac.yaml"       -o /fusion-config/spark-rbac.yaml
-        curl -fsSL "$${BASE}/spark-optimizer.yaml"  -o /tmp/spark-optimizer.yaml
+        fetch() {
+          if ! curl -fsSL --retry 3 "$${BASE}/$$1" -o "$$2"; then
+            echo "ERROR: could not download $${BASE}/$$1. Check internet access to raw.githubusercontent.com." >&2
+            exit 1
+          fi
+        }
+        fetch config.yaml          /fusion-config/config.yaml
+        fetch kind-config.yaml     /fusion-config/kind-config.yaml
+        fetch spark-rbac.yaml      /fusion-config/spark-rbac.yaml
+        fetch spark-optimizer.yaml /tmp/spark-optimizer.yaml
         inject_pod_envs /tmp/spark-optimizer.yaml /fusion-config/spark-optimizer.yaml
 
         echo "==> fusion-db-init complete."
@@ -334,6 +344,7 @@ services:
     pull_policy: always
     container_name: olake-fusion
     scale: ${ENABLE_FUSION:-0}
+    restart: unless-stopped
     depends_on:
       fusion-db-init:
         condition: service_completed_successfully
@@ -385,16 +396,28 @@ services:
       - /bin/sh
       - -c
       - |
-        echo "Waiting for Fusion to be ready..."
-        until curl -sf http://fusion:1630/ >/dev/null 2>&1; do sleep 2; done
+        set -e
+        echo "Waiting for Fusion to be ready (up to 10 minutes)..."
+        i=0
+        until curl -sf http://fusion:1630/ >/dev/null 2>&1; do
+          i=$$((i + 1))
+          if [ "$$i" -ge 300 ]; then
+            echo "ERROR: Fusion did not answer on http://fusion:1630 within 10 minutes. Check: docker logs olake-fusion" >&2
+            exit 1
+          fi
+          sleep 2
+        done
         sleep 10
 
         echo "Logging in..."
-        curl -sf -c /tmp/cookies.txt \
+        if ! curl -fsS -c /tmp/cookies.txt \
           -X POST http://fusion:1630/api/ams/v1/login \
           -H "Content-Type: application/json" \
           -H "X-Request-Source: Web" \
-          -d '{"user":"admin","password":"password"}'
+          -d '{"user":"admin","password":"password"}'; then
+          echo "ERROR: login to Fusion failed. Check: docker logs olake-fusion" >&2
+          exit 1
+        fi
         echo ""
 
 
@@ -433,9 +456,26 @@ services:
         echo "==> Generating kind cluster config..."
         sed "s|AMORO_LOG_PLACEHOLDER|$$LOG_DIR|g" /fusion-config/kind-config.yaml > /tmp/kind-config-gen.yaml
         echo "==> Installing kind..."
-        apk add --no-cache curl >/dev/null 2>&1
-        curl -sLo /usr/local/bin/kind https://kind.sigs.k8s.io/dl/v0.23.0/kind-linux-amd64
+        if ! apk add --no-cache curl >/tmp/apk.log 2>&1; then
+          echo "ERROR: could not install curl. Is the Alpine package mirror reachable from this host? apk output:" >&2
+          cat /tmp/apk.log >&2
+          exit 1
+        fi
+        case "$$(uname -m)" in
+          x86_64)        KIND_ARCH=amd64 ;;
+          aarch64|arm64) KIND_ARCH=arm64 ;;
+          *) echo "ERROR: unsupported CPU architecture $$(uname -m); kind is available for amd64 and arm64." >&2; exit 1 ;;
+        esac
+        KIND_URL="https://kind.sigs.k8s.io/dl/v0.23.0/kind-linux-$${KIND_ARCH}"
+        if ! curl -fsSL --retry 3 -o /usr/local/bin/kind "$$KIND_URL"; then
+          echo "ERROR: could not download kind from $$KIND_URL. Check internet access to kind.sigs.k8s.io and github.com." >&2
+          exit 1
+        fi
         chmod +x /usr/local/bin/kind
+        if ! kind version; then
+          echo "ERROR: the downloaded kind binary ($$KIND_URL) does not run on this host ($$(uname -m))." >&2
+          exit 1
+        fi
 
         echo "==> Creating Kind cluster (fusion-cluster)..."
         if kind get clusters 2>/dev/null | grep -q '^fusion-cluster$$'; then
@@ -445,9 +485,19 @@ services:
         fi
 
         echo "==> Connecting Kind nodes to olake-network..."
-        docker network connect olake-network fusion-cluster-control-plane 2>/dev/null || true
+        # "already exists" means the node is already on the network (a re-run); any other error is real.
+        connect_node() {
+          if ! docker network connect olake-network "$$1" 2>/tmp/netconnect.log; then
+            if ! grep -q "already exists" /tmp/netconnect.log; then
+              echo "ERROR: could not connect $$1 to olake-network:" >&2
+              cat /tmp/netconnect.log >&2
+              exit 1
+            fi
+          fi
+        }
+        connect_node fusion-cluster-control-plane
         for w in $$(docker ps --filter "name=fusion-cluster-worker" --format "{{.Names}}"); do
-          docker network connect olake-network "$$w" 2>/dev/null || true
+          connect_node "$$w"
         done
 
         echo "==> Applying Spark RBAC (namespace + service account)..."
@@ -459,7 +509,12 @@ services:
           kubectl --kubeconfig /etc/kubernetes/admin.conf apply -f -
 
         echo "==> Generating kubeconfig for Fusion..."
-        kind get kubeconfig --name fusion-cluster \
+        # Not piped directly: a failing `kind get kubeconfig` would otherwise leave an empty config behind.
+        if ! KIND_KUBECONFIG=$$(kind get kubeconfig --name fusion-cluster); then
+          echo "ERROR: could not read the kubeconfig of Kind cluster fusion-cluster." >&2
+          exit 1
+        fi
+        printf '%s\n' "$$KIND_KUBECONFIG" \
           | sed 's|server: .*|server: https://fusion-cluster-control-plane:6443|' \
           > /output/config
         chmod 644 /output/config
@@ -500,7 +555,10 @@ services:
         # ---- Always import to refresh mutable tags like ":latest" ----
         # This prevents stale runtime images (e.g. old Java version) from being reused.
         echo "==> Saving $$IMAGE to tarball (tmpfs)..."
-        docker save $$IMAGE -o /tmp/spark-optimizer.tar
+        if ! docker save $$IMAGE -o /tmp/spark-optimizer.tar; then
+          echo "ERROR: docker save of $$IMAGE failed (see the message above; /tmp is a 3G tmpfs)." >&2
+          exit 1
+        fi
         echo "   Saved ($$(du -h /tmp/spark-optimizer.tar | cut -f1))."
 
         # ---- Parallel import into all workers ----
@@ -508,8 +566,12 @@ services:
         PIDS=""
         for NODE in $$NODES; do
           echo "   Starting import into $$NODE..."
-          (cat /tmp/spark-optimizer.tar | docker exec -i $$NODE ctr --namespace=k8s.io images import - && \
-            echo "   $$NODE: done.") &
+          (if cat /tmp/spark-optimizer.tar | docker exec -i $$NODE ctr --namespace=k8s.io images import -; then
+             echo "   $$NODE: done."
+           else
+             echo "ERROR: importing $$IMAGE into $$NODE failed (see the ctr message above)." >&2
+             exit 1
+           fi) &
           PIDS="$$PIDS $$!"
         done
 
@@ -523,7 +585,9 @@ services:
         rm -f /tmp/spark-optimizer.tar
 
         if [ $$FAIL -ne 0 ]; then
-          echo "==> WARNING: Some imports failed!"
+          echo "ERROR: importing $$IMAGE into the Kind nodes failed. If the message above is" >&2
+          echo "  'content digest ... not found', Docker Desktop's containerd image store is on;" >&2
+          echo "  turn off 'Use containerd for pulling and storing images' and run again." >&2
           exit 1
         fi
         echo "==> Done — image available on all workers."
