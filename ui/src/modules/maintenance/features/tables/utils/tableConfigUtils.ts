@@ -2,9 +2,10 @@ import { MIN_SNAPSHOTS_TO_KEEP_LOWEST, OPTIMIZE_SCHEDULES } from "../constants"
 import type {
 	TableConfigFormModel,
 	UpdateTableConfigApiRequest,
+	UpdateTableConfigApiResponse,
 } from "../types"
 import { mapCleanupConfigToApiRequest } from "./cleanupUtils"
-import { getCronConfigError } from "./cronUtils"
+import { getCronConfigError, getNextRunsAcross } from "./cronUtils"
 import { mapOptimizeConfigToApiRequest } from "./optimizeUtils"
 
 // Which halves of the form a save writes.
@@ -30,6 +31,37 @@ export const getBulkConfigHalves = (
 ): TableConfigHalves => ({
 	optimize: touched.optimize || optimize.optimizationEnabled,
 	cleanup: touched.cleanup || cleanup.expireSnapshots,
+})
+
+// Upcoming runs of each half, earliest first, for the message after a save.
+// What to show when a config write reports failure: Fusion's SQL logs, or its message.
+export const getConfigResultLogs = (
+	result: UpdateTableConfigApiResponse,
+): string[] => result.logs ?? (result.message ? [result.message] : [])
+
+export type TableConfigNextRuns = {
+	optimizeRuns?: string[]
+	cleanupRuns?: string[]
+}
+
+// The next runs of the schedules a save wrote: none for a half that is switched off, and
+// undefined for a half the save left out. Both halves count when `include` is not given.
+export const getNextRunsAfterSave = (
+	{ optimize, cleanup }: TableConfigFormModel,
+	include: TableConfigHalves = { optimize: true, cleanup: true },
+): TableConfigNextRuns => ({
+	optimizeRuns: include.optimize
+		? optimize.optimizationEnabled
+			? getNextRunsAcross(
+					OPTIMIZE_SCHEDULES.map(schedule => optimize[schedule.key]),
+				)
+			: []
+		: undefined,
+	cleanupRuns: include.cleanup
+		? cleanup.expireSnapshots
+			? getNextRunsAcross([cleanup.cron])
+			: []
+		: undefined,
 })
 
 // Every field of an included half is validated whichever way its switch points: the save

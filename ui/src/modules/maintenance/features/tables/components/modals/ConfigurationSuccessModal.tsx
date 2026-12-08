@@ -46,25 +46,20 @@ const ConfigurationSuccessModal: React.FC<ConfigurationSuccessModalProps> = ({
 	const onCloseRef = useRef(onClose)
 	onCloseRef.current = onClose
 
+	// One tick a second while open; at 0 the modal closes itself.
 	useEffect(() => {
 		if (!open) {
 			setCountdown(COUNTDOWN_START)
 			return
 		}
+		if (countdown === 0) {
+			onCloseRef.current()
+			return
+		}
 
-		const interval = setInterval(() => {
-			setCountdown(prev => {
-				if (prev <= 1) {
-					clearInterval(interval)
-					onCloseRef.current()
-					return 0
-				}
-				return prev - 1
-			})
-		}, 1000)
-
-		return () => clearInterval(interval)
-	}, [open])
+		const timer = setTimeout(() => setCountdown(countdown - 1), 1000)
+		return () => clearTimeout(timer)
+	}, [open, countdown])
 
 	return (
 		<Modal

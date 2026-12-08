@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useId, useMemo, useRef, useState } from "react"
 
 import { formatUtcWeekdayTime } from "@/modules/maintenance/common/utils"
 
@@ -73,6 +73,10 @@ const HealthHistoryChart: React.FC<Props> = ({
 }) => {
 	const containerRef = useRef<HTMLDivElement>(null)
 	const width = useElementWidth(containerRef)
+	// Clip of the lines and markers. While the range changes, the previous range's points are
+	// still drawn and fall left of the plot, over the value labels. Only the plot's left edge
+	// cuts: a marker on the top, bottom or newest value stays whole.
+	const clipId = useId()
 	const [hoverIndex, setHoverIndex] = useState<number | null>(null)
 
 	const innerWidth = Math.max(width - MARGIN.left - MARGIN.right, 0)
@@ -101,7 +105,9 @@ const HealthHistoryChart: React.FC<Props> = ({
 			toX,
 			toY,
 			timeTicks: getChartTimeTicks(domain, days),
-			paths: series.map(line => buildStepPath(points, line.getValue, toX, toY)),
+			paths: series.map(line =>
+				buildStepPath(points, line.getValue, toX, toY, end),
+			),
 		}
 	}, [metric, limits, points, days, innerWidth, innerHeight])
 
@@ -144,7 +150,10 @@ const HealthHistoryChart: React.FC<Props> = ({
 		point: FusionHistoryPoint,
 		variant: "hover" | "pinned",
 	) => (
-		<g pointerEvents="none">
+		<g
+			pointerEvents="none"
+			clipPath={`url(#${clipId})`}
+		>
 			<line
 				x1={toX(point.ts)}
 				x2={toX(point.ts)}
@@ -239,6 +248,17 @@ const HealthHistoryChart: React.FC<Props> = ({
 					onMouseLeave={() => setHoverIndex(null)}
 					onClick={handleClick}
 				>
+					<defs>
+						<clipPath id={clipId}>
+							<rect
+								x={MARGIN.left}
+								y={0}
+								width={innerWidth + MARGIN.right}
+								height={CHART_HEIGHT}
+							/>
+						</clipPath>
+					</defs>
+
 					{/* Tier bands behind everything else */}
 					{bands.map(band => (
 						<rect
@@ -298,33 +318,37 @@ const HealthHistoryChart: React.FC<Props> = ({
 						/>
 					))}
 
-					{/* One step line per series; the second one is lighter and dashed */}
-					{series.map((line, index) => (
-						<path
-							key={line.key}
-							d={paths[index]}
-							fill="none"
-							strokeWidth={1.5}
-							strokeLinejoin="round"
-							strokeDasharray={line.secondary ? "5 3" : undefined}
-							className={
-								line.secondary ? "stroke-olake-icon-muted" : "stroke-olake-body"
-							}
-						/>
-					))}
-
-					{/* Snapshots committed by a compaction run */}
-					{showRuns &&
-						runIndexes.map(index => (
-							<circle
-								key={points[index].snapshotId}
-								cx={toX(points[index].ts)}
-								cy={toY(series[0].getValue(points[index]))}
-								r={4}
-								className="fill-olake-primary stroke-white"
+					<g clipPath={`url(#${clipId})`}>
+						{/* One step line per series; the second one is lighter and dashed */}
+						{series.map((line, index) => (
+							<path
+								key={line.key}
+								d={paths[index]}
+								fill="none"
 								strokeWidth={1.5}
+								strokeLinejoin="round"
+								strokeDasharray={line.secondary ? "5 3" : undefined}
+								className={
+									line.secondary
+										? "stroke-olake-icon-muted"
+										: "stroke-olake-body"
+								}
 							/>
 						))}
+
+						{/* Snapshots committed by a compaction run */}
+						{showRuns &&
+							runIndexes.map(index => (
+								<circle
+									key={points[index].snapshotId}
+									cx={toX(points[index].ts)}
+									cy={toY(series[0].getValue(points[index]))}
+									r={4}
+									className="fill-olake-primary stroke-white"
+									strokeWidth={1.5}
+								/>
+							))}
+					</g>
 
 					{/* Limit names, drawn over the lines they would otherwise sit behind */}
 					{thresholds.map(threshold => (

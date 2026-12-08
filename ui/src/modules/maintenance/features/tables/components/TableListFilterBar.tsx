@@ -107,6 +107,7 @@ const TableListFilterBar: React.FC<Props> = ({
 					value={search}
 					onChange={e => onSearchChange(e.target.value)}
 					placeholder="Search Tables, namespace"
+					aria-label="Search tables"
 					allowClear
 					className="h-full border-0"
 				/>
@@ -122,6 +123,7 @@ const TableListFilterBar: React.FC<Props> = ({
 				options={catalogOptions.map(name => ({ label: name, value: name }))}
 				loading={isCatalogsPending}
 				placeholder="All Catalogs"
+				aria-label="Filter by catalog"
 				maxTagCount="responsive"
 				allowClear
 				className="w-48 shrink-0"
@@ -134,6 +136,7 @@ const TableListFilterBar: React.FC<Props> = ({
 				options={databaseOptions.map(name => ({ label: name, value: name }))}
 				loading={isDatabasesPending}
 				placeholder="All Databases"
+				aria-label="Filter by database"
 				maxTagCount="responsive"
 				allowClear
 				className="w-48 shrink-0"
@@ -145,6 +148,7 @@ const TableListFilterBar: React.FC<Props> = ({
 				onChange={onStatusesChange}
 				options={TABLE_STATUS_FILTER_OPTIONS}
 				placeholder="Status"
+				aria-label="Filter by health status"
 				maxTagCount="responsive"
 				allowClear
 				className="w-44 shrink-0"

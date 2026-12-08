@@ -45,12 +45,20 @@ const LatestRunsPopoverContent: React.FC<Props> = ({
 					{idx > 0 && <div className="border-t border-olake-border" />}
 					<div
 						className={clsx(
-							"flex items-start justify-between px-5 py-4",
-							canOpen && "cursor-pointer hover:bg-olake-surface-subtle",
+							"relative flex items-start justify-between px-5 py-4",
+							canOpen && "hover:bg-olake-surface-subtle",
 						)}
-						title={canOpen ? "Open this run" : undefined}
-						onClick={canOpen ? () => onOpenRun(run.runId) : undefined}
 					>
+						{/* Covers the whole row; a button cannot hold the Cancel button, so that one sits above it. */}
+						{canOpen && (
+							<button
+								type="button"
+								title="Open this run"
+								aria-label={`Open the latest ${slot.name} run`}
+								onClick={() => onOpenRun(run.runId)}
+								className="absolute inset-0 cursor-pointer"
+							/>
+						)}
 						<div className="flex flex-col gap-0.5">
 							<p className="text-xs font-medium leading-4 text-olake-text">
 								{slot.name}
@@ -82,12 +90,8 @@ const LatestRunsPopoverContent: React.FC<Props> = ({
 								<button
 									type="button"
 									disabled={cancellingRunId === run.runId}
-									// Cancelling is not opening: the click stops at the button.
-									onClick={event => {
-										event.stopPropagation()
-										onCancelRun(run.runId)
-									}}
-									className="text-[10px] leading-normal text-olake-error disabled:opacity-50"
+									onClick={() => onCancelRun(run.runId)}
+									className="relative text-[10px] leading-normal text-olake-error disabled:opacity-50"
 								>
 									Cancel run
 								</button>

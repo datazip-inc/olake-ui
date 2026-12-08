@@ -9,11 +9,9 @@ import type {
 
 import type {
 	CompactionCronKey,
-	FileSizeLabel,
 	HealthMetric,
 	HistoryRangeDays,
 	MaintenanceTabKey,
-	TableDetailsView,
 } from "../types"
 import { MAINTENANCE_TAB } from "./modalConstants"
 import { RUN_TYPE_LABEL } from "./tableConstants"
@@ -146,52 +144,3 @@ export const SNAPSHOT_PRODUCER_LABEL: Record<string, string> = {
 	INGESTION: "OLake Ingestion",
 	OPTIMIZE: "Fusion",
 }
-
-// Sub-views of the Table details tab.
-export const TABLE_DETAILS_VIEW = {
-	SCHEMA: "schema",
-	PROPERTIES: "properties",
-	FILES: "files",
-	SNAPSHOTS: "snapshots",
-} as const
-
-export const TABLE_DETAILS_VIEW_OPTIONS: Array<{
-	key: TableDetailsView
-	label: string
-}> = [
-	{ key: TABLE_DETAILS_VIEW.SCHEMA, label: "Schema" },
-	{ key: TABLE_DETAILS_VIEW.PROPERTIES, label: "Properties" },
-	{ key: TABLE_DETAILS_VIEW.FILES, label: "Files" },
-	{ key: TABLE_DETAILS_VIEW.SNAPSHOTS, label: "Snapshot History" },
-]
-
-// Size band of a data file against the table's optimizing settings.
-export const FILE_SIZE_LABEL = {
-	TINY: "Tiny",
-	SMALL: "Small",
-	MEDIUM: "Medium",
-	LARGE: "Large",
-} as const
-
-export const FILE_SIZE_LABEL_HINT: Record<FileSizeLabel, string> = {
-	[FILE_SIZE_LABEL.TINY]: "Fragment: at or under the fragment size",
-	[FILE_SIZE_LABEL.SMALL]: "Undersized: can be merged up to the target size",
-	[FILE_SIZE_LABEL.MEDIUM]: "At the target size",
-	[FILE_SIZE_LABEL.LARGE]: "Over the target size",
-}
-
-// Fusion file types of the Files list.
-export const FILE_CONTENT_LABEL: Record<string, string> = {
-	BASE_FILE: "Data",
-	INSERT_FILE: "Data",
-	EQ_DELETE_FILE: "Equality delete",
-	POS_DELETE_FILE: "Position delete",
-}
-
-// Fusion's optimizing defaults, used when a table sets none of its own.
-export const DEFAULT_TARGET_SIZE_BYTES = 128 * 1024 * 1024
-export const DEFAULT_FRAGMENT_RATIO = 8
-export const DEFAULT_MIN_TARGET_SIZE_RATIO = 0.75
-export const FRAGMENT_RATIO_PROPERTY_KEY = "self-optimizing.fragment-ratio"
-export const MIN_TARGET_SIZE_RATIO_PROPERTY_KEY =
-	"self-optimizing.min-target-size-ratio"

@@ -68,7 +68,7 @@ export type DataTableProps<TRow> = {
 	/** Minimum width of the table in pixels before horizontal scrolling kicks in. Defaults to 720. */
 	minWidth?: number
 
-	/** Makes every row clickable. Controls inside a cell must stop the click from bubbling. */
+	/** Makes every row clickable, by pointer or with Enter/Space on the focused row. Controls inside a cell must stop the click from bubbling. */
 	onRowClick?: (row: TRow) => void
 
 	/** Limits onRowClick to the rows it returns true for. Defaults to every row. */
@@ -264,6 +264,19 @@ function DataTable<TRow>({
 		onSelectionChange?.(next)
 	}
 
+	// Enter or Space on a focused row does what a click does. A key pressed in a control inside
+	// the row belongs to that control.
+	const handleRowKeyDown = (
+		event: React.KeyboardEvent<HTMLDivElement>,
+		row: TRow,
+	) => {
+		if (event.target !== event.currentTarget) return
+		if (event.key !== "Enter" && event.key !== " ") return
+		// Space would otherwise scroll the page.
+		event.preventDefault()
+		onRowClick?.(row)
+	}
+
 	const gridStyle: React.CSSProperties = { gridTemplateColumns }
 
 	// Calculate fixed height: 48px header + (pageSize * 56px per row) + 2px borders
@@ -325,10 +338,18 @@ function DataTable<TRow>({
 											isExpanded
 												? "bg-olake-surface-subtle"
 												: "hover:bg-olake-surface-subtle/50",
-											isClickable && "cursor-pointer",
+											isClickable &&
+												"cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-olake-primary/30",
 										)}
 										style={{ ...gridStyle, minWidth }}
+										role={isClickable ? "button" : undefined}
+										tabIndex={isClickable ? 0 : undefined}
 										onClick={isClickable ? () => onRowClick?.(row) : undefined}
+										onKeyDown={
+											isClickable
+												? event => handleRowKeyDown(event, row)
+												: undefined
+										}
 									>
 										{checkboxSelection && (
 											<div onClick={e => e.stopPropagation()}>

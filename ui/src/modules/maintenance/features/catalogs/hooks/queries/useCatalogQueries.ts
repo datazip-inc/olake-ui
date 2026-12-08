@@ -27,19 +27,8 @@ export const useIcebergDestinations = (enabled = true) => {
 	})
 }
 
-export const useCatalogDatabases = (catalogName: string) => {
-	return useQuery({
-		queryKey: catalogKeys.databases(catalogName),
-		queryFn: () => catalogService.getCatalogDatabases(catalogName),
-		enabled: !!catalogName,
-		refetchOnWindowFocus: false,
-		select: data =>
-			(data.result ?? []).slice().sort((a, b) => a.localeCompare(b)),
-	})
-}
-
-// Databases of several catalogs as one sorted list without duplicates. Each catalog is the same
-// query as useCatalogDatabases, so the two share a cache.
+// Databases of several catalogs as one sorted list without duplicates. Each catalog is its own
+// cached query, so a catalog already asked for is not fetched again when the choice changes.
 export const useCatalogsDatabases = (catalogNames: string[]) => {
 	return useQueries({
 		queries: catalogNames.map(catalogName => ({

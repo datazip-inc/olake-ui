@@ -87,7 +87,15 @@ export const useTableListFilters = () => {
 
 	// The input updates at once; the URL (and so the request) follows after a pause.
 	const [searchInput, setSearchInput] = useState(search)
-	useEffect(() => setSearchInput(search), [search])
+	// The value this hook wrote to the URL and has not seen come back yet. When it does, the
+	// input is left alone: it may already hold a key typed since. Any other change of the URL
+	// (Back, a link) still replaces the input.
+	const writtenSearchRef = useRef<string | null>(null)
+	useEffect(() => {
+		const written = writtenSearchRef.current
+		writtenSearchRef.current = null
+		if (search !== written) setSearchInput(search)
+	}, [search])
 
 	// Every filter change goes back to page 1; an empty value drops its param.
 	const setParams = (changes: Record<string, string | undefined>) =>
@@ -115,13 +123,11 @@ export const useTableListFilters = () => {
 
 	useEffect(() => {
 		if (searchInput.trim() === search) return
-		const timer = setTimeout(
-			() =>
-				setParamsRef.current({
-					[TABLE_LIST_QUERY_PARAM.SEARCH]: searchInput.trim(),
-				}),
-			SEARCH_DEBOUNCE_MS,
-		)
+		const timer = setTimeout(() => {
+			const next = searchInput.trim()
+			writtenSearchRef.current = next
+			setParamsRef.current({ [TABLE_LIST_QUERY_PARAM.SEARCH]: next })
+		}, SEARCH_DEBOUNCE_MS)
 		return () => clearTimeout(timer)
 	}, [searchInput, search])
 

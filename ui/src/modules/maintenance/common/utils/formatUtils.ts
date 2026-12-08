@@ -8,15 +8,26 @@ import type { HealthStatus } from "../types"
 const BYTE_UNITS = ["B", "KB", "MB", "GB", "TB", "PB"]
 
 // Splits a byte count into a rounded value and its binary unit, e.g. { value: "2.36", unit: "TB" }.
+// The unit and the decimals are picked from the rounded value, so rounding never crosses a
+// boundary: 1048575 reads "1.00 MB", not "1024 KB"; 99.96 MB reads "100 MB", not "100.0 MB".
 export const splitBytes = (bytes: number): { value: string; unit: string } => {
 	if (!Number.isFinite(bytes) || bytes <= 0) return { value: "0", unit: "B" }
-	const exponent = Math.min(
+	const lastUnit = BYTE_UNITS.length - 1
+	let exponent = Math.min(
 		Math.floor(Math.log(bytes) / Math.log(1024)),
-		BYTE_UNITS.length - 1,
+		lastUnit,
 	)
+	if (exponent < lastUnit && Math.round(bytes / 1024 ** exponent) >= 1024) {
+		exponent += 1
+	}
 	const scaled = bytes / 1024 ** exponent
 	// Three significant digits: 2.36 TB, 48.7 MB, 950 GB.
-	const digits = scaled >= 100 || exponent === 0 ? 0 : scaled >= 10 ? 1 : 2
+	const digits =
+		exponent === 0 || Number(scaled.toFixed(1)) >= 100
+			? 0
+			: Number(scaled.toFixed(2)) >= 10
+				? 1
+				: 2
 	return { value: scaled.toFixed(digits), unit: BYTE_UNITS[exponent] }
 }
 
@@ -26,24 +37,33 @@ export const formatBytes = (bytes: number): string => {
 	return `${value} ${unit}`
 }
 
+// A value rounded to one decimal, as formatCount prints it.
+const roundToOneDecimal = (value: number): number => Number(value.toFixed(1))
+
 // Compact count: 10300000 -> "10.3 M", 365200 -> "365.2 K", 96 -> "96".
+// A unit starts where the one below would round to 1000 of itself: 999950 -> "1.0 M", not "1000.0 K".
 export const formatCount = (count: number): string => {
 	if (!Number.isFinite(count)) return "--"
 	const abs = Math.abs(count)
-	if (abs >= 1e9) return `${(count / 1e9).toFixed(1)} B`
-	if (abs >= 1e6) return `${(count / 1e6).toFixed(1)} M`
+	if (roundToOneDecimal(abs / 1e6) >= 1000) {
+		return `${(count / 1e9).toFixed(1)} B`
+	}
+	if (roundToOneDecimal(abs / 1e3) >= 1000) {
+		return `${(count / 1e6).toFixed(1)} M`
+	}
 	if (abs >= 1e4) return `${(count / 1e3).toFixed(1)} K`
 	return count.toLocaleString("en-US")
 }
 
 // Ratio (0–1) as a percentage: one decimal under 10%, none above. 0.076 -> "7.6%", 0.21 -> "21%".
 // A share too small to show in one decimal reads "<0.1%" instead of a misleading "0.0%".
+// The decimals follow the rounded value: 0.0995 -> "10%", not "10.0%".
 export const formatRatio = (ratio: number): string => {
 	if (!Number.isFinite(ratio)) return "--"
 	const percent = ratio * 100
 	if (percent === 0) return "0%"
 	if (percent < 0.05) return "<0.1%"
-	return `${percent.toFixed(percent < 10 ? 1 : 0)}%`
+	return `${percent.toFixed(Number(percent.toFixed(1)) < 10 ? 1 : 0)}%`
 }
 
 // Health score as the Insights card shows it: 54 -> "54/100"; a table not checked yet has none.

@@ -20,6 +20,7 @@ const AdvancedConfigSection: React.FC<AdvancedConfigSectionProps> = ({
 		<div className={className}>
 			<button
 				type="button"
+				aria-expanded={open}
 				className={clsx(
 					"flex w-full items-center justify-between py-2",
 					CONFIG_FORM_WIDTH_CLASS,

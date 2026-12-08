@@ -20,7 +20,6 @@ import {
 import {
 	HEALTH_BREAKDOWN_ROWS,
 	HEALTH_CHECK_LABEL,
-	HEALTH_METRIC,
 	RUN_TYPE,
 	SNAPSHOT_PRODUCER_LABEL,
 } from "../constants"
@@ -36,7 +35,6 @@ import type {
 	HealthHistory,
 	HistoryChangeCard,
 	HealthLimits,
-	HealthMetric,
 	TableDetailsApiResponse,
 	TableHealth,
 	TableMetricCard,
@@ -50,7 +48,7 @@ const CHECK_STATUS_RANK: Record<HealthCheckStatus, number> = {
 }
 
 // What a check's status is called next to a value ("Healthy", not "OK").
-export const CHECK_STATUS_LABEL: Record<HealthCheckStatus, string> = {
+const CHECK_STATUS_LABEL: Record<HealthCheckStatus, string> = {
 	[HEALTH_CHECK_STATUS.OK]: "Healthy",
 	[HEALTH_CHECK_STATUS.WARNING]: "Warning",
 	[HEALTH_CHECK_STATUS.CRITICAL]: "Critical",
@@ -62,7 +60,7 @@ const NO_LIMITS: FusionHealthLimits = {
 }
 
 // Where a ratio stands against its limits; a check without a warning limit goes straight to critical.
-export const getCheckStatusForValue = (
+const getCheckStatusForValue = (
 	value: number,
 	{ warningLimit, criticalLimit }: FusionHealthLimits,
 ): HealthCheckStatus => {
@@ -90,7 +88,7 @@ const getLimitNote = (check: FusionHealthCheck): string | undefined => {
 }
 
 // What a row's added latency means for a query that takes 10 seconds on a compacted table.
-export const getLatencyHelp = (addedLatency: number): string => {
+const getLatencyHelp = (addedLatency: number): string => {
 	const longer =
 		addedLatency <= 0
 			? "no longer"
@@ -266,12 +264,15 @@ export const getHistoryPointTitle = (point: FusionHistoryPoint): string =>
 		? `${getRunTypeLabel(point.run.type)} compaction`
 		: `${toSentenceCase(point.operation)} commit`
 
-// Tier of a history point: its score's tier, except that a Critical check holds a score of 80+
-// at Warning, as Fusion does for the table's current health.
+// Tier of a history point: the one Fusion sends with it. Fusion also makes a delete check
+// Critical on its delete-file count, which a point does not carry, so only Fusion knows the tier.
+// The rest is the fallback for a Fusion that does not send it: the score's tier, except that a
+// check ratio over its critical limit holds a score of 80+ at Warning. It misses the file counts.
 const getHistoryPointStatus = (
 	point: FusionHistoryPoint,
 	limits: HealthLimits,
 ): HealthStatus => {
+	if (point.status) return point.status
 	const status = getHealthStatusForScore(point.score)
 	if (status !== HEALTH_STATUS.HEALTHY) return status
 	const hasCriticalCheck = Object.entries(point.checks).some(
@@ -340,7 +341,8 @@ const pointTier = (
 const formatPointsDelta = (before: number, after: number): string => {
 	const delta = (after - before) * 100
 	const abs = Math.abs(delta)
-	return `${delta < 0 ? "−" : "+"}${abs.toFixed(abs < 10 ? 1 : 0)} pp`
+	// The decimals follow the rounded value, so 9.96 reads "10 pp", not "10.0 pp".
+	return `${delta < 0 ? "−" : "+"}${abs.toFixed(Number(abs.toFixed(1)) < 10 ? 1 : 0)} pp`
 }
 
 // A plain change in blue ("−90", "−1.2 GB"), or a grey "No change".
@@ -501,7 +503,3 @@ export const getHistoryPointRows = (
 		value: getCommittedByLabel(point.producer, point.run?.type),
 	},
 ]
-
-// True for the chart view that plots the score rather than check ratios.
-export const isScoreMetric = (metric: HealthMetric): boolean =>
-	metric === HEALTH_METRIC.SCORE

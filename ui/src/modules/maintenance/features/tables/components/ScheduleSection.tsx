@@ -1,6 +1,7 @@
 import { QuestionIcon } from "@phosphor-icons/react"
 import { Input, Select, Tooltip } from "antd"
 import clsx from "clsx"
+import { useId } from "react"
 
 import { Tag } from "@/common/components"
 
@@ -30,6 +31,10 @@ const ScheduleSection: React.FC<ScheduleSectionProps> = ({
 	tooltip,
 	changed,
 }) => {
+	// Several schedules share a form, so each one's fields get their own ids.
+	const id = useId()
+	const frequencyId = `${id}-frequency`
+	const cronId = `${id}-cron`
 	const nextRuns = getNextRuns(getCronFromConfig(value))
 	const cronError =
 		value.frequency === "custom" ? getCronConfigError(value) : null
@@ -71,10 +76,14 @@ const ScheduleSection: React.FC<ScheduleSectionProps> = ({
 				<div className="flex gap-4">
 					{/* Frequency */}
 					<div className="flex w-[233px] flex-col gap-2">
-						<label className="text-sm leading-[22px] text-olake-text">
+						<label
+							htmlFor={frequencyId}
+							className="text-sm leading-[22px] text-olake-text"
+						>
 							Frequency
 						</label>
 						<Select
+							id={frequencyId}
 							value={value.frequency}
 							onChange={next =>
 								onChange({ ...value, frequency: next, customCron: "" })
@@ -86,10 +95,14 @@ const ScheduleSection: React.FC<ScheduleSectionProps> = ({
 
 					{value.frequency === "custom" && (
 						<div className="flex w-[346px] flex-col gap-2">
-							<label className="text-sm leading-[22px] text-olake-text">
+							<label
+								htmlFor={cronId}
+								className="text-sm leading-[22px] text-olake-text"
+							>
 								Cron Expression
 							</label>
 							<Input
+								id={cronId}
 								value={value.customCron}
 								onChange={e =>
 									onChange({ ...value, customCron: e.target.value })

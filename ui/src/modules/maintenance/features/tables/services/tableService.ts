@@ -24,8 +24,10 @@ import type {
 // Fusion waits up to 10 s for a health check before answering "still checking".
 const HEALTH_REFRESH_TIMEOUT_MS = 20000
 
-// A config write runs SQL through Fusion's terminal; the server waits up to 5 minutes for it.
-const CONFIG_UPDATE_TIMEOUT_MS = 5 * 60 * 1000
+// A config write runs SQL through Fusion's terminal: the server waits up to 5 minutes for it and
+// then has Fusion refresh the tables. The limit here is above that total, so a slow save that
+// succeeded is not shown as a network error.
+const CONFIG_UPDATE_TIMEOUT_MS = 6 * 60 * 1000
 
 export const tableService = {
 	// Every table across catalogs; filtering, sorting and paging happen in Fusion.
@@ -205,35 +207,6 @@ export const tableService = {
 			)
 			return response.data
 		} catch (error) {
-			console.error("Error bulk updating table config:", error)
-			const errorMessage =
-				error instanceof AxiosError
-					? (error.response?.data?.message ??
-						"Network error - please check your connection")
-					: "Unknown error occurred"
-			return { success: false, message: errorMessage }
-		}
-	},
-
-	updateTableConfig: async (
-		catalog: string,
-		database: string,
-		tableName: string,
-		payload: UpdateTableConfigApiRequest,
-	): Promise<UpdateTableConfigApiResponse> => {
-		try {
-			const request: UpdateTablesConfigApiRequest = {
-				tables: [tableName],
-				sql_input: payload,
-			}
-
-			const response = await api.put<UpdateTableConfigApiResponse>(
-				API_CONFIG.ENDPOINTS.OPT.TABLES_CONFIG(catalog, database),
-				request,
-				{ disableErrorNotification: true, timeout: CONFIG_UPDATE_TIMEOUT_MS },
-			)
-			return response.data
-		} catch (error) {
 			console.error("Error updating table config:", error)
 			const errorMessage =
 				error instanceof AxiosError
@@ -247,6 +220,19 @@ export const tableService = {
 			}
 		}
 	},
+
+	// One table is a bulk update of one.
+	updateTableConfig: (
+		catalog: string,
+		database: string,
+		tableName: string,
+		payload: UpdateTableConfigApiRequest,
+	): Promise<UpdateTableConfigApiResponse> =>
+		tableService.bulkUpdateTableConfig(catalog, database, {
+			tables: [tableName],
+			sql_input: payload,
+		}),
+
 	getProcessLogs: async (runId: string) => {
 		const response = await api.get<GetProcessLogsApiResponse>(
 			API_CONFIG.ENDPOINTS.OPT.PROCESS(runId),

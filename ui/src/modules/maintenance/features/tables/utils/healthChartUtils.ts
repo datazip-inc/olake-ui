@@ -5,14 +5,17 @@ import {
 import type { HealthCheckId } from "@/modules/maintenance/common/types"
 import { formatRatio } from "@/modules/maintenance/common/utils"
 
-import { HEALTH_CHECK_LABEL, HEALTH_METRIC_CONFIG } from "../constants"
+import {
+	HEALTH_CHECK_LABEL,
+	HEALTH_METRIC,
+	HEALTH_METRIC_CONFIG,
+} from "../constants"
 import type {
 	FusionHistoryPoint,
 	HealthLimits,
 	HealthMetric,
 	HistoryRangeDays,
 } from "../types"
-import { isScoreMetric } from "./tableHealthUtils"
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const HOUR_MS = 60 * 60 * 1000
@@ -47,6 +50,10 @@ export interface ChartScale {
 	max: number
 	ticks: ChartAxisTick[]
 }
+
+// True for the chart view that plots the score rather than check ratios.
+const isScoreMetric = (metric: HealthMetric): boolean =>
+	metric === HEALTH_METRIC.SCORE
 
 // Lines a chart view draws: the score, or one line per check of the view.
 export const getChartSeries = (metric: HealthMetric): ChartSeries[] => {
@@ -225,12 +232,15 @@ const HOUR_FORMAT = new Intl.DateTimeFormat("en-GB", {
 	hour12: false,
 })
 
-// Time window the chart covers: the selected range ending at the newest point (or now for an empty table).
+// Time window the chart covers: the selected range ending now, as Fusion counts the range back
+// from now. A newest point ahead of this clock moves the end to it, so it stays on the chart.
 export const getChartTimeDomain = (
 	points: FusionHistoryPoint[],
 	days: HistoryRangeDays,
+	now = Date.now(),
 ): [number, number] => {
-	const end = points.length > 0 ? points[points.length - 1].ts : Date.now()
+	const end =
+		points.length > 0 ? Math.max(now, points[points.length - 1].ts) : now
 	return [end - days * DAY_MS, end]
 }
 
@@ -272,12 +282,14 @@ export const findNearestPointIndex = (
 	return low
 }
 
-// SVG path of one series as a step line: a value holds until the next snapshot changes it.
+// SVG path of one series as a step line: a value holds until the next snapshot changes it,
+// and the newest value holds up to `end`, the right edge of the chart.
 export const buildStepPath = (
 	points: FusionHistoryPoint[],
 	getValue: (point: FusionHistoryPoint) => number,
 	toX: (ts: number) => number,
 	toY: (value: number) => number,
+	end: number,
 ): string => {
 	if (points.length === 0) return ""
 	const commands: string[] = []
@@ -294,6 +306,7 @@ export const buildStepPath = (
 		}
 		previousY = y
 	})
+	commands.push(`H${toX(end).toFixed(1)}`)
 	return commands.join("")
 }
 

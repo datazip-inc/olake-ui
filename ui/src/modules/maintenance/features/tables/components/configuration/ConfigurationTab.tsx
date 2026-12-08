@@ -9,7 +9,6 @@ import {
 	DEFAULT_TABLE_CONFIG_FORM,
 	MAINTENANCE_TAB,
 	MAINTENANCE_TAB_DESCRIPTION,
-	OPTIMIZE_SCHEDULES,
 	TABLE_DETAIL_QUERY_PARAM,
 } from "../../constants"
 import { useTableDetails, useUpdateTableConfig } from "../../hooks"
@@ -19,10 +18,12 @@ import type {
 	TableRef,
 } from "../../types"
 import {
-	getNextRunsAcross,
+	getConfigResultLogs,
+	getNextRunsAfterSave,
 	isTableConfigFormValid,
 	mapTableConfigFormToApiRequest,
 	type TableConfigHalves,
+	type TableConfigNextRuns,
 } from "../../utils"
 import CleanupTabContent from "../modals/CleanupTabContent"
 import ConfigurationSuccessModal from "../modals/ConfigurationSuccessModal"
@@ -72,10 +73,7 @@ const ConfigurationTab: React.FC<Props> = ({ table }) => {
 	const loadedRef = useRef<TableConfigFormModel | null>(null)
 	const [errorLogs, setErrorLogs] = useState<string[] | null>(null)
 	// Next runs of the saved schedules, shown once a save succeeds.
-	const [savedRuns, setSavedRuns] = useState<{
-		optimizeRuns: string[]
-		cleanupRuns: string[]
-	} | null>(null)
+	const [savedRuns, setSavedRuns] = useState<TableConfigNextRuns | null>(null)
 
 	const {
 		data: saved,
@@ -152,20 +150,10 @@ const ConfigurationTab: React.FC<Props> = ({ table }) => {
 			onSuccess: result => {
 				if (result.success) {
 					loadedRef.current = submitted
-					const { optimize, cleanup } = submitted
-					setSavedRuns({
-						optimizeRuns: optimize.optimizationEnabled
-							? getNextRunsAcross(
-									OPTIMIZE_SCHEDULES.map(schedule => optimize[schedule.key]),
-								)
-							: [],
-						cleanupRuns: cleanup.expireSnapshots
-							? getNextRunsAcross([cleanup.cron])
-							: [],
-					})
+					setSavedRuns(getNextRunsAfterSave(submitted))
 					return
 				}
-				setErrorLogs(result.logs ?? (result.message ? [result.message] : []))
+				setErrorLogs(getConfigResultLogs(result))
 			},
 		})
 	}

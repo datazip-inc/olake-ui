@@ -8,10 +8,10 @@ import {
 import {
 	DEFAULT_FRAGMENT_RATIO,
 	DEFAULT_MIN_TARGET_SIZE_RATIO,
-	DEFAULT_TARGET_SIZE_BYTES,
 	FILE_CONTENT_LABEL,
 	FILE_SIZE_LABEL,
 	FRAGMENT_RATIO_PROPERTY_KEY,
+	FUSION_DEFAULT_TARGET_SIZE_BYTES,
 	MIN_TARGET_SIZE_RATIO_PROPERTY_KEY,
 	TARGET_FILE_SIZE_PROPERTY_KEY,
 } from "../constants"
@@ -37,12 +37,12 @@ const parsePositiveNumber = (raw: string | undefined, fallback: number) => {
 }
 
 // The size bands health and optimizing share, from the table's own settings or Fusion's defaults.
-export const getFileSizeLimits = (
+const getFileSizeLimits = (
 	properties: Record<string, string>,
 ): FileSizeLimits => {
 	const targetSize = parsePositiveNumber(
 		properties[TARGET_FILE_SIZE_PROPERTY_KEY],
-		DEFAULT_TARGET_SIZE_BYTES,
+		FUSION_DEFAULT_TARGET_SIZE_BYTES,
 	)
 	return {
 		targetSize,
@@ -61,7 +61,7 @@ export const getFileSizeLimits = (
 	}
 }
 
-export const getFileSizeLabel = (
+const getFileSizeLabel = (
 	fileSize: number,
 	limits: FileSizeLimits,
 ): FileSizeLabel => {
@@ -119,10 +119,10 @@ export const mapGetTableFilesResponseToTableFiles = (
 	total: response.result?.total ?? 0,
 })
 
-// Count from a snapshot summary, where every value is a string and absent means zero.
-const formatSummaryCount = (value: string | undefined): string => {
-	const parsed = Number(value ?? 0)
-	return Number.isFinite(parsed) ? formatCount(parsed) : "--"
+// Sum of counts from a snapshot summary, where every value is a string and absent means zero.
+const formatSummaryCount = (...values: Array<string | undefined>): string => {
+	const total = values.reduce((sum, value) => sum + Number(value ?? 0), 0)
+	return Number.isFinite(total) ? formatCount(total) : "--"
 }
 
 export const mapGetTableSnapshotsResponseToTableSnapshots = (
@@ -134,8 +134,15 @@ export const mapGetTableSnapshotsResponseToTableSnapshots = (
 		snapshotId: snapshot.snapshotId,
 		operation: snapshot.operation,
 		committedBy: getCommittedByLabel(snapshot.producer),
-		addedFiles: formatSummaryCount(snapshot.summary?.["added-data-files"]),
-		deletedFiles: formatSummaryCount(snapshot.summary?.["deleted-data-files"]),
+		// Data and delete files together, as Fusion counts them for a health history point.
+		addedFiles: formatSummaryCount(
+			snapshot.summary?.["added-data-files"],
+			snapshot.summary?.["added-delete-files"],
+		),
+		deletedFiles: formatSummaryCount(
+			snapshot.summary?.["deleted-data-files"],
+			snapshot.summary?.["removed-delete-files"],
+		),
 		records: formatSummaryCount(snapshot.summary?.["total-records"]),
 	})),
 	total: response.result?.total ?? 0,

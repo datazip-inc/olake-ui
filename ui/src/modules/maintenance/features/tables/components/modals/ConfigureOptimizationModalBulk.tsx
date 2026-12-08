@@ -1,12 +1,36 @@
 import { TableIcon, WarningIcon, XIcon } from "@phosphor-icons/react"
-import { Tooltip } from "antd"
+import { Button, Modal, Tabs, Tooltip } from "antd"
 import { useEffect, useState } from "react"
 
-import ConfigureOptimizationModalView from "./ConfigureOptimizationModalView"
-import { MIN_BULK_TABLES } from "../../constants"
+import { ErrorLogsModal } from "@/common/components/modals"
+
+import CleanupTabContent from "./CleanupTabContent"
+import ConfigurationSuccessModal from "./ConfigurationSuccessModal"
+import OptimizeTabContent from "./OptimizeTabContent"
+import {
+	DEFAULT_TABLE_CONFIG_FORM,
+	DEFAULT_TABLE_MODAL_STYLES,
+	MAINTENANCE_TAB,
+	MAINTENANCE_TAB_DESCRIPTION,
+	MAINTENANCE_TAB_ITEMS,
+	MIN_BULK_TABLES,
+} from "../../constants"
 import { useBulkUpdateTablesConfig } from "../../hooks"
-import type { TableRef } from "../../types"
-import { getTableId } from "../../utils"
+import type {
+	MaintenanceTabKey,
+	TableConfigFormModel,
+	TableRef,
+} from "../../types"
+import {
+	getConfigResultLogs,
+	getBulkConfigHalves,
+	getNextRunsAfterSave,
+	getTableId,
+	isTableConfigFormValid,
+	mapTableConfigFormToApiRequest,
+	type TableConfigHalves,
+} from "../../utils"
+import SectionBanner from "../SectionBanner"
 
 const MAX_VISIBLE_TABLES = 5
 
@@ -88,16 +112,49 @@ const SelectedTablesHeader: React.FC<{
 
 type ConfigureOptimizationModalBulkProps = {
 	open: boolean
+	// Closes the modal and keeps the selection: Cancel, Esc, or no table left to configure.
 	onClose: () => void
+	// The save went through and its confirmation closed: the bulk edit is over.
+	onSaved: () => void
 	// Tables may sit in different catalogs and databases.
 	tables: TableRef[]
 	onRemoveTable: (table: TableRef) => void
 }
 
+enum ActiveOptimizationModalState {
+	SUCCESS = "success",
+	ERROR_LOGS = "error-logs",
+}
+
+const NOTHING_TOUCHED: TableConfigHalves = { optimize: false, cleanup: false }
+
+// Writes one form to many tables. The form starts from defaults, so only the halves the user
+// changed or switched on are written: the other half keeps each table's own settings.
 const ConfigureOptimizationModalBulk: React.FC<
 	ConfigureOptimizationModalBulkProps
-> = ({ open, onClose, tables, onRemoveTable }) => {
+> = ({ open, onClose, onSaved, tables, onRemoveTable }) => {
 	const { mutate, isPending: isSaving } = useBulkUpdateTablesConfig()
+	const [activeTab, setActiveTab] = useState<MaintenanceTabKey>(
+		MAINTENANCE_TAB.OPTIMIZE,
+	)
+	const [form, setForm] = useState<TableConfigFormModel>(
+		DEFAULT_TABLE_CONFIG_FORM,
+	)
+	const [touched, setTouched] = useState<TableConfigHalves>(NOTHING_TOUCHED)
+	const [activeModal, setActiveModal] =
+		useState<ActiveOptimizationModalState | null>(null)
+	const [errorLogs, setErrorLogs] = useState<string[]>([])
+
+	// Reset everything on close.
+	useEffect(() => {
+		if (!open) {
+			setActiveTab(MAINTENANCE_TAB.OPTIMIZE)
+			setActiveModal(null)
+			setErrorLogs([])
+			setForm(DEFAULT_TABLE_CONFIG_FORM)
+			setTouched(NOTHING_TOUCHED)
+		}
+	}, [open])
 
 	useEffect(() => {
 		if (open && tables.length === 0) {
@@ -105,37 +162,143 @@ const ConfigureOptimizationModalBulk: React.FC<
 		}
 	}, [open, tables.length, onClose])
 
+	const { optimize, cleanup } = form
+	const included = getBulkConfigHalves(form, touched)
+	const isIncluded = included.optimize || included.cleanup
+
+	// One save for both tabs: every property goes out in a single ALTER TABLE batch.
+	const handleSave = () =>
+		mutate(
+			{ tables, config: mapTableConfigFormToApiRequest(form, included) },
+			{
+				onSuccess: result => {
+					if (result.success) {
+						setActiveModal(ActiveOptimizationModalState.SUCCESS)
+						return
+					}
+					setErrorLogs(getConfigResultLogs(result))
+					setActiveModal(ActiveOptimizationModalState.ERROR_LOGS)
+				},
+			},
+		)
+
+	const handleClose = () => {
+		if (isSaving) return
+		setActiveModal(null)
+		onClose()
+	}
+
+	const saveBlockedReason =
+		tables.length < MIN_BULK_TABLES
+			? "Select at least 2 tables to save"
+			: isIncluded
+				? undefined
+				: "Change a setting to save"
+	const canSave = !saveBlockedReason && isTableConfigFormValid(form, included)
+
+	const nextRuns = getNextRunsAfterSave(form, included)
+
 	return (
-		<ConfigureOptimizationModalView
-			open={open}
-			onClose={onClose}
-			title="Bulk Optimization"
-			headerChip={
-				<SelectedTablesHeader
-					tables={tables}
-					onRemoveTable={onRemoveTable}
-				/>
-			}
-			disableSaveReason={
-				tables.length < MIN_BULK_TABLES
-					? "Select at least 2 tables to save"
-					: undefined
-			}
-			isSaving={isSaving}
-			onSave={(payload, { onSuccess, onError }) =>
-				mutate(
-					{ tables, config: payload },
-					{
-						onSuccess: result =>
-							result.success
-								? onSuccess()
-								: onError(
-										result.logs ?? (result.message ? [result.message] : []),
-									),
-					},
-				)
-			}
-		/>
+		<>
+			<Modal
+				open={open && activeModal === null}
+				onCancel={handleClose}
+				footer={null}
+				closable={false}
+				maskClosable={!isSaving}
+				keyboard={!isSaving}
+				centered
+				width={696}
+				destroyOnHidden
+				styles={DEFAULT_TABLE_MODAL_STYLES}
+			>
+				<div className="flex h-[808px] flex-col overflow-hidden bg-white">
+					{/* Header */}
+					<div className="px-8 pt-10">
+						<h2 className="text-xl font-medium leading-7 text-olake-text">
+							Bulk Optimization
+						</h2>
+						<SelectedTablesHeader
+							tables={tables}
+							onRemoveTable={onRemoveTable}
+						/>
+						<Tabs
+							activeKey={activeTab}
+							onChange={key => setActiveTab(key as MaintenanceTabKey)}
+							className="mt-2 [&_.ant-tabs-nav]:mb-0"
+							items={MAINTENANCE_TAB_ITEMS}
+						/>
+					</div>
+
+					{/* Scrollable content */}
+					<div className="flex-1 overflow-y-auto px-8">
+						{/* The banner spans the full modal width, so it cancels the body padding. */}
+						<SectionBanner className="-mx-8 px-8">
+							{MAINTENANCE_TAB_DESCRIPTION[activeTab]}
+						</SectionBanner>
+						{activeTab === MAINTENANCE_TAB.OPTIMIZE ? (
+							<OptimizeTabContent
+								value={optimize}
+								onChange={next => {
+									setTouched(prev => ({ ...prev, optimize: true }))
+									setForm(prev => ({ ...prev, optimize: next }))
+								}}
+							/>
+						) : (
+							<CleanupTabContent
+								value={cleanup}
+								onChange={next => {
+									setTouched(prev => ({ ...prev, cleanup: true }))
+									setForm(prev => ({ ...prev, cleanup: next }))
+								}}
+							/>
+						)}
+					</div>
+
+					{/* Footer: one save for both tabs */}
+					<div className="flex h-20 shrink-0 items-center gap-3 border-t border-olake-border pl-8">
+						<Tooltip title={saveBlockedReason}>
+							<Button
+								type="primary"
+								onClick={handleSave}
+								loading={isSaving}
+								disabled={!canSave}
+							>
+								Complete Configuration
+							</Button>
+						</Tooltip>
+						<Button
+							onClick={handleClose}
+							disabled={isSaving}
+						>
+							Cancel
+						</Button>
+					</div>
+				</div>
+			</Modal>
+
+			<ConfigurationSuccessModal
+				open={open && activeModal === ActiveOptimizationModalState.SUCCESS}
+				onClose={() => {
+					setActiveModal(null)
+					onSaved()
+				}}
+				optimizeRuns={nextRuns.optimizeRuns}
+				cleanupRuns={nextRuns.cleanupRuns}
+			/>
+
+			<ErrorLogsModal
+				open={open && activeModal === ActiveOptimizationModalState.ERROR_LOGS}
+				onClose={() => setActiveModal(null)}
+				title="Failed to update optimization configuration"
+				error={errorLogs.join("\n")}
+				onAction={() => {
+					setActiveModal(null)
+					handleSave()
+				}}
+				actionButtonText="Retry"
+			/>
+		</>
 	)
 }
 

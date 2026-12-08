@@ -19,6 +19,8 @@ export interface TableColumnOptions {
 	order: SortOrder
 	onSort: (key: TableSortKey) => void
 	isTogglePendingFor: (table: Table) => boolean
+	// Some row's toggle is saving: the other rows' switches wait for it.
+	isTogglePending: boolean
 	onToggleStatus: (table: Table, enabled: boolean) => void
 	onConfigure: (table: Table) => void
 	onOpenRun: (table: Table, runId: string) => void
@@ -33,6 +35,7 @@ export function getTableColumns(opts: TableColumnOptions): ColumnDef<Table>[] {
 		order,
 		onSort,
 		isTogglePendingFor,
+		isTogglePending,
 		onToggleStatus,
 		onConfigure,
 		onOpenRun,
@@ -175,6 +178,7 @@ export function getTableColumns(opts: TableColumnOptions): ColumnDef<Table>[] {
 						<StatusSwitch
 							size="small"
 							checked={row.maintenanceEnabled}
+							disabled={isTogglePending}
 							onChange={enabled => onToggleStatus(row, enabled)}
 							aria-label={`Maintenance for ${row.name}`}
 						/>

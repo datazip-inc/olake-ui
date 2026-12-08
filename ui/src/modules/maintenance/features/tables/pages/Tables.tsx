@@ -86,6 +86,7 @@ const Tables: React.FC = () => {
 		order: filters.order,
 		onSort: filters.toggleSort,
 		isTogglePendingFor: maintenance.isPendingFor,
+		isTogglePending: maintenance.isPending,
 		onToggleStatus: ({ catalog, database, name }, enabled) =>
 			maintenance.toggle({ catalog, database, name, enabled }),
 		onConfigure: table =>
@@ -279,7 +280,10 @@ const Tables: React.FC = () => {
 
 			<ConfigureOptimizationModalBulk
 				open={bulkModalOpen}
-				onClose={exitBulkSelection}
+				// Cancel and Esc only close the modal: the selection stays, so tables can still be
+				// added. A save that went through ends the bulk edit.
+				onClose={() => setBulkModalOpen(false)}
+				onSaved={exitBulkSelection}
 				tables={selectedTables}
 				onRemoveTable={(table: TableRef) =>
 					setSelectedTables(previous =>

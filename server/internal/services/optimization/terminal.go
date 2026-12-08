@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -20,6 +21,29 @@ import (
 // refreshes sent to Fusion at once after a config change: each one also runs a health check, so a
 // large bulk edit is spread out
 const tableRefreshWorkers = 4
+
+// limit of one refresh call: Fusion itself waits at most 10 s for the health check, so a call
+// that takes longer is stuck and must not hold the save's answer
+const tableRefreshTimeout = 15 * time.Second
+
+// escapes backslash and single quote for a Spark SQL string literal
+var sqlStringEscaper = strings.NewReplacer(`\`, `\\`, `'`, `\'`)
+
+// quoteIdentifier quotes a Spark SQL identifier with backticks, so a name with '-' or a reserved
+// word is valid; a backtick inside the name is doubled
+func quoteIdentifier(name string) string {
+	return "`" + strings.ReplaceAll(name, "`", "``") + "`"
+}
+
+// quoteNamespace quotes each level of a database on its own: a nested namespace is written with
+// dots ("a.b")
+func quoteNamespace(database string) string {
+	levels := strings.Split(database, ".")
+	for i, level := range levels {
+		levels[i] = quoteIdentifier(level)
+	}
+	return strings.Join(levels, ".")
+}
 
 func convertConfigToMap(config *dto.OptimizationTableConfig) map[string]string {
 	properties := make(map[string]string)
@@ -54,13 +78,20 @@ func convertConfigToMap(config *dto.OptimizationTableConfig) map[string]string {
 }
 
 func createAlterQuery(database, table string, properties map[string]string) string {
-	props := make([]string, 0, len(properties))
-	for k, value := range properties {
-		props = append(props, fmt.Sprintf("'%s'='%s'", k, value))
+	// sorted, so the same input always gives the same SQL
+	keys := make([]string, 0, len(properties))
+	for k := range properties {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+
+	props := make([]string, 0, len(keys))
+	for _, k := range keys {
+		props = append(props, fmt.Sprintf("'%s'='%s'", sqlStringEscaper.Replace(k), sqlStringEscaper.Replace(properties[k])))
 	}
 	propsJoined := strings.Join(props, ", ")
 
-	return fmt.Sprintf(constants.OptSQLCommand, database, table, propsJoined) + ";"
+	return fmt.Sprintf(constants.OptSQLCommand, quoteNamespace(database), quoteIdentifier(table), propsJoined) + ";"
 }
 
 // set properties for multiple tables using sql query
@@ -78,7 +109,7 @@ func (s *Service) SetProperties(ctx context.Context, catalog, database string, c
 		SQL: strings.Join(alterTableQuery, "\n"),
 	}
 
-	if err := s.DoInto(ctx, http.MethodPost, fmt.Sprintf(constants.OptPathTerminalExecute, catalog), url.Values{}, requestBody, &sessionResult); err != nil {
+	if err := s.DoInto(ctx, http.MethodPost, fmt.Sprintf(constants.OptPathTerminalExecute, url.PathEscape(catalog)), url.Values{}, requestBody, &sessionResult); err != nil {
 		return nil, fmt.Errorf("failed to execute bulk ALTER TABLE for catalog %s, database %s: %w", catalog, database, err)
 	}
 
@@ -90,9 +121,10 @@ func (s *Service) SetProperties(ctx context.Context, catalog, database string, c
 
 	// TODO: Fusion may return "Finished" even if the query fails, but query logs will contain error message
 	success := logInfo.LogStatus == "Finished"
-	if success {
-		s.refreshTables(ctx, catalog, database, tables)
-	}
+
+	// The batch is one ALTER per table: when a later one fails, the tables before it are already
+	// changed, so the tables are refreshed whatever the status.
+	s.refreshTables(ctx, catalog, database, tables)
 
 	return &dto.TableProperties{
 		SessionID: sessionResult.SessionID,
@@ -110,8 +142,11 @@ func (s *Service) refreshTables(ctx context.Context, catalog, database string, t
 	g.SetLimit(tableRefreshWorkers)
 	for _, table := range tables {
 		g.Go(func() error {
+			refreshCtx, cancel := context.WithTimeout(ctx, tableRefreshTimeout)
+			defer cancel()
+
 			path := fmt.Sprintf(constants.OptPathTableRefresh, url.PathEscape(catalog), url.PathEscape(database), url.PathEscape(table))
-			if err := s.DoExec(ctx, http.MethodPost, path, url.Values{}, nil); err != nil {
+			if err := s.DoExec(refreshCtx, http.MethodPost, path, url.Values{}, nil); err != nil {
 				logger.Warnf("failed to refresh table %s.%s.%s after a config change: %s", catalog, database, table, err)
 			}
 			return nil

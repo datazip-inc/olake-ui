@@ -423,7 +423,7 @@ const parseOptionalInt = (raw?: string): number | undefined => {
 	return Number.isNaN(parsed) ? undefined : parsed
 }
 
-// Mirrors Fusion's rule (and the BFF list endpoint): snapshot-expire.enabled decides when set,
+// Mirrors Fusion's rule: snapshot-expire.enabled decides when set,
 // otherwise expiry is on exactly when a trigger cron is set.
 const isSnapshotExpiryEnabled = (
 	properties: Record<string, string>,

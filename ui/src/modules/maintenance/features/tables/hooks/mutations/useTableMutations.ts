@@ -19,6 +19,7 @@ import type {
 	UpdateTableConfigApiResponse,
 } from "../../types"
 import {
+	getConfigResultLogs,
 	mapCleanupConfigToApiRequest,
 	mapOptimizeConfigToApiRequest,
 	mapTableDetailsResponseToTableDetailsApiModel,
@@ -27,17 +28,19 @@ import {
 // Config writes change the lists, the table's /details and the Overview's counts, not its
 // health history, files or snapshots, so only those are refetched. The server has Fusion refresh
 // each table before it answers the save, so the refetched lists already show the new state.
+// The promise settles when the refetches have landed.
 const useInvalidateAfterConfigWrite = () => {
 	const queryClient = useQueryClient()
-	return (tables: TableRef[]) => {
-		void queryClient.invalidateQueries({ queryKey: tableKeys.lists() })
-		void queryClient.invalidateQueries({ queryKey: overviewKeys.all() })
-		for (const { catalog, database, name } of tables) {
-			void queryClient.invalidateQueries({
-				queryKey: tableKeys.details(catalog, database, name),
-			})
-		}
-	}
+	return (tables: TableRef[]) =>
+		Promise.all([
+			queryClient.invalidateQueries({ queryKey: tableKeys.lists() }),
+			queryClient.invalidateQueries({ queryKey: overviewKeys.all() }),
+			...tables.map(({ catalog, database, name }) =>
+				queryClient.invalidateQueries({
+					queryKey: tableKeys.details(catalog, database, name),
+				}),
+			),
+		])
 }
 
 // Flips a table's maintenance switch.
@@ -45,6 +48,8 @@ export const useToggleTableMaintenance = () => {
 	const invalidateAfterConfigWrite = useInvalidateAfterConfigWrite()
 
 	return useMutation({
+		// Returned, so the mutation stays pending until the refetches land: the row's switch then
+		// goes from its spinner straight to the new value.
 		onSuccess: (_data, { catalog, database, name }) =>
 			invalidateAfterConfigWrite([{ catalog, database, name }]),
 		mutationFn: async ({
@@ -127,7 +132,9 @@ export const useBulkUpdateTablesConfig = () => {
 	const invalidateAfterConfigWrite = useInvalidateAfterConfigWrite()
 
 	return useMutation({
-		onSuccess: (_data, { tables }) => invalidateAfterConfigWrite(tables),
+		onSuccess: (_data, { tables }) => {
+			void invalidateAfterConfigWrite(tables)
+		},
 		mutationFn: async ({
 			tables,
 			config,
@@ -150,7 +157,7 @@ export const useBulkUpdateTablesConfig = () => {
 				// Each failed group's logs, prefixed with where they came from.
 				logs: failed.flatMap(({ catalog, database, result }) => [
 					`${catalog}.${database}:`,
-					...(result.logs ?? (result.message ? [result.message] : [])),
+					...getConfigResultLogs(result),
 				]),
 			}
 		},
@@ -165,8 +172,9 @@ export const useUpdateTableConfig = (
 	const invalidateAfterConfigWrite = useInvalidateAfterConfigWrite()
 
 	return useMutation({
-		onSuccess: () =>
-			invalidateAfterConfigWrite([{ catalog, database, name: tableName }]),
+		onSuccess: () => {
+			void invalidateAfterConfigWrite([{ catalog, database, name: tableName }])
+		},
 		mutationFn: (payload: UpdateTableConfigApiRequest) =>
 			tableService.updateTableConfig(catalog, database, tableName, payload),
 	})
@@ -199,9 +207,20 @@ export const useRefreshTableHealth = (
 	return useMutation({
 		mutationFn: async (): Promise<RefreshTableHealthResult> => {
 			const detailsKey = tableKeys.details(catalog, database, tableName)
-			const checkedBefore =
-				queryClient.getQueryData<TableDetailsApiResponse>(detailsKey)?.result
-					?.health?.checkedAt
+			// The cached /details can be minutes old while Fusion checks again every minute, so the
+			// baseline is read fresh right before the refresh. If that read fails, the cached value
+			// still serves: the refresh itself must not depend on it.
+			const before = await queryClient
+				.fetchQuery({
+					queryKey: detailsKey,
+					queryFn: () =>
+						tableService.getTableDetails(catalog, database, tableName),
+					staleTime: 0,
+				})
+				.catch(() =>
+					queryClient.getQueryData<TableDetailsApiResponse>(detailsKey),
+				)
+			const checkedBefore = before?.result?.health?.checkedAt
 			const response = await tableService.refreshTable(
 				catalog,
 				database,

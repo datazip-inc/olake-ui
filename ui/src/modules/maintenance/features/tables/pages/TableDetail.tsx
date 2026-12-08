@@ -1,5 +1,6 @@
 import { ArrowLeftIcon, TableIcon } from "@phosphor-icons/react"
 import { Tabs } from "antd"
+import { useState } from "react"
 import { Link, useParams, useSearchParams } from "react-router"
 
 import { PageErrorState, Tag, TruncatedText } from "@/common/components"
@@ -44,6 +45,16 @@ const TableDetail: React.FC = () => {
 	const activeTab: TableDetailTabKey = TAB_VALUES.has(tabParam)
 		? (tabParam as TableDetailTabKey)
 		: TABLE_DETAIL_TAB.INSIGHTS
+
+	// The Configuration tab holds its unsaved edits itself, so once opened it stays mounted and
+	// is only hidden while another tab is on show.
+	const isConfigurationActive = activeTab === TABLE_DETAIL_TAB.CONFIGURATION
+	const [configurationOpened, setConfigurationOpened] = useState(
+		isConfigurationActive,
+	)
+	if (isConfigurationActive && !configurationOpened) {
+		setConfigurationOpened(true)
+	}
 
 	const {
 		data: details,
@@ -173,8 +184,10 @@ const TableDetail: React.FC = () => {
 						/>
 					</div>
 				)}
-				{activeTab === TABLE_DETAIL_TAB.CONFIGURATION && (
-					<ConfigurationTab table={table} />
+				{configurationOpened && (
+					<div hidden={!isConfigurationActive}>
+						<ConfigurationTab table={table} />
+					</div>
 				)}
 				{activeTab === TABLE_DETAIL_TAB.RUNS && (
 					<div className="pb-6">

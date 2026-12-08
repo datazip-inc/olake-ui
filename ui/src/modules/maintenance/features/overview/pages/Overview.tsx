@@ -1,4 +1,5 @@
 import { Select, Spin } from "antd"
+import { useEffect } from "react"
 import { useNavigate, useSearchParams } from "react-router"
 
 import { PageErrorState, RelativeTime } from "@/common/components"
@@ -22,7 +23,7 @@ const Overview: React.FC = () => {
 	const navigate = useNavigate()
 	// The catalog filter lives in the URL, so Back from a table keeps it.
 	const [searchParams, setSearchParams] = useSearchParams()
-	const selectedCatalog =
+	const catalogParam =
 		searchParams.get(TABLE_LIST_QUERY_PARAM.CATALOG) ?? ALL_CATALOGS
 	const setSelectedCatalog = (catalog: string) =>
 		setSearchParams(
@@ -34,14 +35,36 @@ const Overview: React.FC = () => {
 			},
 			{ replace: true },
 		)
-	const catalogFilter = selectedCatalog ? [selectedCatalog] : []
 
 	const {
 		data: catalogs = [],
 		isPending: isCatalogsPending,
+		isSuccess: isCatalogsSuccess,
+		isFetching: isCatalogsFetching,
 		isError: isCatalogsError,
 		refetch: refetchCatalogs,
 	} = useCatalogs()
+	// A ?catalog= naming no known catalog (an old link, a deleted catalog) shows the whole lake
+	// and leaves the URL. Checked only on a settled list, so a catalog created a moment ago is
+	// kept while the list refetches.
+	const isUnknownCatalog =
+		!!catalogParam &&
+		isCatalogsSuccess &&
+		!isCatalogsFetching &&
+		!catalogs.some(catalog => catalog.name === catalogParam)
+	const selectedCatalog = isUnknownCatalog ? ALL_CATALOGS : catalogParam
+	const catalogFilter = selectedCatalog ? [selectedCatalog] : []
+	useEffect(() => {
+		if (!isUnknownCatalog) return
+		setSearchParams(
+			previous => {
+				const next = new URLSearchParams(previous)
+				next.delete(TABLE_LIST_QUERY_PARAM.CATALOG)
+				return next
+			},
+			{ replace: true },
+		)
+	}, [isUnknownCatalog, setSearchParams])
 	const {
 		data: summary,
 		isPending: isSummaryPending,

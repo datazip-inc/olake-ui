@@ -1,8 +1,6 @@
 import { Spin } from "antd"
 import { useState } from "react"
 
-import { PageErrorState } from "@/common/components"
-
 import HealthHistoryCard from "./HealthHistoryCard"
 import HealthScoreCard from "./HealthScoreCard"
 import TableMetricsSection from "./TableMetricsSection"
@@ -29,12 +27,7 @@ const InsightsTab: React.FC<Props> = ({
 	onViewRuns,
 }) => {
 	const { catalog, database, name } = table
-	const {
-		data: health,
-		isPending,
-		isError,
-		refetch,
-	} = useTableHealth(catalog, database, name)
+	const { data: health, isPending } = useTableHealth(catalog, database, name)
 	const { data: details } = useTableDetails(catalog, database, name)
 	const { mutate: refreshHealth, isPending: isRefreshing } =
 		useRefreshTableHealth(catalog, database, name)
@@ -47,17 +40,9 @@ const InsightsTab: React.FC<Props> = ({
 			onSuccess: result => setStillChecking(result.stillChecking),
 		})
 
-	if (isError) {
-		return (
-			<PageErrorState
-				title="Failed to load table health"
-				description="Please check your connection and try again."
-				onRetry={() => void refetch()}
-			/>
-		)
-	}
-
-	if (isPending || !health) {
+	// A failed /details never gets here: the page shows its own error state for the same query.
+	// The health and the details come from that one call, so they arrive together.
+	if (isPending || !health || !details) {
 		return (
 			<div className="flex h-56 items-center justify-center">
 				<Spin size="large" />
@@ -75,7 +60,7 @@ const InsightsTab: React.FC<Props> = ({
 					onRefresh={handleRefresh}
 					onConfigure={onConfigure}
 				/>
-				{details && <UpcomingRunsCard config={details.optimize} />}
+				<UpcomingRunsCard config={details.optimize} />
 			</div>
 
 			<TableMetricsSection

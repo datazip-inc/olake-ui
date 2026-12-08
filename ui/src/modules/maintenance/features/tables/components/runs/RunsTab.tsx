@@ -4,11 +4,12 @@ import {
 	InfoIcon,
 } from "@phosphor-icons/react"
 import { Button, Tooltip } from "antd"
+import { isAxiosError } from "axios"
 import clsx from "clsx"
 import { useEffect, useState } from "react"
 import { useNavigate, useSearchParams } from "react-router"
 
-import { DataTable, TruncatedText } from "@/common/components"
+import { DataTable, PageErrorState, TruncatedText } from "@/common/components"
 import type { ColumnDef } from "@/common/components"
 import { formatUtcDayTime } from "@/modules/maintenance/common/utils"
 
@@ -220,19 +221,25 @@ const RunsTab: React.FC<Props> = ({ table }) => {
 	const openedRunId =
 		searchParams.get(TABLE_DETAIL_QUERY_PARAM.RUN) ?? undefined
 
-	const { data, isPending, isFetching, isError, refetch } = useTableRuns({
-		catalog: table.catalog,
-		database: table.database,
-		tableName: table.name,
-		page: openedRunId ? 1 : currentPage,
-		pageSize,
-		status: openedRunId ? undefined : status,
-		runType: openedRunId ? undefined : runType,
-		days: RUNS_RANGE_DAYS,
-		processId: openedRunId,
-	})
+	const { data, isPending, isFetching, isError, error, refetch } = useTableRuns(
+		{
+			catalog: table.catalog,
+			database: table.database,
+			tableName: table.name,
+			page: openedRunId ? 1 : currentPage,
+			pageSize,
+			status: openedRunId ? undefined : status,
+			runType: openedRunId ? undefined : runType,
+			days: RUNS_RANGE_DAYS,
+			processId: openedRunId,
+		},
+	)
 
 	const runs = data?.runs ?? []
+	// Fusion answers 404 for an opened run it no longer keeps; the table says so. Any other
+	// failure is a failed request.
+	const isRunNotFound =
+		!!openedRunId && isAxiosError(error) && error.response?.status === 404
 	const totalPages = Math.max(1, Math.ceil((data?.total ?? 0) / pageSize))
 
 	// The run opened from the chart starts expanded; a new filter or page closes the open row.
@@ -303,46 +310,54 @@ const RunsTab: React.FC<Props> = ({ table }) => {
 				</span>
 			</div>
 
-			<DataTable
-				columns={getColumns(handleViewLogs)}
-				rows={isError ? [] : runs}
-				rowKey={row => row.id}
-				loading={isPending}
-				className={isFetching && !isPending ? "opacity-60" : undefined}
-				minWidth={1040}
-				// Only a successful run expands: it is the one with an impact and run details.
-				isRowClickable={row => row.status === RUN_STATUS.SUCCESS}
-				onRowClick={row =>
-					setExpandedRunId(current => (current === row.id ? null : row.id))
-				}
-				expandedRowKey={
-					runs.find(
-						run =>
-							run.id === expandedRunId && run.status === RUN_STATUS.SUCCESS,
-					)?.id ?? null
-				}
-				renderExpandedRow={row => <RunExpandedRow run={row} />}
-				pagination={
-					openedRunId
-						? undefined
-						: { currentPage, totalPages, onPageChange: setCurrentPage }
-				}
-				emptyStateConfig={
-					openedRunId
-						? {
-								title: "Run not found",
-								subtitle:
-									"This run is older than Fusion keeps runs for, or it does not exist.",
-							}
-						: {
-								title: "No runs found",
-								subtitle:
-									"No runs are available for the selected filter. Try switching filters or refresh.",
-								onRefetch: () => void refetch(),
-								refetchLabel: "Refresh",
-							}
-				}
-			/>
+			{isError && !isRunNotFound ? (
+				<PageErrorState
+					title="Failed to load runs"
+					description="Please check your connection and try again."
+					onRetry={() => void refetch()}
+				/>
+			) : (
+				<DataTable
+					columns={getColumns(handleViewLogs)}
+					rows={isError ? [] : runs}
+					rowKey={row => row.id}
+					loading={isPending}
+					className={isFetching && !isPending ? "opacity-60" : undefined}
+					minWidth={1040}
+					// Only a successful run expands: it is the one with an impact and run details.
+					isRowClickable={row => row.status === RUN_STATUS.SUCCESS}
+					onRowClick={row =>
+						setExpandedRunId(current => (current === row.id ? null : row.id))
+					}
+					expandedRowKey={
+						runs.find(
+							run =>
+								run.id === expandedRunId && run.status === RUN_STATUS.SUCCESS,
+						)?.id ?? null
+					}
+					renderExpandedRow={row => <RunExpandedRow run={row} />}
+					pagination={
+						openedRunId
+							? undefined
+							: { currentPage, totalPages, onPageChange: setCurrentPage }
+					}
+					emptyStateConfig={
+						openedRunId
+							? {
+									title: "Run not found",
+									subtitle:
+										"This run is older than Fusion keeps runs for, or it does not exist.",
+								}
+							: {
+									title: "No runs found",
+									subtitle:
+										"No runs are available for the selected filter. Try switching filters or refresh.",
+									onRefetch: () => void refetch(),
+									refetchLabel: "Refresh",
+								}
+					}
+				/>
+			)}
 		</div>
 	)
 }
