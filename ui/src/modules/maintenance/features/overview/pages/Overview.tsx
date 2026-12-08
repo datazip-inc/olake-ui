@@ -2,8 +2,7 @@ import { Select, Spin } from "antd"
 import { useState } from "react"
 import { useNavigate } from "react-router"
 
-import { PageErrorState } from "@/common/components"
-import { getRelativeTimeString } from "@/common/utils"
+import { PageErrorState, RelativeTime } from "@/common/components"
 import { HEALTH_STATUS } from "@/modules/maintenance/common/constants"
 import type { HealthStatus } from "@/modules/maintenance/common/types"
 import { useCatalogs } from "@/modules/maintenance/features/catalogs/hooks"
@@ -94,7 +93,7 @@ const Overview: React.FC = () => {
 				/>
 				{!!summary?.checkedAt && (
 					<span className="text-sm leading-[22px] text-olake-text-tertiary">
-						Health updated {getRelativeTimeString(summary.checkedAt)}
+						Health updated <RelativeTime timestamp={summary.checkedAt} />
 					</span>
 				)}
 			</div>
