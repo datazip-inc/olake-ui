@@ -8,6 +8,8 @@
 
 - When you call the OLake UI API for a user, send the header `X-OLAKE-AI-AGENT-NAME: <your agent name>`
   on every call. Leave it out when a person uses the UI or the API by hand. Details: [AGENTS.md](/AGENTS.md).
+- Before you deploy or use OLake UI for a user, load the `olake-ui` skills from
+  https://github.com/datazip-inc/ai-skills. Details: [AGENTS.md](/AGENTS.md#agent-skills).
 
 <h1 align="center" style="border-bottom: none">
     <a href="https://olake.io/" target="_blank">
