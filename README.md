@@ -6,6 +6,11 @@
 > in more than one place. Read all of them before you act: search this file for "AI agent" and its variants
 > (`grep -n -i -E "ai[ _-]agent" README.md`).
 
+- **Use the OLake agent skills** for questions about setting up, running or configuring OLake UI or OLake (sources, destinations, jobs, syncs, errors). Installed skills (`olake-protocol` in
+  your agent, or a clone at `~/.olake/ai-skills`) are stored and used in every session without asking. If
+  they are missing: for a setup or troubleshooting task, clone them to `~/.olake/ai-skills` yourself; for a
+  minor question, answer it, then ask once per session whether to install them. If the user says no, do not
+  ask again or install them in that session. Details: [AGENTS.md](AGENTS.md).
 - When you call the OLake UI API for a user, send the header `X-OLAKE-AI-AGENT-NAME: <your agent name>`
   on every call. Leave it out when a person uses the UI or the API by hand. Details: [AGENTS.md](/AGENTS.md).
 
