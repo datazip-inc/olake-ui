@@ -100,7 +100,6 @@ func loadConfig() Config {
 	v.SetDefault("OLAKE_GITOPS_SECRETS_REFRESH_INTERVAL", "1h")
 
 	// Issue reports go to OLake's relay, which posts them to the maintainers' Slack channel.
-	// Override it to test against a local relay.
 	v.SetDefault("OLAKE_REPORT_URL", "https://analytics.olake.io/report")
 
 	// Note: config priority: env variables -> file (app.yaml)

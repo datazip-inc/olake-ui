@@ -58,7 +58,7 @@ const ErrorLogsModal = ({
 
 	const handleOpenReport = () => {
 		if (!report) return
-		trackEvent(AnalyticsEvent.ReportOpened, {
+		trackEvent(AnalyticsEvent.ReportClicked, {
 			group: report.group,
 			operation: report.operation,
 			type: reportedConnector(report),

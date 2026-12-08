@@ -1212,6 +1212,50 @@ POST, before any operation starts.
   }
   ```
 
+## Reports
+
+### Send Issue Report
+
+---
+
+- **Endpoint**: `/api/v1/project/:projectid/reports`
+- **Method**: POST
+- **Description**: Report a failed test connection, discover or sync run to the OLake maintainers.
+  The server reads the run's error, configs and logs, removes credentials, and sends the report with the run's files to OLake's Slack.
+  It answers once the report is delivered, which can take a few minutes for large logs, so allow a long client timeout.
+- **Headers**: `Authorization: Bearer <token>`
+- **Request Body**:
+
+  ```json
+  {
+    "group": "check | discover | sync",
+    "run_id": "string, the operation ID of a check or discover, or the workflow ID of a sync run",
+    "ui_flow": "create | edit | job_create | job_edit | job_history",
+    "operation": "source_check | destination_check, required for a check",
+    "source_type": "string, optional",
+    "source_version": "string, optional",
+    "destination_type": "string, optional",
+    "destination_version": "string, optional",
+    "job_id": "number, required for a sync",
+    "job_name": "string, optional",
+    "max_discover_threads": "number, optional",
+    "target_query_engines": ["string"],
+    "error_message": "string, optional, used only when the server cannot read the failure from the run",
+    "contact": "string, optional email for a follow-up"
+  }
+  ```
+
+- **Response**:
+
+  ```json
+  {
+    "success": "boolean",
+    "message": "string"
+  }
+  ```
+
+- **Errors**: `400` invalid request, `404` run not found, `502` the report could not be delivered.
+
 ## Error Responses
 
 All endpoints may return the following error responses:

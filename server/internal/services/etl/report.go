@@ -2,12 +2,9 @@ package etl
 
 import (
 	"archive/tar"
-	"bufio"
 	"bytes"
 	"compress/gzip"
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -20,12 +17,11 @@ import (
 	"runtime"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/datazip-inc/olake-ui/server/internal/appconfig"
 	"github.com/datazip-inc/olake-ui/server/internal/constants"
-	"github.com/datazip-inc/olake-ui/server/internal/models"
+	"github.com/datazip-inc/olake-ui/server/internal/database"
 	"github.com/datazip-inc/olake-ui/server/internal/models/dto"
 	"github.com/datazip-inc/olake-ui/server/internal/services/temporal"
 	"github.com/datazip-inc/olake-ui/server/internal/storage"
@@ -35,57 +31,48 @@ import (
 	"github.com/datazip-inc/olake-ui/server/internal/utils/telemetry"
 	enumspb "go.temporal.io/api/enums/v1"
 	workflowpb "go.temporal.io/api/workflow/v1"
-	workflowservice "go.temporal.io/api/workflowservice/v1"
 )
 
 const (
-	reportRelayTimeout      = 10 * time.Second
-	reportRelayErrorBodyLen = 512
-	// The archive holds whole logs, which can be large, so its upload gets far longer than the
-	// report itself.
-	reportUploadTimeout  = 30 * time.Minute
+	// reportRelayTimeout bounds each call to the relay. The run's files go to Slack directly, not
+	// through the relay, so its calls are small.
+	reportRelayTimeout = 30 * time.Second
+	// reportPartBytes is Slack's limit for one file. A larger archive is split into parts of this
+	// size; rejoin them with cat. Only logs stored in S3 can need this: logs on NFS are rotated and
+	// stay well under 1 GB.
+	reportPartBytes = 1 << 30
+	// reportFileName is report.json's name inside the archive. The same report also goes to the
+	// relay, which builds the Slack message from it.
+	reportFileName    = "report.json"
+	reportArchiveName = "olake-run-files.tar.gz"
+	// A file upload is retried on a dropped connection or a server error. The relay's ticket lasts
+	// two hours, so retries cannot outlive it.
 	reportUploadAttempts = 3
-	reportUploadBackoff  = 5 * time.Second
-	reportRecentRuns     = 5
-	// reportTokenHeader carries the token the relay returned for the report, which lets the
-	// archive join the report's Slack thread.
-	reportTokenHeader = "X-OLake-Report-Token"
+	reportUploadBackoff  = 2 * time.Second
 )
 
-// reportTemporal is what a report reads from Temporal. *temporal.Temporal implements it.
-type reportTemporal interface {
-	DescribeWorkflow(ctx context.Context, workflowID string) (*workflowpb.WorkflowExecutionInfo, error)
-	OperationFailureMessage(ctx context.Context, operationID string) string
-	ListWorkflow(ctx context.Context, req *workflowservice.ListWorkflowExecutionsRequest) (*workflowservice.ListWorkflowExecutionsResponse, error)
-}
-
 // reporter sends issue reports to OLake's relay, which posts them to the maintainers' Slack. A
-// report goes in two steps: report.json, which the user waits for, then a gzipped tar of the run's masked
-// configs and logs, which is uploaded in the background.
+// report is one gzipped tar of report.json, the run's masked configs and its logs. The relay hands
+// out Slack upload URLs, the archive goes to them directly, and the relay then posts one message,
+// built from the report, with the archive attached. Sending returns once that message is posted.
 type reporter struct {
-	temporal reportTemporal
-	loadJob  func(id int) (*models.Job, error)
+	db       *database.Database
+	temporal *temporal.Temporal
+	// relayURL is the relay's base URL; its endpoints are /start and /finish below it.
 	relayURL string
 	client   *http.Client
-	// uploadClient has no overall timeout, since an archive can take minutes to upload. Each
-	// upload is bounded by its context instead.
+	// uploadClient has no overall timeout, since the run's files can take minutes to upload. The
+	// request's context bounds each upload instead.
 	uploadClient *http.Client
-	// uploadMu runs one archive upload at a time, so several reports do not saturate the
-	// user's network.
-	uploadMu      sync.Mutex
-	uploadBackoff time.Duration
-	// pending counts uploads still running, so tests can wait for them.
-	pending sync.WaitGroup
 }
 
-func newReporter(temporalClient reportTemporal, loadJob func(id int) (*models.Job, error)) *reporter {
+func newReporter(db *database.Database, temporalClient *temporal.Temporal) *reporter {
 	return &reporter{
-		temporal:      temporalClient,
-		loadJob:       loadJob,
-		relayURL:      appconfig.Load().ReportURL,
-		client:        &http.Client{Timeout: reportRelayTimeout},
-		uploadClient:  &http.Client{},
-		uploadBackoff: reportUploadBackoff,
+		db:           db,
+		temporal:     temporalClient,
+		relayURL:     strings.TrimSuffix(appconfig.Load().ReportURL, "/"),
+		client:       &http.Client{Timeout: reportRelayTimeout},
+		uploadClient: &http.Client{},
 	}
 }
 
@@ -100,44 +87,91 @@ type reportRun struct {
 	// archive in place of the run's own config files.
 	configs map[string]any
 	// secrets are the credential values found in the configs, longest first. They are removed
-	// from every other file and from the error message.
+	// from the error message, which a connector can echo them in.
 	secrets []string
 }
 
-// SendReport sends a report on a failed run and returns its ID. It returns once OLake has
-// received report.json; the run's files follow in the background.
-func (s Service) SendReport(ctx context.Context, projectID string, req *dto.ReportRequest) (string, error) {
+// reportFile is one file uploaded to Slack: the archive, or one of its parts.
+type reportFile struct {
+	name    string
+	content io.ReaderAt
+	offset  int64
+	size    int64
+}
+
+// SendReport sends a report on a failed run. It returns once the report, with the run's files, is
+// posted, so the user knows it arrived whole.
+func (s Service) SendReport(ctx context.Context, projectID string, req *dto.ReportRequest) error {
+	ctx, cancel := context.WithTimeout(ctx, constants.ReportSendTimeout)
+	defer cancel()
 	return s.reports.send(ctx, projectID, req)
 }
 
-func (r *reporter) send(ctx context.Context, projectID string, req *dto.ReportRequest) (string, error) {
+func (r *reporter) send(ctx context.Context, projectID string, req *dto.ReportRequest) error {
 	run, err := r.collect(ctx, projectID, req)
 	if err != nil {
-		return "", err
+		return err
 	}
-
-	id, err := newReportID()
-	if err != nil {
-		return "", fmt.Errorf("failed to create report id: %s", err)
-	}
-	run.report.ID = id
 	run.report.CreatedAt = time.Now().UTC().Format(time.RFC3339)
 
-	token, err := r.postReport(ctx, run.report)
+	// Indented, so it reads well when the archive is opened.
+	reportJSON, err := json.MarshalIndent(run.report, "", "  ")
 	if err != nil {
-		return "", err
+		return fmt.Errorf("failed to encode report: %s", err)
 	}
 
-	// If the server restarts while this upload runs, the archive is lost: OLake keeps only the
-	// summary and report.json, and the user is not told. That is accepted, since a report is best
-	// effort and a persistent upload queue is not worth its cost.
-	r.pending.Add(1)
-	go func() {
-		defer r.pending.Done()
-		r.uploadArchive(run, token)
+	archive, err := os.CreateTemp("", "olake-report-*.tar.gz")
+	if err != nil {
+		return fmt.Errorf("failed to create the archive: %s", err)
+	}
+	defer func() {
+		_ = archive.Close()
+		_ = os.Remove(archive.Name())
 	}()
+	if err := writeArchive(ctx, run, reportJSON, archive); err != nil {
+		return fmt.Errorf("failed to build the archive of the run's files: %s", err)
+	}
+	archiveSize, err := archive.Seek(0, io.SeekCurrent)
+	if err != nil {
+		return fmt.Errorf("failed to size the archive: %s", err)
+	}
 
-	return id, nil
+	parts := archiveParts(archive, archiveSize)
+	ticket, uploadURLs, err := r.startReport(ctx, parts)
+	if err != nil {
+		return err
+	}
+	for i, file := range parts {
+		if err := r.uploadFile(ctx, uploadURLs[i], file); err != nil {
+			return err
+		}
+	}
+	if err := r.callRelay(ctx, "/finish", map[string]any{"ticket": ticket, "report": run.report}, nil); err != nil {
+		return err
+	}
+
+	logger.Infof("report on %s run %s: sent with %d bytes of run files in %d parts", run.report.Group, run.report.RunID, archiveSize, len(parts))
+	return nil
+}
+
+// archiveParts splits the archive into files Slack accepts. An archive within the limit is one
+// file; a larger one becomes numbered parts that rejoin with cat.
+func archiveParts(archive io.ReaderAt, size int64) []reportFile {
+	count := int((size + reportPartBytes - 1) / reportPartBytes)
+	if count == 1 {
+		return []reportFile{{name: reportArchiveName, content: archive, size: size}}
+	}
+	parts := make([]reportFile, 0, count)
+	for i := range count {
+		offset := int64(i) * reportPartBytes
+		parts = append(parts, reportFile{
+			name:    fmt.Sprintf("%s.part-%03d", reportArchiveName, i+1),
+			content: archive,
+			offset:  offset,
+			size:    min(reportPartBytes, size-offset),
+		})
+	}
+	return parts
 }
 
 // collect validates the request against the run it names and reads what the report needs.
@@ -157,7 +191,7 @@ func (r *reporter) collect(ctx context.Context, projectID string, req *dto.Repor
 			SourceVersion:      req.SourceVersion,
 			DestinationType:    req.DestinationType,
 			DestinationVersion: req.DestinationVersion,
-			Flow:               req.Flow,
+			UIFlow:             req.UIFlow,
 			JobID:              req.JobID,
 			JobName:            req.JobName,
 			Contact:            req.Contact,
@@ -185,7 +219,6 @@ func (r *reporter) collect(ctx context.Context, projectID string, req *dto.Repor
 		report.ErrorMessage = req.ErrorMessage
 	}
 	report.ErrorMessage = redact.Text(report.ErrorMessage, run.secrets)
-	report.ConnectorImage = connectorImage(report)
 	return run, nil
 }
 
@@ -223,10 +256,10 @@ func (r *reporter) collectCheck(ctx context.Context, projectID string, req *dto.
 		return nil
 	}
 
-	// A check that ran and could not connect completes; its output says why.
+	// A check that ran completes whether or not it connected; its output has the result, read
+	// the same way the UI reads it.
 	if info.GetStatus() == enumspb.WORKFLOW_EXECUTION_STATUS_COMPLETED {
-		report.Status = "connection_failed"
-		report.ErrorMessage = checkOutputMessage(ctx, path.Join(req.RunID, "output.json"))
+		report.Status, report.ErrorMessage = checkOutcome(ctx, path.Join(req.RunID, "output.json"))
 		return nil
 	}
 	report.Status, report.ErrorMessage = r.operationOutcome(ctx, req.RunID, info)
@@ -255,7 +288,6 @@ func (r *reporter) collectDiscover(ctx context.Context, projectID string, req *d
 	}); err != nil {
 		return err
 	}
-	report.Discover.StreamCount = discoveredStreamCount(ctx, req.RunID)
 
 	info, err := r.temporal.DescribeWorkflow(ctx, req.RunID)
 	if err != nil {
@@ -276,7 +308,7 @@ func (r *reporter) collectSync(ctx context.Context, projectID string, req *dto.R
 		return fmt.Errorf("%w: run %q is not a run of job %d", constants.ErrInvalidReport, req.RunID, req.JobID)
 	}
 
-	job, err := r.loadJob(req.JobID)
+	job, err := r.db.GetJobByID(req.JobID, true)
 	if err != nil {
 		if errors.Is(err, constants.ErrJobNotFound) {
 			return fmt.Errorf("%w: %s", constants.ErrReportRunNotFound, err)
@@ -299,8 +331,7 @@ func (r *reporter) collectSync(ctx context.Context, projectID string, req *dto.R
 	}
 	report.Sync = &dto.ReportSync{
 		Frequency:        job.Frequency,
-		AdvancedSettings: maskedSettings(utils.StringValue(job.AdvancedSettings)),
-		RecentRuns:       r.recentRuns(ctx, projectID, job.ID),
+		AdvancedSettings: advancedSettings(utils.StringValue(job.AdvancedSettings)),
 	}
 
 	if err := run.readFiles(ctx, utils.WorkflowHash(req.RunID), map[string]string{
@@ -310,7 +341,7 @@ func (r *reporter) collectSync(ctx context.Context, projectID string, req *dto.R
 		return err
 	}
 	// The worker writes the configs when the run starts. A run that failed before that still needs
-	// them, as evidence and to know which credentials to remove from its logs, so the job's own
+	// them, as evidence and to know which credentials to remove from the error, so the job's own
 	// configs stand in.
 	if _, ok := run.configs["source_config.json"]; !ok && job.Source != nil {
 		run.addConfig("source_config.json", job.Source.Config)
@@ -329,7 +360,7 @@ func (r *reporter) collectSync(ctx context.Context, projectID string, req *dto.R
 	if syncWorkflowOperationType(info) == temporal.ClearDestination {
 		report.Operation = dto.ReportOperationClearDestination
 	}
-	report.Status = workflowStatus(info.GetStatus())
+	report.Status = workflowStatus(info)
 	start := info.GetStartTime().AsTime().UTC()
 	report.Sync.StartTime = start.Format(time.RFC3339)
 	if info.GetCloseTime() != nil {
@@ -362,40 +393,9 @@ func validateOperation(operationID, projectID string, kinds ...temporal.Operatio
 // operationOutcome reports a check or discover workflow's status and, when it failed, why.
 func (r *reporter) operationOutcome(ctx context.Context, operationID string, info *workflowpb.WorkflowExecutionInfo) (string, string) {
 	if !isClosedUnsuccessfully(info.GetStatus()) {
-		return workflowStatus(info.GetStatus()), ""
+		return workflowStatus(info), ""
 	}
 	return "workflow_failed", r.temporal.OperationFailureMessage(ctx, operationID)
-}
-
-// recentRuns lists the job's latest runs. A failed lookup leaves them out rather than failing the
-// report.
-func (r *reporter) recentRuns(ctx context.Context, projectID string, jobID int) []dto.ReportRun {
-	resp, err := r.temporal.ListWorkflow(ctx, &workflowservice.ListWorkflowExecutionsRequest{
-		Query:    fmt.Sprintf("WorkflowId BETWEEN 'sync-%s-%d-' AND 'sync-%s-%d-z'", projectID, jobID, projectID, jobID),
-		PageSize: reportRecentRuns,
-	})
-	if err != nil {
-		logger.Warnf("report on job %d: failed to list recent runs: %s", jobID, err)
-		return nil
-	}
-
-	executions := resp.GetExecutions()
-	slices.SortFunc(executions, func(a, b *workflowpb.WorkflowExecutionInfo) int {
-		return b.GetStartTime().AsTime().Compare(a.GetStartTime().AsTime())
-	})
-	runs := make([]dto.ReportRun, 0, min(len(executions), reportRecentRuns))
-	for _, execution := range executions[:min(len(executions), reportRecentRuns)] {
-		operation := dto.ReportOperationSync
-		if syncWorkflowOperationType(execution) == temporal.ClearDestination {
-			operation = dto.ReportOperationClearDestination
-		}
-		runs = append(runs, dto.ReportRun{
-			Operation: operation,
-			Status:    workflowStatus(execution.GetStatus()),
-			StartTime: execution.GetStartTime().AsTime().UTC().Format(time.RFC3339),
-		})
-	}
-	return runs
 }
 
 // readFiles lists the run's files and reads its connector configs, which configNames maps to
@@ -426,7 +426,7 @@ func (run *reportRun) readFiles(ctx context.Context, dir string, configNames map
 }
 
 // addConfig masks a connector config and adds it to the archive under archiveName. Its credentials
-// join the secrets removed from every other file. An empty or invalid config is left out.
+// join the secrets removed from the error message. An empty or invalid config is left out.
 func (run *reportRun) addConfig(archiveName, config string) {
 	if config == "" {
 		return
@@ -481,40 +481,24 @@ func readConfig(ctx context.Context, relPath string) string {
 	return config
 }
 
-// checkOutputMessage reads why a check that ran could not connect.
-func checkOutputMessage(ctx context.Context, relPath string) string {
+// checkOutcome reads a completed check's result, such as connection_failed, and its message. A
+// check without a readable result is reported as unknown.
+func checkOutcome(ctx context.Context, relPath string) (string, string) {
 	raw, err := storage.ReadFile(ctx, relPath)
 	if err != nil {
-		return ""
+		return "unknown", ""
 	}
-	var output struct {
-		ConnectionStatus struct {
-			Message string `json:"message"`
-		} `json:"connectionStatus"`
-	}
+	var output map[string]any
 	if err := json.Unmarshal(raw, &output); err != nil {
-		return ""
+		return "unknown", ""
 	}
-	return output.ConnectionStatus.Message
-}
-
-// discoveredStreamCount counts the streams a discover wrote, when it got that far.
-func discoveredStreamCount(ctx context.Context, dir string) *int {
-	for _, name := range []string{constants.AvailableStreamsFile, constants.StreamsFile} {
-		raw, err := storage.ReadFile(ctx, path.Join(dir, name))
-		if err != nil {
-			continue
-		}
-		var catalog struct {
-			Streams []json.RawMessage `json:"streams"`
-		}
-		if err := json.Unmarshal(raw, &catalog); err != nil {
-			continue
-		}
-		count := len(catalog.Streams)
-		return &count
+	result, err := temporal.DecodeConnectionStatus(output)
+	if err != nil {
+		return "unknown", ""
 	}
-	return nil
+	status, _ := result["status"].(string)
+	message, _ := result["message"].(string)
+	return "connection_" + strings.ToLower(status), message
 }
 
 // listRunFiles lists every file under a run's directory, relative to it.
@@ -552,140 +536,151 @@ func listRunFiles(ctx context.Context, dir string) ([]string, error) {
 	return files, err
 }
 
-// openRunFile opens a run file for reading. In S3 mode the object is read whole; log chunks are
-// bounded in size.
-func openRunFile(ctx context.Context, relPath string) (io.ReadCloser, error) {
+// openRunFile opens a run file for reading and returns its size. In S3 mode the object is read
+// whole; log chunks are bounded in size.
+func openRunFile(ctx context.Context, relPath string) (io.ReadCloser, int64, error) {
 	if storage.Mode() == constants.StorageModeS3 {
 		body, err := storage.ReadFile(ctx, relPath)
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
-		return io.NopCloser(bytes.NewReader(body)), nil
+		return io.NopCloser(bytes.NewReader(body)), int64(len(body)), nil
 	}
-	return os.Open(filepath.Join(constants.DefaultConfigDir, relPath))
+	file, err := os.Open(filepath.Join(constants.DefaultConfigDir, relPath))
+	if err != nil {
+		return nil, 0, err
+	}
+	info, err := file.Stat()
+	if err != nil {
+		_ = file.Close()
+		return nil, 0, err
+	}
+	return file, info.Size(), nil
 }
 
-// postReport sends report.json to the relay and returns the token that lets the archive join the
-// report's thread.
-func (r *reporter) postReport(ctx context.Context, report *dto.Report) (string, error) {
-	body, err := json.Marshal(report)
-	if err != nil {
-		return "", fmt.Errorf("failed to encode report: %s", err)
+// startReport tells the relay which files the report has and returns its ticket and an upload URL
+// for each file, in the same order.
+func (r *reporter) startReport(ctx context.Context, files []reportFile) (string, []string, error) {
+	type fileSpec struct {
+		Name string `json:"name"`
+		Size int64  `json:"size"`
+	}
+	specs := make([]fileSpec, len(files))
+	for i, file := range files {
+		specs[i] = fileSpec{Name: file.name, Size: file.size}
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, r.relayURL, bytes.NewReader(body))
+	var started struct {
+		Ticket  string `json:"ticket"`
+		Uploads []struct {
+			UploadURL string `json:"upload_url"`
+		} `json:"uploads"`
+	}
+	if err := r.callRelay(ctx, "/start", map[string]any{"files": specs}, &started); err != nil {
+		return "", nil, err
+	}
+	if len(started.Uploads) != len(files) {
+		return "", nil, fmt.Errorf("OLake returned %d upload URLs for %d files", len(started.Uploads), len(files))
+	}
+	urls := make([]string, len(started.Uploads))
+	for i, upload := range started.Uploads {
+		urls[i] = upload.UploadURL
+	}
+	return started.Ticket, urls, nil
+}
+
+// uploadFile sends a file's bytes to its Slack upload URL, which needs no token. A dropped
+// connection or a server error is retried. The error names the host, since a firewall that blocks
+// it is the likely cause.
+func (r *reporter) uploadFile(ctx context.Context, uploadURL string, file reportFile) error {
+	for attempt := 1; ; attempt++ {
+		retry, err := r.uploadOnce(ctx, uploadURL, file)
+		if err == nil {
+			return nil
+		}
+		if !retry || attempt == reportUploadAttempts {
+			return err
+		}
+		logger.Warnf("report: upload attempt %d of %s failed, retrying: %s", attempt, file.name, err)
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(time.Duration(attempt) * reportUploadBackoff):
+		}
+	}
+}
+
+// uploadOnce makes one upload attempt and reports whether a failure is worth retrying.
+func (r *reporter) uploadOnce(ctx context.Context, uploadURL string, file reportFile) (bool, error) {
+	newBody := func() io.ReadCloser { return io.NopCloser(io.NewSectionReader(file.content, file.offset, file.size)) }
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, uploadURL, newBody())
 	if err != nil {
-		return "", fmt.Errorf("failed to create report request: %s", err)
+		return false, fmt.Errorf("failed to create the upload of %s: %s", file.name, err)
+	}
+	req.ContentLength = file.size
+	// Lets the transport replay the body when a reused connection drops before the upload starts.
+	req.GetBody = func() (io.ReadCloser, error) { return newBody(), nil }
+	req.Header.Set("Content-Type", "application/octet-stream")
+
+	resp, err := r.uploadClient.Do(req)
+	if err != nil {
+		return ctx.Err() == nil, fmt.Errorf("failed to upload %s to %s: %s", file.name, req.URL.Host, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		retry := resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= http.StatusInternalServerError
+		return retry, fmt.Errorf("failed to upload %s to %s, status: %s", file.name, req.URL.Host, resp.Status)
+	}
+	return false, nil
+}
+
+// callRelay posts payload as JSON to one of the relay's endpoints and decodes its answer into out,
+// when out is not nil.
+func (r *reporter) callRelay(ctx context.Context, endpoint string, payload, out any) error {
+	body, err := json.Marshal(payload)
+	if err != nil {
+		return fmt.Errorf("failed to encode the request to OLake: %s", err)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, r.relayURL+endpoint, bytes.NewReader(body))
+	if err != nil {
+		return fmt.Errorf("failed to create the request to OLake: %s", err)
 	}
 	req.Header.Set("Content-Type", "application/json")
 
 	resp, err := r.client.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("failed to reach OLake: %s", err)
+		return fmt.Errorf("failed to reach OLake at %s: %s", req.URL.Host, err)
 	}
 	defer resp.Body.Close()
 
-	if err := relayError(resp); err != nil {
-		return "", err
-	}
-
-	var accepted struct {
-		UploadToken string `json:"upload_token"`
-	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&accepted); err != nil || accepted.UploadToken == "" {
-		return "", fmt.Errorf("OLake accepted the report but returned no upload token")
-	}
-	return accepted.UploadToken, nil
-}
-
-// uploadArchive builds the run's archive and uploads it to the report's thread, retrying on
-// failure. It runs in the background, so a final failure is only logged.
-func (r *reporter) uploadArchive(run *reportRun, token string) {
-	r.uploadMu.Lock()
-	defer r.uploadMu.Unlock()
-
-	// The request that sent the report has returned, so the upload has its own context.
-	ctx, cancel := context.WithTimeout(context.Background(), reportUploadTimeout)
-	defer cancel()
-
-	id := run.report.ID
-	archive, err := os.CreateTemp("", "olake-report-*.tar.gz")
-	if err != nil {
-		logger.Errorf("report %s: failed to create the archive: %s", id, err)
-		return
-	}
-	defer func() {
-		_ = archive.Close()
-		_ = os.Remove(archive.Name())
-	}()
-
-	if err := writeArchive(ctx, run, archive); err != nil {
-		logger.Errorf("report %s: failed to build the archive: %s", id, err)
-		return
-	}
-	size, err := archive.Seek(0, io.SeekCurrent)
-	if err != nil {
-		logger.Errorf("report %s: failed to size the archive: %s", id, err)
-		return
-	}
-
-	for attempt := 1; ; attempt++ {
-		err = r.postArchive(ctx, archive, size, token)
-		if err == nil {
-			logger.Infof("report %s: uploaded the run's files (%d bytes)", id, size)
-			return
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		// The relay explains every rejection in {"error": "..."}.
+		var rejected struct {
+			Error string `json:"error"`
 		}
-		if attempt == reportUploadAttempts {
-			break
-		}
-		logger.Warnf("report %s: archive upload attempt %d failed, retrying: %s", id, attempt, err)
-		select {
-		case <-ctx.Done():
-			logger.Errorf("report %s: archive upload timed out: %s", id, err)
-			return
-		case <-time.After(time.Duration(attempt) * r.uploadBackoff):
-		}
+		_ = json.NewDecoder(resp.Body).Decode(&rejected)
+		return fmt.Errorf("OLake rejected the report, status: %s: %s", resp.Status, rejected.Error)
 	}
-	logger.Errorf("report %s: failed to upload the run's files after %d attempts: %s", id, reportUploadAttempts, err)
-}
-
-func (r *reporter) postArchive(ctx context.Context, archive *os.File, size int64, token string) error {
-	if _, err := archive.Seek(0, io.SeekStart); err != nil {
-		return err
-	}
-	// The relay needs the length up front for Slack, so the body is the sized file.
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, r.relayURL+"/files", io.NopCloser(archive))
-	if err != nil {
-		return err
-	}
-	req.ContentLength = size
-	req.Header.Set("Content-Type", "application/gzip")
-	req.Header.Set(reportTokenHeader, token)
-
-	resp, err := r.uploadClient.Do(req)
-	if err != nil {
-		return fmt.Errorf("failed to reach OLake: %s", err)
-	}
-	defer resp.Body.Close()
-	return relayError(resp)
-}
-
-func relayError(resp *http.Response) error {
-	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+	if out == nil {
 		return nil
 	}
-	body, _ := io.ReadAll(io.LimitReader(resp.Body, reportRelayErrorBodyLen))
-	return fmt.Errorf("OLake rejected the report, status: %s, response: %s", resp.Status, body)
+	if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
+		return fmt.Errorf("failed to read OLake's answer: %s", err)
+	}
+	return nil
 }
 
-// writeArchive writes the run's masked configs and its other files, with credentials removed, as
-// a gzipped tar, the same format as the job log download. Each file is masked line by line into a
-// temporary file first, because a tar header needs the entry's size, so a large log is never held
-// in memory.
-func writeArchive(ctx context.Context, run *reportRun, w io.Writer) error {
+// writeArchive writes report.json, the run's masked configs and its other files as a gzipped tar,
+// the same format as the job log download. Only the configs hold credentials; logs and the run's
+// other files go in as they are.
+func writeArchive(ctx context.Context, run *reportRun, reportJSON []byte, w io.Writer) error {
 	gz := gzip.NewWriter(w)
 	tw := tar.NewWriter(gz)
 	now := time.Now()
+
+	if err := addArchiveEntry(tw, reportFileName, bytes.NewReader(reportJSON), int64(len(reportJSON)), now); err != nil {
+		return err
+	}
 
 	configNames := make([]string, 0, len(run.configs))
 	for name := range run.configs {
@@ -702,11 +697,21 @@ func writeArchive(ctx context.Context, run *reportRun, w io.Writer) error {
 		}
 	}
 
+	// Run files are copied as they are. A log that is still being written grows while it is read,
+	// so only the size it had when opened is copied.
 	for _, name := range run.files {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if err := addMaskedFile(ctx, tw, path.Join(run.dir, name), name, run.secrets, now); err != nil {
+		file, size, err := openRunFile(ctx, path.Join(run.dir, name))
+		if err != nil {
+			// Retention can remove a file after the report listed it.
+			logger.Warnf("report: leaving out %s: %s", name, err)
+			continue
+		}
+		err = addArchiveEntry(tw, name, contextReader{ctx: ctx, r: io.LimitReader(file, size)}, size, now)
+		_ = file.Close()
+		if err != nil {
 			return err
 		}
 	}
@@ -717,48 +722,18 @@ func writeArchive(ctx context.Context, run *reportRun, w io.Writer) error {
 	return gz.Close()
 }
 
-func addMaskedFile(ctx context.Context, tw *tar.Writer, relPath, name string, secrets []string, modTime time.Time) error {
-	file, err := openRunFile(ctx, relPath)
-	if err != nil {
-		// Log retention can remove a file after the report listed it.
-		logger.Warnf("report: leaving out %s: %s", relPath, err)
-		return nil
-	}
-	defer file.Close()
+// contextReader stops a long copy, such as a large log, once ctx is done, for example when the
+// user's request goes away.
+type contextReader struct {
+	ctx context.Context
+	r   io.Reader
+}
 
-	masked, err := os.CreateTemp("", "olake-report-entry-*")
-	if err != nil {
-		return err
+func (c contextReader) Read(p []byte) (int, error) {
+	if err := c.ctx.Err(); err != nil {
+		return 0, err
 	}
-	defer func() {
-		_ = masked.Close()
-		_ = os.Remove(masked.Name())
-	}()
-
-	reader := bufio.NewReader(file)
-	for {
-		line, readErr := reader.ReadString('\n')
-		if line != "" {
-			if _, err := masked.WriteString(redact.Text(line, secrets)); err != nil {
-				return err
-			}
-		}
-		if errors.Is(readErr, io.EOF) {
-			break
-		}
-		if readErr != nil {
-			return fmt.Errorf("failed to read %s: %s", relPath, readErr)
-		}
-	}
-
-	size, err := masked.Seek(0, io.SeekCurrent)
-	if err != nil {
-		return err
-	}
-	if _, err := masked.Seek(0, io.SeekStart); err != nil {
-		return err
-	}
-	return addArchiveEntry(tw, name, masked, size, modTime)
+	return c.r.Read(p)
 }
 
 func addArchiveEntry(tw *tar.Writer, name string, content io.Reader, size int64, modTime time.Time) error {
@@ -771,23 +746,9 @@ func addArchiveEntry(tw *tar.Writer, name string, content io.Reader, size int64,
 		return fmt.Errorf("failed to write the archive header for %s: %s", name, err)
 	}
 	if _, err := io.Copy(tw, content); err != nil {
-		return fmt.Errorf("failed to write %s to the archive: %s", name, err)
+		return fmt.Errorf("failed to write %s to the archive: %w", name, err)
 	}
 	return nil
-}
-
-// connectorImage names the image the worker ran: the source driver, tagged with the version of
-// the connector under test. A destination check runs in a source driver tagged with the
-// destination's version.
-func connectorImage(report *dto.Report) string {
-	version := report.SourceVersion
-	if report.Operation == dto.ReportOperationDestinationCheck {
-		version = report.DestinationVersion
-	}
-	if report.SourceType == "" || version == "" {
-		return ""
-	}
-	return fmt.Sprintf("olakego/source-%s:%s", report.SourceType, version)
 }
 
 func isClosedUnsuccessfully(status enumspb.WorkflowExecutionStatus) bool {
@@ -801,25 +762,9 @@ func isClosedUnsuccessfully(status enumspb.WorkflowExecutionStatus) bool {
 	return false
 }
 
-// workflowStatus names a Temporal workflow status in a report, such as timed_out.
-func workflowStatus(status enumspb.WorkflowExecutionStatus) string {
-	switch status {
-	case enumspb.WORKFLOW_EXECUTION_STATUS_RUNNING:
-		return "running"
-	case enumspb.WORKFLOW_EXECUTION_STATUS_COMPLETED:
-		return "completed"
-	case enumspb.WORKFLOW_EXECUTION_STATUS_FAILED:
-		return "failed"
-	case enumspb.WORKFLOW_EXECUTION_STATUS_CANCELED:
-		return "canceled"
-	case enumspb.WORKFLOW_EXECUTION_STATUS_TERMINATED:
-		return "terminated"
-	case enumspb.WORKFLOW_EXECUTION_STATUS_CONTINUED_AS_NEW:
-		return "continued_as_new"
-	case enumspb.WORKFLOW_EXECUTION_STATUS_TIMED_OUT:
-		return "timed_out"
-	}
-	return "unknown"
+// workflowStatus names a Temporal workflow status in a report, such as failed or timedout.
+func workflowStatus(info *workflowpb.WorkflowExecutionInfo) string {
+	return strings.ToLower(info.GetStatus().String())
 }
 
 // catalogType reads writer.catalog_type from an Iceberg destination config. Parquet has none.
@@ -830,23 +775,15 @@ func catalogType(config any) string {
 	return catalog
 }
 
-// maskedSettings parses a job's advanced settings, masking any credential the same way as a
-// connector config.
-func maskedSettings(raw string) any {
+// advancedSettings parses a job's advanced settings, which hold no credentials. Unset or
+// unreadable settings are left out.
+func advancedSettings(raw string) *dto.AdvancedSettings {
 	if raw == "" {
 		return nil
 	}
-	settings, _, err := redact.Config(raw)
-	if err != nil {
+	var settings dto.AdvancedSettings
+	if err := json.Unmarshal([]byte(raw), &settings); err != nil {
 		return nil
 	}
-	return settings
-}
-
-func newReportID() (string, error) {
-	buf := make([]byte, 6)
-	if _, err := rand.Read(buf); err != nil {
-		return "", err
-	}
-	return "rpt_" + hex.EncodeToString(buf), nil
+	return &settings
 }

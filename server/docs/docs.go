@@ -1801,7 +1801,7 @@ const docTemplate = `{
         },
         "/api/v1/project/{projectid}/reports": {
             "post": {
-                "description": "Report a failed check, discover or sync run to the OLake maintainers. The server reads the run's error, configs and logs, masks credentials, and sends report.json. The run's files follow in the background as a gzipped tar.",
+                "description": "Report a failed check, discover or sync run to the OLake maintainers. The server reads the run's error, configs and logs, masks credentials, and sends report.json with the run's files as a gzipped tar. It answers once the report is delivered, which can take minutes for large logs.",
                 "tags": [
                     "Reports"
                 ],
@@ -1828,19 +1828,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "allOf": [
-                                {
-                                    "$ref": "#/definitions/dto.JSONResponse"
-                                },
-                                {
-                                    "type": "object",
-                                    "properties": {
-                                        "data": {
-                                            "$ref": "#/definitions/dto.ReportSentResponse"
-                                        }
-                                    }
-                                }
-                            ]
+                            "$ref": "#/definitions/dto.JSONResponse"
                         }
                     },
                     "400": {
@@ -3925,9 +3913,9 @@ const docTemplate = `{
         "dto.ReportRequest": {
             "type": "object",
             "required": [
-                "flow",
                 "group",
-                "run_id"
+                "run_id",
+                "ui_flow"
             ],
             "properties": {
                 "contact": {
@@ -3951,18 +3939,6 @@ const docTemplate = `{
                     "type": "string",
                     "maxLength": 20000,
                     "example": "failed to load catalog: AccessDenied"
-                },
-                "flow": {
-                    "description": "Flow is the page the failure happened on.",
-                    "type": "string",
-                    "enum": [
-                        "create",
-                        "edit",
-                        "job_create",
-                        "job_edit",
-                        "job_history"
-                    ],
-                    "example": "create"
                 },
                 "group": {
                     "type": "string",
@@ -4025,15 +4001,18 @@ const docTemplate = `{
                     "example": [
                         "trino"
                     ]
-                }
-            }
-        },
-        "dto.ReportSentResponse": {
-            "type": "object",
-            "properties": {
-                "id": {
+                },
+                "ui_flow": {
+                    "description": "UIFlow is the UI page the failure happened on.",
                     "type": "string",
-                    "example": "rpt_76cb9aeb02f8"
+                    "enum": [
+                        "create",
+                        "edit",
+                        "job_create",
+                        "job_edit",
+                        "job_history"
+                    ],
+                    "example": "create"
                 }
             }
         },

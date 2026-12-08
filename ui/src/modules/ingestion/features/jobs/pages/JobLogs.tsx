@@ -391,10 +391,10 @@ const JobLogs: React.FC = () => {
 			<div className="flex justify-end gap-x-2 border-t border-gray-200 bg-white p-4">
 				<Button
 					type="default"
-					className="font-extralight"
+					className="!border-warning font-extralight !text-warning hover:!border-warning hover:!bg-warning-light hover:!text-warning"
 					icon={<MegaphoneIcon size={16} />}
 					onClick={() => {
-						trackEvent(AnalyticsEvent.ReportOpened, { group: "sync" })
+						trackEvent(AnalyticsEvent.ReportClicked, { group: "sync" })
 						setShowReport(true)
 					}}
 					disabled={!jobId || !filePath}
@@ -422,11 +422,10 @@ const JobLogs: React.FC = () => {
 
 			{showReport && jobId && filePath && (
 				<ReportIssueModal
-					open
 					onClose={() => setShowReport(false)}
 					context={{
 						group: "sync",
-						flow: "job_history",
+						ui_flow: "job_history",
 						job_id: Number(jobId),
 					}}
 					runId={filePath}

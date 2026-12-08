@@ -112,7 +112,7 @@ const SchemaConfiguration: React.FC<SchemaConfigurationProps> = ({
 
 	const discoverReport: ReportContext = {
 		group: "discover",
-		flow: fromJobEditFlow ? "job_edit" : "job_create",
+		ui_flow: fromJobEditFlow ? "job_edit" : "job_create",
 		source_type: sourceConnector?.toLowerCase(),
 		source_version: sourceVersion,
 		destination_type: destinationType?.toLowerCase(),

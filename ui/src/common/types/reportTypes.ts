@@ -2,7 +2,7 @@
 export type ReportGroup = "check" | "discover" | "sync"
 
 // Page the failure happened on.
-export type ReportFlow =
+export type ReportUIFlow =
 	| "create"
 	| "edit"
 	| "job_create"
@@ -13,7 +13,7 @@ export type ReportFlow =
 // configs and logs itself, so a report needs only the run and this context.
 export interface ReportContext {
 	group: ReportGroup
-	flow: ReportFlow
+	ui_flow: ReportUIFlow
 	// What failed within the group. The page sets it only for a check; the
 	// server reads it from the run for discover and sync.
 	operation?: "source_check" | "destination_check"
@@ -34,8 +34,4 @@ export interface ReportRequest extends ReportContext {
 	// What the page showed, used only when the server cannot read the failure.
 	error_message?: string
 	contact?: string
-}
-
-export interface ReportSentResponse {
-	id: string
 }

@@ -1,8 +1,3 @@
-// Package redact removes credentials from connector configs and from text such as connector
-// errors and logs, before that data leaves the OLake server (for example in an issue report).
-//
-// Hostnames, bucket names, regions, ARNs and other identifiers are kept on purpose: they are what
-// a maintainer needs to see to understand a failed connection.
 package redact
 
 import (
@@ -20,9 +15,10 @@ const Mask = "***"
 const minSecretLength = 4
 
 // secretKeyPattern matches config keys whose value is a credential, such as password,
-// jdbc_password, s3_secret_key, aws_session_token, credential, private_key, s3_access_key and
-// azure_storage_account_key. Keys such as rest_auth_type or catalog_type do not match.
-var secretKeyPattern = regexp.MustCompile(`(?i)(password|passwd|passphrase|secret|token|credential|private|(^|_)key$)`)
+// jdbc_password, s3_secret_key, aws_session_token, credential, private_key, s3_access_key,
+// access_key_id, azure_storage_account_key, azure_connection_string, sasl_jaas_config and
+// gcp_service_account_json. Keys such as rest_auth_type or catalog_type do not match.
+var secretKeyPattern = regexp.MustCompile(`(?i)(password|passwd|passphrase|secret|token|credential|private|access_key|connection_string|jaas|service_account|(^|_)key$)`)
 
 // textPatterns remove credentials that can appear in free text even when they are not in the
 // config, for example a password inside a connection string that a connector echoes back.
@@ -38,11 +34,14 @@ var textPatterns = []struct {
 	{regexp.MustCompile(`(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}`), "${1} " + Mask},
 	// AWS access key IDs.
 	{regexp.MustCompile(`\b(AKIA|ASIA)[A-Z0-9]{16}\b`), Mask},
-	// key=value and key: value pairs whose key names a credential.
+	// key=value and key: value pairs whose key names a credential, including the AccountKey and
+	// SharedAccessSignature parts of an Azure connection string.
 	{
-		regexp.MustCompile(`(?i)\b([a-z0-9_.-]*(?:password|passwd|secret|token|credential)[a-z0-9_.-]*)(["']?\s*[=:]\s*["']?)([^\s"'&,;}]+)`),
+		regexp.MustCompile(`(?i)\b([a-z0-9_.-]*(?:password|passwd|secret|token|credential|accountkey|sharedaccesssignature)[a-z0-9_.-]*)(["']?\s*[=:]\s*["']?)([^\s"'&,;}]+)`),
 		"${1}${2}" + Mask,
 	},
+	// The signature of an Azure SAS URL.
+	{regexp.MustCompile(`([?&]sig=)[^&\s"']+`), "${1}" + Mask},
 }
 
 // Config masks every credential in a connector config (a JSON document) and returns the masked

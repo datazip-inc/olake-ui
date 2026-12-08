@@ -1,17 +1,19 @@
-import { ReportRequest, ReportSentResponse } from "@/common/types"
+import { ReportRequest } from "@/common/types"
 import { API_CONFIG } from "@/config"
 import { api } from "@/core/api"
 
-// The OLake server reads the run, masks credentials and sends the report. It
-// answers once OLake has the report; the run's files follow in the background.
+// The server sends the report with the run's logs and answers once it is
+// delivered. Large logs take minutes to upload, so the call waits a little
+// longer than the server's own 10 minute limit, instead of the usual 10 s.
+const REPORT_TIMEOUT_MS = 11 * 60 * 1000
+
 // The report panel shows its own errors, so the global error toast is off.
 export const reportService = {
-	send: async (request: ReportRequest): Promise<ReportSentResponse> => {
-		const response = await api.post<ReportSentResponse>(
+	send: async (request: ReportRequest): Promise<void> => {
+		await api.post(
 			API_CONFIG.ENDPOINTS.ETL.REPORTS(API_CONFIG.PROJECT_ID),
 			request,
-			{ disableErrorNotification: true },
+			{ disableErrorNotification: true, timeout: REPORT_TIMEOUT_MS },
 		)
-		return response.data
 	},
 }

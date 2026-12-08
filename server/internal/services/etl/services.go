@@ -3,7 +3,6 @@ package etl
 import (
 	"github.com/datazip-inc/olake-ui/server/internal/constants"
 	"github.com/datazip-inc/olake-ui/server/internal/database"
-	"github.com/datazip-inc/olake-ui/server/internal/models"
 	"github.com/datazip-inc/olake-ui/server/internal/services/temporal"
 )
 
@@ -27,9 +26,7 @@ func InitService(db *database.Database) (*Service, error) {
 		db:       db,
 		temporal: client,
 		metrics:  newMetricsCollector(db, client, constants.DefaultConfigDir),
-		reports: newReporter(client, func(id int) (*models.Job, error) {
-			return db.GetJobByID(id, true)
-		}),
+		reports:  newReporter(db, client),
 	}, nil
 }
 

@@ -25,8 +25,8 @@ type ReportRequest struct {
 	Group string `json:"group" binding:"required,oneof=check discover sync" example:"check"`
 	// RunID is the operation ID of a check or discover, or the workflow ID of a sync run.
 	RunID string `json:"run_id" binding:"required,max=256" example:"test-connection-123-0f1e2d3c4b5a69788796a5b4c3d2e1f0"`
-	// Flow is the page the failure happened on.
-	Flow string `json:"flow" binding:"required,oneof=create edit job_create job_edit job_history" example:"create"`
+	// UIFlow is the UI page the failure happened on.
+	UIFlow string `json:"ui_flow" binding:"required,oneof=create edit job_create job_edit job_history" example:"create"`
 	// Operation is source_check or destination_check for a check. Discover and sync reports read
 	// it from the run.
 	Operation string `json:"operation,omitempty" binding:"omitempty,oneof=source_check destination_check" example:"destination_check"`
@@ -55,15 +55,16 @@ type ReportRequest struct {
 }
 
 // Report is the report.json sent to OLake. A field that does not apply to the report is left out.
-// The run's configs and logs follow separately, as a gzipped tar in the report's Slack thread.
+// OLake builds the Slack message from it, and it goes in the report's one attachment, a gzipped tar,
+// with the run's configs and logs.
 type Report struct {
-	ID        string `json:"id" example:"rpt_76cb9aeb02f8"`
 	CreatedAt string `json:"created_at" example:"2026-11-27T10:00:00Z"`
 	Group     string `json:"group" example:"check"`
 	Operation string `json:"operation" example:"destination_check"`
 	RunID     string `json:"run_id" example:"test-connection-123-0f1e2d3c4b5a69788796a5b4c3d2e1f0"`
-	// Status is connection_failed when a check ran and the connection failed, workflow_failed when
-	// a check or discover workflow failed, and the Temporal status of a sync run.
+	// Status is the check's result when a check ran (connection_failed or connection_succeeded),
+	// workflow_failed when a check or discover workflow failed, the Temporal status of a sync run,
+	// and unknown when the result cannot be read.
 	Status       string `json:"status" example:"connection_failed"`
 	ErrorMessage string `json:"error_message,omitempty" example:"failed to load catalog: AccessDenied"`
 
@@ -83,12 +84,9 @@ type Report struct {
 	DestinationType    string `json:"destination_type,omitempty" example:"iceberg"`
 	DestinationVersion string `json:"destination_version,omitempty" example:"v0.2.7"`
 	CatalogType        string `json:"catalog_type,omitempty" example:"glue"`
-	// ConnectorImage is the image the worker ran, without a private registry prefix, which only
-	// the worker knows.
-	ConnectorImage string `json:"connector_image,omitempty" example:"olakego/source-postgres:v0.2.7"`
 
 	// Where it happened.
-	Flow    string `json:"flow" example:"create"`
+	UIFlow  string `json:"ui_flow" example:"create"`
 	JobID   int    `json:"job_id,omitempty" example:"42"`
 	JobName string `json:"job_name,omitempty" example:"orders_to_lake"`
 
@@ -102,26 +100,12 @@ type Report struct {
 type ReportDiscover struct {
 	MaxDiscoverThreads int      `json:"max_discover_threads,omitempty" example:"50"`
 	TargetQueryEngines []string `json:"target_query_engines,omitempty" example:"trino"`
-	// StreamCount is the number of streams discovered, when the run wrote its catalog.
-	StreamCount *int `json:"stream_count,omitempty" example:"12"`
 }
 
 type ReportSync struct {
-	Frequency        string      `json:"frequency,omitempty" example:"0 * * * *"`
-	AdvancedSettings any         `json:"advanced_settings,omitempty" swaggertype:"object"`
-	StartTime        string      `json:"start_time,omitempty" example:"2026-11-27T10:00:00Z"`
-	CloseTime        string      `json:"close_time,omitempty" example:"2026-11-27T10:05:00Z"`
-	Runtime          string      `json:"runtime,omitempty" example:"5m0s"`
-	RecentRuns       []ReportRun `json:"recent_runs,omitempty"`
-}
-
-// ReportRun is one of the job's latest runs, newest first.
-type ReportRun struct {
-	Operation string `json:"operation" example:"sync"`
-	Status    string `json:"status" example:"failed"`
-	StartTime string `json:"start_time" example:"2026-11-27T09:00:00Z"`
-}
-
-type ReportSentResponse struct {
-	ID string `json:"id" example:"rpt_76cb9aeb02f8"`
+	Frequency        string            `json:"frequency,omitempty" example:"0 * * * *"`
+	AdvancedSettings *AdvancedSettings `json:"advanced_settings,omitempty"`
+	StartTime        string            `json:"start_time,omitempty" example:"2026-11-27T10:00:00Z"`
+	CloseTime        string            `json:"close_time,omitempty" example:"2026-11-27T10:05:00Z"`
+	Runtime          string            `json:"runtime,omitempty" example:"5m0s"`
 }

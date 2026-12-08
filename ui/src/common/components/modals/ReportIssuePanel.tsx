@@ -10,6 +10,9 @@ import { reportedConnector } from "@/common/utils"
 import { AnalyticsEvent, trackEvent } from "@/core/analytics"
 
 const CONTACT_MAX_LENGTH = 200
+// How long "Report sent" shows before the dialog closes itself, like the test
+// connection success dialog.
+const SENT_CLOSE_DELAY_MS = 1500
 // A light check before sending; the server validates the email too.
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -23,15 +26,13 @@ const describeError = (error: unknown): string => {
 	return error instanceof Error ? error.message : "Unknown error"
 }
 
-// The report form shown inside a failure modal. The OLake server reads the
-// failed run, removes credentials and sends the report; the run's logs follow in
-// the background, so the user does not wait for them.
 const ReportIssuePanel = ({
 	context,
 	runId,
 	errorMessage,
 	onBack,
 	onClose,
+	onSendingChange,
 }: {
 	context: ReportContext
 	runId: string
@@ -39,9 +40,9 @@ const ReportIssuePanel = ({
 	errorMessage?: string
 	onBack: () => void
 	onClose: () => void
+	onSendingChange?: (sending: boolean) => void
 }) => {
 	const [contact, setContact] = useState("")
-	const sendErrorRef = useRef<HTMLDivElement>(null)
 
 	const send = useMutation({
 		mutationFn: reportService.send,
@@ -54,12 +55,20 @@ const ReportIssuePanel = ({
 		},
 	})
 
-	// The panel scrolls, so bring the error into view.
+	const onCloseRef = useRef(onClose)
+	onCloseRef.current = onClose
 	useEffect(() => {
-		if (send.isError) {
-			sendErrorRef.current?.scrollIntoView({ behavior: "smooth", block: "end" })
-		}
-	}, [send.isError])
+		if (!send.isSuccess) return
+		const timeoutId = window.setTimeout(
+			() => onCloseRef.current(),
+			SENT_CLOSE_DELAY_MS,
+		)
+		return () => window.clearTimeout(timeoutId)
+	}, [send.isSuccess])
+
+	useEffect(() => {
+		onSendingChange?.(send.isPending)
+	}, [send.isPending, onSendingChange])
 
 	const trimmedContact = contact.trim()
 	const contactInvalid =
@@ -87,8 +96,7 @@ const ReportIssuePanel = ({
 
 	if (send.isSuccess) {
 		return (
-			<div className="relative flex w-full flex-1 flex-col items-center justify-center gap-3 pb-16 text-center">
-				{closeButton}
+			<div className="flex w-full flex-1 flex-col items-center justify-center gap-3 pb-16 text-center">
 				<CheckCircleIcon
 					size={32}
 					weight="fill"
@@ -99,16 +107,7 @@ const ReportIssuePanel = ({
 				</p>
 				<p className="text-sm leading-[22px] text-olake-text-secondary">
 					Thank you. The OLake team uses these reports to fix what goes wrong.
-					<br />
-					Report ID: <span className="font-mono">{send.data.id}</span>
 				</p>
-				<Button
-					type="primary"
-					className="mt-6"
-					onClick={onClose}
-				>
-					Close
-				</Button>
 			</div>
 		)
 	}
@@ -156,18 +155,21 @@ const ReportIssuePanel = ({
 				</label>
 
 				{send.isError && (
-					<div ref={sendErrorRef}>
-						<Alert
-							type="error"
-							showIcon
-							message="Could not send the report"
-							description={describeError(send.error)}
-						/>
-					</div>
+					<Alert
+						type="error"
+						showIcon
+						message="Could not send the report"
+						description={describeError(send.error)}
+					/>
 				)}
 			</div>
 
 			<div className="mb-8 mt-6 flex w-[573px] items-center justify-end gap-2 self-center">
+				{send.isPending && (
+					<span className="mr-auto text-sm text-olake-text-secondary">
+						Sending the run&apos;s logs. Large logs can take a few minutes.
+					</span>
+				)}
 				<Button
 					onClick={onBack}
 					disabled={send.isPending}

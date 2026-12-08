@@ -110,7 +110,7 @@ const JobHistory: React.FC = () => {
 	const [reportRunId, setReportRunId] = useState<string>()
 
 	const handleReport = (runId: string) => {
-		trackEvent(AnalyticsEvent.ReportOpened, { group: "sync" })
+		trackEvent(AnalyticsEvent.ReportClicked, { group: "sync" })
 		setReportRunId(runId)
 	}
 
@@ -184,6 +184,7 @@ const JobHistory: React.FC = () => {
 					{isReportableRun(record.status) && (
 						<Button
 							type="default"
+							className="!border-warning !text-warning hover:!border-warning hover:!bg-warning-light hover:!text-warning"
 							icon={<MegaphoneIcon size={16} />}
 							onClick={() => handleReport(record.file_path)}
 						>
@@ -335,11 +336,10 @@ const JobHistory: React.FC = () => {
 
 			{reportRunId && (
 				<ReportIssueModal
-					open
 					onClose={() => setReportRunId(undefined)}
 					context={{
 						group: "sync",
-						flow: "job_history",
+						ui_flow: "job_history",
 						job_id: Number(jobId),
 					}}
 					runId={reportRunId}

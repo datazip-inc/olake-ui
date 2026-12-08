@@ -107,12 +107,8 @@ export const handleSpecResponse = (
 	}
 }
 
-// Copies text to clipboard with modern API and fallback support. label names what
-// was copied in the toast, for example "Logs copied to clipboard!".
-export async function copyToClipboard(
-	textToCopy: string,
-	label: string = "Logs",
-): Promise<void> {
+// Copies text to clipboard with modern API and fallback support
+export async function copyToClipboard(textToCopy: string): Promise<void> {
 	// Check if there's content to copy
 	if (!textToCopy) {
 		message.error("No content provided to copy.")
@@ -124,7 +120,7 @@ export async function copyToClipboard(
 	try {
 		if (navigator?.clipboard?.writeText) {
 			await navigator.clipboard.writeText(textToCopy)
-			message.success(`${label} copied to clipboard!`)
+			message.success("Logs copied to clipboard!")
 			return
 		}
 
@@ -152,10 +148,10 @@ export async function copyToClipboard(
 				throw new Error("Fallback copy failed.")
 			}
 
-			message.success(`${label} copied to clipboard!`)
+			message.success("Logs copied to clipboard!")
 		} catch (fallbackErr) {
-			console.error("Failed to copy with both methods", fallbackErr)
-			message.error(`Failed to copy ${label.toLowerCase()}`)
+			console.error("Failed to copy logs with both methods", fallbackErr)
+			message.error("Failed to copy logs")
 		}
 	}
 }
