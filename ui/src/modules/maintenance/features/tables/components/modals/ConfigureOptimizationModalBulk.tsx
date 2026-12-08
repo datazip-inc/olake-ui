@@ -1,17 +1,14 @@
 import { TableIcon, WarningIcon, XIcon } from "@phosphor-icons/react"
+import { Tooltip } from "antd"
 import { useEffect, useState } from "react"
 
-import { TruncatedText } from "@/common/components"
-
 import ConfigureOptimizationModalView from "./ConfigureOptimizationModalView"
-import { CONFIGURE_MODE } from "../../constants"
+import { MIN_BULK_TABLES } from "../../constants"
 import { useBulkUpdateTablesConfig } from "../../hooks"
 import type { TableRef } from "../../types"
 import { getTableId } from "../../utils"
 
 const MAX_VISIBLE_TABLES = 5
-
-const MIN_BULK_TABLES = 2
 
 const SelectedTablesHeader: React.FC<{
 	tables: TableRef[]
@@ -30,26 +27,32 @@ const SelectedTablesHeader: React.FC<{
 				Tables Selected ({tables.length})
 			</span>
 			<div className="mt-2 flex w-full flex-wrap gap-2">
-				{visibleTables.map(table => (
-					<div
-						key={getTableId(table)}
-						className="flex h-7 items-center gap-2 rounded bg-olake-surface-muted px-3 py-0.5"
-					>
-						<TableIcon className="size-4 shrink-0 text-olake-text" />
-						<TruncatedText
-							text={table.name}
-							className="max-w-[240px] text-sm text-olake-text"
-						/>
-						<button
-							type="button"
-							onClick={() => onRemoveTable(table)}
-							aria-label={`Remove ${table.name}`}
-							className="inline-flex items-center text-olake-text-tertiary hover:text-olake-text"
+				{visibleTables.map(table => {
+					// The selection can span catalogs and databases, so same-named tables are told
+					// apart by their full id.
+					const tableId = getTableId(table)
+					return (
+						<Tooltip
+							key={tableId}
+							title={tableId}
 						>
-							<XIcon className="size-4" />
-						</button>
-					</div>
-				))}
+							<div className="flex h-7 items-center gap-2 rounded bg-olake-surface-muted px-3 py-0.5">
+								<TableIcon className="size-4 shrink-0 text-olake-text" />
+								<span className="block min-w-0 max-w-[240px] truncate text-sm text-olake-text">
+									{table.name}
+								</span>
+								<button
+									type="button"
+									onClick={() => onRemoveTable(table)}
+									aria-label={`Remove ${tableId}`}
+									className="inline-flex items-center text-olake-text-tertiary hover:text-olake-text"
+								>
+									<XIcon className="size-4" />
+								</button>
+							</div>
+						</Tooltip>
+					)
+				})}
 				{hiddenCount > 0 && !isExpanded && (
 					<button
 						type="button"
@@ -106,7 +109,6 @@ const ConfigureOptimizationModalBulk: React.FC<
 		<ConfigureOptimizationModalView
 			open={open}
 			onClose={onClose}
-			mode={CONFIGURE_MODE.BULK}
 			title="Bulk Optimization"
 			headerChip={
 				<SelectedTablesHeader

@@ -2,8 +2,7 @@ import { ArrowClockwiseIcon } from "@phosphor-icons/react"
 import { Button } from "antd"
 import clsx from "clsx"
 
-import { HEALTH_CHECK_STATUS } from "@/modules/maintenance/common/constants"
-
+import { CHECK_STATUS_TEXT_CLASS } from "../../constants"
 import type { TableHealth } from "../../types"
 import { shortenSnapshotId } from "../../utils"
 
@@ -58,11 +57,7 @@ const TableMetricsSection: React.FC<Props> = ({
 									"text-xs leading-[18px]",
 									metric.noteStatus === undefined
 										? "text-olake-text-tertiary"
-										: metric.noteStatus === HEALTH_CHECK_STATUS.OK
-											? "text-olake-success"
-											: metric.noteStatus === HEALTH_CHECK_STATUS.WARNING
-												? "text-olake-warning"
-												: "text-olake-error",
+										: CHECK_STATUS_TEXT_CLASS[metric.noteStatus],
 								)}
 							>
 								{metric.note}

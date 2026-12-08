@@ -24,10 +24,11 @@ const RunLogs: React.FC = () => {
 		runId: string
 	}>()
 
-	const decodedTableName = decodeURIComponent(tableName ?? "")
-	const decodedCatalog = decodeURIComponent(catalog ?? "")
-	const decodedDatabase = decodeURIComponent(database ?? "")
-	const decodedRunId = decodeURIComponent(runId ?? "")
+	// react-router has already decoded the params.
+	const decodedTableName = tableName ?? ""
+	const decodedCatalog = catalog ?? ""
+	const decodedDatabase = database ?? ""
+	const decodedRunId = runId ?? ""
 	// Run history passes the run kind along; the logs API itself does not say which kind it is.
 	// TODO: read the run kind from Fusion's /logs/process/{id} once it returns processType, instead of ?runType=.
 	const isExpiryRun =

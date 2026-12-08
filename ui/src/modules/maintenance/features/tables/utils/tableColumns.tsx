@@ -1,13 +1,18 @@
 import { QuestionIcon } from "@phosphor-icons/react"
 import { Button, Spin, Tooltip } from "antd"
+import { Link } from "react-router"
 
 import { Tag, TruncatedText, type ColumnDef } from "@/common/components"
 import { HealthStatusTag } from "@/modules/maintenance/common/components"
-import { formatBytes } from "@/modules/maintenance/common/utils"
+import {
+	formatBytes,
+	formatHealthScore,
+} from "@/modules/maintenance/common/utils"
 
 import { RunStatusCell, SortableHeader, StatusSwitch } from "../components"
 import { TABLE_SORT_KEY } from "../constants"
 import type { SortOrder, Table, TableSortKey } from "../types"
+import { getTableDetailPath } from "./tableUtils"
 
 export interface TableColumnOptions {
 	sort: TableSortKey
@@ -41,10 +46,17 @@ export function getTableColumns(opts: TableColumnOptions): ColumnDef<Table>[] {
 			header: "Table",
 			render: row => (
 				<div className="flex min-w-0 items-center gap-2">
-					<TruncatedText
-						text={row.name}
-						className="text-sm leading-6 text-olake-text"
-					/>
+					{/* A real link: keyboard, Cmd/middle-click and copy-link work; the row's own click is skipped. */}
+					<Link
+						to={getTableDetailPath(row)}
+						onClick={event => event.stopPropagation()}
+						className="min-w-0 text-olake-text hover:text-olake-primary"
+					>
+						<TruncatedText
+							text={row.name}
+							className="text-sm leading-6"
+						/>
+					</Link>
 					{row.olakeCreated && (
 						<span className="shrink-0">
 							<Tag>OLake</Tag>
@@ -70,17 +82,21 @@ export function getTableColumns(opts: TableColumnOptions): ColumnDef<Table>[] {
 				/>
 			),
 			width: 11,
+			align: "center",
 			render: row =>
 				row.healthScore === null ? (
-					<span className="text-olake-text-tertiary">—</span>
+					<span className="text-olake-text-tertiary">
+						{formatHealthScore(null)}
+					</span>
 				) : (
-					`${row.healthScore}%`
+					formatHealthScore(row.healthScore)
 				),
 		},
 		{
 			key: "namespace",
 			header: "Namespace",
 			width: 14,
+			align: "center",
 			render: row => (
 				<Tooltip title={`${row.catalog} · ${row.database}`}>
 					<span className="block min-w-0 truncate">{row.database}</span>

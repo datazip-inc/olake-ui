@@ -35,9 +35,9 @@ const TableDetail: React.FC = () => {
 	const [searchParams, setSearchParams] = useSearchParams()
 
 	const table: TableRef = {
-		catalog: decodeURIComponent(catalog ?? ""),
-		database: decodeURIComponent(database ?? ""),
-		name: decodeURIComponent(tableName ?? ""),
+		catalog: catalog ?? "",
+		database: database ?? "",
+		name: tableName ?? "",
 	}
 	const tabParam = searchParams.get(TABLE_DETAIL_QUERY_PARAM.TAB) ?? ""
 	const activeTab: TableDetailTabKey = TAB_VALUES.has(tabParam)

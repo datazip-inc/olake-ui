@@ -1,20 +1,21 @@
 import {
 	ArrowClockwiseIcon,
 	CheckCircleIcon,
+	InfoIcon,
 	WarningIcon,
 } from "@phosphor-icons/react"
 import { Button, Tooltip } from "antd"
 import clsx from "clsx"
 
-import { getRelativeTimeString } from "@/common/utils"
+import { RelativeTime } from "@/common/components"
 import {
 	HEALTH_CHECK_STATUS,
 	HEALTH_STATUS,
 	HEALTH_STATUS_CONFIG,
 } from "@/modules/maintenance/common/constants"
-import type { HealthCheckStatus } from "@/modules/maintenance/common/types"
 import { formatAddedLatency } from "@/modules/maintenance/common/utils"
 
+import { CHECK_STATUS_TEXT_CLASS, HEALTH_SCORE_HELP } from "../../constants"
 import type {
 	HealthCheckRow,
 	MaintenanceTabKey,
@@ -31,18 +32,30 @@ type Props = {
 	onConfigure: (section: MaintenanceTabKey) => void
 }
 
-const CHECK_STATUS_TEXT_CLASS: Record<HealthCheckStatus, string> = {
-	[HEALTH_CHECK_STATUS.OK]: "text-olake-success",
-	[HEALTH_CHECK_STATUS.WARNING]: "text-olake-warning",
-	[HEALTH_CHECK_STATUS.CRITICAL]: "text-olake-error",
-}
-
 const STATUS_PILL_CLASS = {
 	[HEALTH_STATUS.HEALTHY]: "bg-olake-success-bg",
 	[HEALTH_STATUS.WARNING]: "bg-olake-warning-bg",
 	[HEALTH_STATUS.CRITICAL]: "bg-olake-error-bg",
 	[HEALTH_STATUS.NOT_DETERMINED]: "bg-olake-surface-muted",
 }
+
+// Lines of a tooltip that explains a number, one paragraph each.
+const HelpTooltip: React.FC<{ lines: string[]; children: React.ReactNode }> = ({
+	lines,
+	children,
+}) => (
+	<Tooltip
+		title={
+			<div className="flex flex-col gap-2">
+				{lines.map(line => (
+					<p key={line}>{line}</p>
+				))}
+			</div>
+		}
+	>
+		{children}
+	</Tooltip>
+)
 
 const CheckRow: React.FC<{
 	row: HealthCheckRow
@@ -82,16 +95,17 @@ const CheckRow: React.FC<{
 					</Button>
 				)}
 			</div>
-			<Tooltip title="How much longer queries take because of this check, as a multiple of a clean table's time">
-				<div className="flex shrink-0 flex-col items-end">
-					<span className={clsx("text-[32px] leading-10", statusClass)}>
-						{formatAddedLatency(row.addedLatency)}
+			<div className="flex shrink-0 flex-col items-end">
+				<span className={clsx("text-[32px] leading-10", statusClass)}>
+					{formatAddedLatency(row.addedLatency)}
+				</span>
+				<HelpTooltip lines={[row.latencyHelp]}>
+					<span className="flex cursor-help items-center gap-1 text-xs leading-5 text-olake-text-tertiary">
+						<InfoIcon size={16} />
+						Latency
 					</span>
-					<span className="text-xs leading-5 text-olake-text-tertiary">
-						latency
-					</span>
-				</div>
-			</Tooltip>
+				</HelpTooltip>
+			</div>
 		</div>
 	)
 }
@@ -111,8 +125,13 @@ const HealthScoreCard: React.FC<Props> = ({
 		<div className="flex flex-col rounded-lg border border-olake-border bg-white">
 			<div className="flex items-center justify-between gap-4 px-5 py-4">
 				<div className="flex min-w-0 items-center gap-5">
-					<span className="text-[40px] font-medium leading-[44px] text-olake-text">
-						{isChecked ? `${health.score}%` : "—"}
+					<span className="flex items-baseline gap-1.5 whitespace-nowrap">
+						<span className="text-[40px] font-medium leading-[44px] text-olake-text">
+							{isChecked ? health.score : "—"}
+						</span>
+						<span className="text-xl leading-[44px] text-olake-text-tertiary">
+							/100
+						</span>
 					</span>
 					<div className="flex min-w-0 flex-col gap-1">
 						<span
@@ -125,12 +144,26 @@ const HealthScoreCard: React.FC<Props> = ({
 							<span className={clsx("size-2 rounded-full", config.dotClass)} />
 							{config.label}
 						</span>
-						<span className="text-xs leading-5 text-olake-text-tertiary">
-							{stillChecking
-								? "Still checking, this table is large"
-								: isChecked && health.checkedAt
-									? `Health score out of 100 · checked ${getRelativeTimeString(health.checkedAt)}`
-									: "This table has not been checked yet"}
+						<span className="flex items-center gap-1 text-xs leading-5 text-olake-text-tertiary">
+							<HelpTooltip lines={HEALTH_SCORE_HELP}>
+								<InfoIcon
+									size={14}
+									aria-label="How the health score is worked out"
+									className="shrink-0 cursor-help text-olake-text-tertiary"
+								/>
+							</HelpTooltip>
+							<span>
+								{stillChecking ? (
+									"Still checking, this table is large"
+								) : isChecked && health.checkedAt ? (
+									<>
+										Health score out of 100 · checked{" "}
+										<RelativeTime timestamp={health.checkedAt} />
+									</>
+								) : (
+									"This table has not been checked yet"
+								)}
+							</span>
 						</span>
 					</div>
 				</div>

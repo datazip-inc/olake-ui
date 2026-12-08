@@ -4,7 +4,6 @@ import type {
 } from "@/modules/maintenance/common/types"
 
 import {
-	CONFIGURE_MODE,
 	MAINTENANCE_TAB,
 	RUN_STATUS,
 	RUN_TYPE,
@@ -242,10 +241,7 @@ export interface TableConfigApiModel {
 export interface TableDetailsApiModel extends TableConfigApiModel {
 	// Table written by OLake ingestion.
 	olakeCreated: boolean
-	averageFileSize: string
-	fileCount: number
 	lastCommitTime: number
-	totalSize: string
 }
 
 export type TableDetailsViewModel = TableDetailsApiModel & TableConfigFormModel
@@ -328,5 +324,3 @@ export interface UpdateTableConfigApiResponse {
 }
 
 export type MaintenanceTabKey = ValueOf<typeof MAINTENANCE_TAB>
-
-export type ConfigureMode = ValueOf<typeof CONFIGURE_MODE>

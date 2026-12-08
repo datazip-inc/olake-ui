@@ -30,6 +30,13 @@ export interface ChartThreshold {
 	label: string
 }
 
+// A stretch of the value axis drawn in its tier's colour behind the lines.
+export interface ChartBand {
+	from: number
+	to: number
+	tier: "healthy" | "warning" | "critical"
+}
+
 export interface ChartAxisTick {
 	value: number
 	label: string
@@ -62,7 +69,9 @@ export const getChartSeries = (metric: HealthMetric): ChartSeries[] => {
 	}))
 }
 
-// Limit lines of a view: the score tiers, or the limits of the view's first check.
+// Limit lines of a view: the score tiers, or one line per distinct limit of the view's checks.
+// A line names the checks it applies to ("Fragment ratio: warning above 20%") unless every
+// check of the view shares it ("Critical above 50%").
 export const getChartThresholds = (
 	metric: HealthMetric,
 	limits: HealthLimits,
@@ -79,22 +88,70 @@ export const getChartThresholds = (
 			},
 		]
 	}
-	const [check] = HEALTH_METRIC_CONFIG[metric].checks
-	const { warningLimit, criticalLimit } = limits[check]
+	const { checks } = HEALTH_METRIC_CONFIG[metric]
 	const thresholds: ChartThreshold[] = []
-	if (criticalLimit !== null) {
-		thresholds.push({
-			value: criticalLimit,
-			label: `Critical above ${formatRatio(criticalLimit)}`,
-		})
-	}
-	if (warningLimit !== null) {
-		thresholds.push({
-			value: warningLimit,
-			label: `Warning above ${formatRatio(warningLimit)}`,
-		})
+	for (const [tier, key] of [
+		["Critical", "criticalLimit"],
+		["Warning", "warningLimit"],
+	] as const) {
+		const checksByLimit = new Map<number, HealthCheckId[]>()
+		for (const check of checks) {
+			const value = limits[check][key]
+			if (value !== null) {
+				checksByLimit.set(value, [...(checksByLimit.get(value) ?? []), check])
+			}
+		}
+		for (const [value, limitChecks] of checksByLimit) {
+			const label = `${tier} above ${formatRatio(value)}`
+			thresholds.push({
+				value,
+				label:
+					limitChecks.length === checks.length
+						? label
+						: `${limitChecks.map(check => HEALTH_CHECK_LABEL[check]).join(" and ")}: ${label.toLowerCase()}`,
+			})
+		}
 	}
 	return thresholds
+}
+
+// Tier bands of a view, clipped to the scale: for the score, high is healthy; for a check, low is.
+// A view of several checks draws none, since its checks' limits can differ.
+export const getChartBands = (
+	metric: HealthMetric,
+	limits: HealthLimits,
+	scale: ChartScale,
+): ChartBand[] => {
+	let bands: ChartBand[]
+	if (isScoreMetric(metric)) {
+		bands = [
+			{ from: HEALTH_SCORE_WARNING_BELOW, to: scale.max, tier: "healthy" },
+			{
+				from: HEALTH_SCORE_CRITICAL_BELOW,
+				to: HEALTH_SCORE_WARNING_BELOW,
+				tier: "warning",
+			},
+			{ from: scale.min, to: HEALTH_SCORE_CRITICAL_BELOW, tier: "critical" },
+		]
+	} else {
+		const { checks } = HEALTH_METRIC_CONFIG[metric]
+		if (checks.length !== 1) return []
+		const { warningLimit, criticalLimit } = limits[checks[0]]
+		const critical = criticalLimit ?? scale.max
+		const warning = warningLimit ?? critical
+		bands = [
+			{ from: scale.min, to: warning, tier: "healthy" },
+			{ from: warning, to: critical, tier: "warning" },
+			{ from: critical, to: scale.max, tier: "critical" },
+		]
+	}
+	return bands
+		.map(band => ({
+			...band,
+			from: Math.max(band.from, scale.min),
+			to: Math.min(band.to, scale.max),
+		}))
+		.filter(band => band.to > band.from)
 }
 
 // Smallest "nice" step (1, 2, 2.5, 5 × 10^n) that covers the range in about `count` steps.

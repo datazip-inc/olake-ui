@@ -1,5 +1,5 @@
 import { Button, Segmented, Spin } from "antd"
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useSearchParams } from "react-router"
 
 import { PageErrorState } from "@/common/components"
@@ -21,6 +21,7 @@ import type {
 import {
 	isTableConfigFormValid,
 	mapTableConfigFormToApiRequest,
+	type TableConfigHalves,
 } from "../../utils"
 import CleanupTabContent from "../modals/CleanupTabContent"
 import OptimizeTabContent from "../modals/OptimizeTabContent"
@@ -39,17 +40,34 @@ const SECTION_OPTIONS: Array<{ value: MaintenanceTabKey; label: string }> = [
 // Configuration tab: the table's compaction and cleanup settings, saved together.
 const ConfigurationTab: React.FC<Props> = ({ table }) => {
 	const { catalog, database, name } = table
-	// A health check's Configure button asks for the half that fixes it.
-	const [searchParams] = useSearchParams()
-	const [section, setSection] = useState<MaintenanceTabKey>(
+	// The half on show lives in the URL: a health check's Configure button asks for the half
+	// that fixes it, and a reload or a shared link opens the same half.
+	const [searchParams, setSearchParams] = useSearchParams()
+	const section: MaintenanceTabKey =
 		searchParams.get(TABLE_DETAIL_QUERY_PARAM.SECTION) ===
-			MAINTENANCE_TAB.CLEANUP
+		MAINTENANCE_TAB.CLEANUP
 			? MAINTENANCE_TAB.CLEANUP
-			: MAINTENANCE_TAB.OPTIMIZE,
-	)
+			: MAINTENANCE_TAB.OPTIMIZE
+	const setSection = (next: MaintenanceTabKey) =>
+		setSearchParams(
+			previous => {
+				const params = new URLSearchParams(previous)
+				if (next === MAINTENANCE_TAB.OPTIMIZE) {
+					params.delete(TABLE_DETAIL_QUERY_PARAM.SECTION)
+				} else {
+					params.set(TABLE_DETAIL_QUERY_PARAM.SECTION, next)
+				}
+				return params
+			},
+			{ replace: true },
+		)
 	const [form, setForm] = useState<TableConfigFormModel>(
 		DEFAULT_TABLE_CONFIG_FORM,
 	)
+	// The saved config the form was last measured against: a half that still equals it holds no
+	// edits. Set to the submitted form after a save, so the refetch replaces the form even when
+	// Fusion stores a value differently from how it was sent.
+	const loadedRef = useRef<TableConfigFormModel | null>(null)
 	const [errorLogs, setErrorLogs] = useState<string[] | null>(null)
 
 	const {
@@ -67,11 +85,24 @@ const ConfigurationTab: React.FC<Props> = ({ table }) => {
 	const savedOptimize = saved?.optimize
 	const savedCleanup = saved?.cleanup
 
-	// The form follows the saved config: on load, and again after each save.
+	// The form follows the saved config: on load, after each save, and on any other refetch
+	// (the header's Maintenance switch). A half with unsaved edits keeps them.
 	useEffect(() => {
-		if (savedOptimize && savedCleanup) {
-			setForm({ optimize: savedOptimize, cleanup: savedCleanup })
-		}
+		if (!savedOptimize || !savedCleanup) return
+		const loaded = loadedRef.current
+		loadedRef.current = { optimize: savedOptimize, cleanup: savedCleanup }
+		setForm(current => ({
+			optimize:
+				!loaded ||
+				JSON.stringify(current.optimize) === JSON.stringify(loaded.optimize)
+					? savedOptimize
+					: current.optimize,
+			cleanup:
+				!loaded ||
+				JSON.stringify(current.cleanup) === JSON.stringify(loaded.cleanup)
+					? savedCleanup
+					: current.cleanup,
+		}))
 	}, [savedOptimize, savedCleanup])
 
 	if (isError) {
@@ -97,24 +128,30 @@ const ConfigurationTab: React.FC<Props> = ({ table }) => {
 		cleanup: savedCleanup,
 	}
 	// One save covers both halves, so say which of them hold changes, shown or not.
-	const dirtySections = SECTION_OPTIONS.filter(({ value }) =>
-		value === MAINTENANCE_TAB.OPTIMIZE
-			? JSON.stringify(form.optimize) !== JSON.stringify(savedOptimize)
-			: JSON.stringify(form.cleanup) !== JSON.stringify(savedCleanup),
-	).map(option => option.label)
+	// Only those are validated and written; an unchanged half is left as the table has it.
+	const dirty: TableConfigHalves = {
+		optimize: JSON.stringify(form.optimize) !== JSON.stringify(savedOptimize),
+		cleanup: JSON.stringify(form.cleanup) !== JSON.stringify(savedCleanup),
+	}
+	const dirtySections = SECTION_OPTIONS.filter(({ value }) => dirty[value]).map(
+		option => option.label,
+	)
 	const isDirty = dirtySections.length > 0
-	const canSave = isDirty && isTableConfigFormValid(form, true)
+	const canSave = isDirty && isTableConfigFormValid(form, dirty)
 
-	const handleSave = () =>
-		saveConfig(mapTableConfigFormToApiRequest(form, true), {
+	const handleSave = () => {
+		const submitted = form
+		saveConfig(mapTableConfigFormToApiRequest(submitted, dirty), {
 			onSuccess: result => {
 				if (result.success) {
+					loadedRef.current = submitted
 					notificationService.success("Configuration saved")
 					return
 				}
 				setErrorLogs(result.logs ?? (result.message ? [result.message] : []))
 			},
 		})
+	}
 
 	return (
 		<>

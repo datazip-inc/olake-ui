@@ -1,5 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 
+import { overviewKeys } from "@/modules/maintenance/features/overview/constants"
+
 import {
 	DEFAULT_CLEANUP_CONFIG,
 	DEFAULT_OPTIMIZE_CONFIG,
@@ -22,10 +24,28 @@ import {
 	mapTableDetailsResponseToTableDetailsApiModel,
 } from "../../utils"
 
+// Config writes change the lists, the table's /details and the Overview's counts, not its
+// health history, files or snapshots, so only those are refetched.
+const useInvalidateAfterConfigWrite = () => {
+	const queryClient = useQueryClient()
+	return (tables: TableRef[]) => {
+		void queryClient.invalidateQueries({ queryKey: tableKeys.lists() })
+		void queryClient.invalidateQueries({ queryKey: overviewKeys.all() })
+		for (const { catalog, database, name } of tables) {
+			void queryClient.invalidateQueries({
+				queryKey: tableKeys.details(catalog, database, name),
+			})
+		}
+	}
+}
+
 // Flips a table's maintenance switch.
 export const useToggleTableMaintenance = () => {
+	const invalidateAfterConfigWrite = useInvalidateAfterConfigWrite()
+
 	return useMutation({
-		mutationKey: tableKeys.all(),
+		onSuccess: (_data, { catalog, database, name }) =>
+			invalidateAfterConfigWrite([{ catalog, database, name }]),
 		mutationFn: async ({
 			catalog,
 			database,
@@ -44,9 +64,22 @@ export const useToggleTableMaintenance = () => {
 					await tableService.getTableDetails(catalog, database, name),
 				)
 
+				// Optimize defaults are seeded per property too, so a target file size the table
+				// already has is not overwritten when only the crons are missing.
+				const optimizeDefaults = mapOptimizeConfigToApiRequest(
+					DEFAULT_OPTIMIZE_CONFIG,
+				)
 				if (!details.optimizationConfigured) {
 					config = {
-						...mapOptimizeConfigToApiRequest(DEFAULT_OPTIMIZE_CONFIG),
+						minor_cron: optimizeDefaults.minor_cron,
+						major_cron: optimizeDefaults.major_cron,
+						full_cron: optimizeDefaults.full_cron,
+						...config,
+					}
+				}
+				if (details.targetFileSize === undefined) {
+					config = {
+						target_file_size: optimizeDefaults.target_file_size,
 						...config,
 					}
 				}
@@ -90,8 +123,10 @@ const groupTablesByDatabase = (tables: TableRef[]) => {
 
 // Writes one config to tables anywhere in the lake: one call per catalog and database.
 export const useBulkUpdateTablesConfig = () => {
+	const invalidateAfterConfigWrite = useInvalidateAfterConfigWrite()
+
 	return useMutation({
-		mutationKey: tableKeys.all(),
+		onSuccess: (_data, { tables }) => invalidateAfterConfigWrite(tables),
 		mutationFn: async ({
 			tables,
 			config,
@@ -126,16 +161,26 @@ export const useUpdateTableConfig = (
 	database: string,
 	tableName: string,
 ) => {
+	const invalidateAfterConfigWrite = useInvalidateAfterConfigWrite()
+
 	return useMutation({
-		mutationKey: tableKeys.all(),
+		onSuccess: () =>
+			invalidateAfterConfigWrite([{ catalog, database, name: tableName }]),
 		mutationFn: (payload: UpdateTableConfigApiRequest) =>
 			tableService.updateTableConfig(catalog, database, tableName, payload),
 	})
 }
 
 export const useCancelTableRun = () => {
+	const queryClient = useQueryClient()
+
 	return useMutation({
-		mutationKey: tableKeys.all(),
+		onSuccess: (_data, { catalog, database, name }) => {
+			void queryClient.invalidateQueries({
+				queryKey: tableKeys.allRuns(catalog, database, name),
+			})
+			void queryClient.invalidateQueries({ queryKey: tableKeys.lists() })
+		},
 		mutationFn: ({ catalog, database, name, runId }: CancelRunRequest) =>
 			tableService.cancelTableRun(catalog, database, name, runId),
 	})

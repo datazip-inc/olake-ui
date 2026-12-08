@@ -1,6 +1,5 @@
 import { Select, Spin } from "antd"
-import { useState } from "react"
-import { useNavigate } from "react-router"
+import { useNavigate, useSearchParams } from "react-router"
 
 import { PageErrorState, RelativeTime } from "@/common/components"
 import { HEALTH_STATUS } from "@/modules/maintenance/common/constants"
@@ -21,7 +20,20 @@ const ALL_CATALOGS = ""
 
 const Overview: React.FC = () => {
 	const navigate = useNavigate()
-	const [selectedCatalog, setSelectedCatalog] = useState(ALL_CATALOGS)
+	// The catalog filter lives in the URL, so Back from a table keeps it.
+	const [searchParams, setSearchParams] = useSearchParams()
+	const selectedCatalog =
+		searchParams.get(TABLE_LIST_QUERY_PARAM.CATALOG) ?? ALL_CATALOGS
+	const setSelectedCatalog = (catalog: string) =>
+		setSearchParams(
+			previous => {
+				const next = new URLSearchParams(previous)
+				if (catalog) next.set(TABLE_LIST_QUERY_PARAM.CATALOG, catalog)
+				else next.delete(TABLE_LIST_QUERY_PARAM.CATALOG)
+				return next
+			},
+			{ replace: true },
+		)
 	const catalogFilter = selectedCatalog ? [selectedCatalog] : []
 
 	const {
@@ -120,6 +132,9 @@ const Overview: React.FC = () => {
 							catalogs={catalogFilter}
 							criticalCount={summary.critical}
 							hasProblems={summary.critical + summary.warning > 0}
+							allHealthy={
+								summary.tableCount > 0 && summary.healthy === summary.tableCount
+							}
 							onViewAll={() =>
 								openTables([HEALTH_STATUS.CRITICAL, HEALTH_STATUS.WARNING])
 							}

@@ -46,13 +46,17 @@ export const formatRatio = (ratio: number): string => {
 	return `${percent.toFixed(percent < 10 ? 1 : 0)}%`
 }
 
-// Latency a health check adds, as a multiple of a clean table's query time: 0.816 -> "+0.82×".
-// An amount too small for two decimals reads "<0.01×" instead of a misleading "+0.00×".
+// Health score as the Insights card shows it: 54 -> "54/100"; a table not checked yet has none.
+export const formatHealthScore = (score: number | null): string =>
+	score === null ? "—" : `${score}/100`
+
+// Latency a health check adds, as a multiple of a clean table's query time: 0.816 -> "+0.82x".
+// An amount too small for two decimals reads "<0.01x" instead of a misleading "+0.00x".
 export const formatAddedLatency = (added: number): string => {
 	if (!Number.isFinite(added)) return "--"
-	if (added <= 0) return "0×"
-	if (added < 0.005) return "<0.01×"
-	return `+${added.toFixed(2)}×`
+	if (added <= 0) return "0x"
+	if (added < 0.005) return "<0.01x"
+	return `+${added.toFixed(2)}x`
 }
 
 // Tier of a score, for points that carry a score but no status (history points, run rows).

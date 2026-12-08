@@ -36,6 +36,10 @@ export default {
 					"success-text": "#389E0D",
 					"warning-text": "#D46B08",
 					"error-text": "#CF1322",
+					// health chart background bands behind each tier, lighter than the -bg fills
+					"healthy-band": "#F1FAF4",
+					"warning-band": "#FDF7EC",
+					"critical-band": "#FDF1F1",
 				},
 				primary: {
 					DEFAULT: "#203FDD",

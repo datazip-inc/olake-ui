@@ -1,4 +1,4 @@
-import { Button, Modal, Spin, Tabs, Tooltip } from "antd"
+import { Button, Modal, Tabs, Tooltip } from "antd"
 import { useEffect, useState } from "react"
 
 import { ErrorLogsModal } from "@/common/components/modals"
@@ -7,7 +7,6 @@ import CleanupTabContent from "./CleanupTabContent"
 import ConfigurationSuccessModal from "./ConfigurationSuccessModal"
 import OptimizeTabContent from "./OptimizeTabContent"
 import {
-	CONFIGURE_MODE,
 	DEFAULT_TABLE_CONFIG_FORM,
 	DEFAULT_TABLE_MODAL_STYLES,
 	MAINTENANCE_TAB,
@@ -16,7 +15,6 @@ import {
 	OPTIMIZE_SCHEDULES,
 } from "../../constants"
 import type {
-	ConfigureMode,
 	MaintenanceTabKey,
 	TableConfigFormModel,
 	UpdateTableConfigApiRequest,
@@ -25,6 +23,7 @@ import {
 	getNextRunsAcross,
 	isTableConfigFormValid,
 	mapTableConfigFormToApiRequest,
+	type TableConfigHalves,
 } from "../../utils"
 import SectionBanner from "../SectionBanner"
 
@@ -36,15 +35,9 @@ export type SaveCallbacks = {
 export type ConfigureOptimizationModalViewProps = {
 	open: boolean
 	onClose: () => void
-	mode: ConfigureMode
 	title?: string
 	headerChip?: React.ReactNode
 	disableSaveReason?: string
-	isConfigLoading?: boolean
-	isConfigError?: boolean
-	onRetryConfig?: () => void
-	// Saved settings of the table in single mode. Bulk mode starts from defaults.
-	initialConfig?: TableConfigFormModel
 	onSave: (
 		payload: UpdateTableConfigApiRequest,
 		callbacks: SaveCallbacks,
@@ -57,19 +50,18 @@ enum ActiveOptimizationModalState {
 	ERROR_LOGS = "error-logs",
 }
 
+const NOTHING_TOUCHED: TableConfigHalves = { optimize: false, cleanup: false }
+
+// Writes one form to many tables. The form starts from defaults, so only the halves the user
+// changed are written: the other half keeps each table's own settings.
 const ConfigureOptimizationModalView: React.FC<
 	ConfigureOptimizationModalViewProps
 > = ({
 	open,
 	onClose,
-	mode,
 	title = "Configure Optimization",
 	headerChip,
 	disableSaveReason,
-	isConfigLoading = false,
-	isConfigError = false,
-	onRetryConfig,
-	initialConfig,
 	onSave,
 	isSaving,
 }) => {
@@ -79,36 +71,30 @@ const ConfigureOptimizationModalView: React.FC<
 	const [form, setForm] = useState<TableConfigFormModel>(
 		DEFAULT_TABLE_CONFIG_FORM,
 	)
-	// Bulk mode only writes cleanup when the user changed it, so other tables keep their own.
-	const [cleanupTouched, setCleanupTouched] = useState(false)
+	const [touched, setTouched] = useState<TableConfigHalves>(NOTHING_TOUCHED)
 	const [activeModal, setActiveModal] =
 		useState<ActiveOptimizationModalState | null>(null)
 	const [errorLogs, setErrorLogs] = useState<string[]>([])
 
-	// Populate when the saved config arrives; reset everything on close.
+	// Reset everything on close.
 	useEffect(() => {
 		if (!open) {
 			setActiveTab(MAINTENANCE_TAB.OPTIMIZE)
 			setActiveModal(null)
 			setErrorLogs([])
 			setForm(DEFAULT_TABLE_CONFIG_FORM)
-			setCleanupTouched(false)
-			return
+			setTouched(NOTHING_TOUCHED)
 		}
-		if (initialConfig) {
-			const { optimize, cleanup } = initialConfig
-			setForm({ optimize, cleanup })
-		}
-	}, [initialConfig, open])
+	}, [open])
 
-	const includeCleanup = mode === CONFIGURE_MODE.SINGLE || cleanupTouched
 	const { optimize, cleanup } = form
+	const isTouched = touched.optimize || touched.cleanup
 
 	// One save for both tabs: every property goes out in a single ALTER TABLE batch.
 	const handleSave = () => {
 		const payload: UpdateTableConfigApiRequest = mapTableConfigFormToApiRequest(
 			form,
-			includeCleanup,
+			touched,
 		)
 
 		onSave(payload, {
@@ -129,16 +115,16 @@ const ConfigureOptimizationModalView: React.FC<
 	const compactionCrons = OPTIMIZE_SCHEDULES.map(
 		schedule => optimize[schedule.key],
 	)
-	const canSave =
-		!disableSaveReason &&
-		!isConfigLoading &&
-		!isConfigError &&
-		isTableConfigFormValid(form, includeCleanup)
+	const saveBlockedReason =
+		disableSaveReason ?? (isTouched ? undefined : "Change a setting to save")
+	const canSave = !saveBlockedReason && isTableConfigFormValid(form, touched)
 
-	const optimizeRuns = optimize.optimizationEnabled
-		? getNextRunsAcross(compactionCrons)
-		: []
-	const cleanupRuns = includeCleanup
+	const optimizeRuns = touched.optimize
+		? optimize.optimizationEnabled
+			? getNextRunsAcross(compactionCrons)
+			: []
+		: undefined
+	const cleanupRuns = touched.cleanup
 		? cleanup.expireSnapshots
 			? getNextRunsAcross([cleanup.cron])
 			: []
@@ -175,55 +161,32 @@ const ConfigureOptimizationModalView: React.FC<
 
 					{/* Scrollable content */}
 					<div className="flex-1 overflow-y-auto px-8">
-						{isConfigError ? (
-							<div className="flex h-full flex-col items-center justify-center gap-1 text-center">
-								<p className="text-xl font-medium leading-7 text-olake-heading-strong">
-									Failed to load cron configuration
-								</p>
-								<p className="text-sm leading-[22px] text-olake-body">
-									Unable to fetch the schedule configuration. Please try again.
-								</p>
-								<Button
-									type="primary"
-									className="mt-3"
-									onClick={onRetryConfig}
-								>
-									Retry
-								</Button>
-							</div>
-						) : isConfigLoading ? (
-							<div className="flex h-full items-center justify-center">
-								<Spin size="large" />
-							</div>
+						{/* The banner spans the full modal width, so it cancels the body padding. */}
+						<SectionBanner className="-mx-8 px-8">
+							{MAINTENANCE_TAB_DESCRIPTION[activeTab]}
+						</SectionBanner>
+						{activeTab === MAINTENANCE_TAB.OPTIMIZE ? (
+							<OptimizeTabContent
+								value={optimize}
+								onChange={next => {
+									setTouched(prev => ({ ...prev, optimize: true }))
+									setForm(prev => ({ ...prev, optimize: next }))
+								}}
+							/>
 						) : (
-							<>
-								{/* The banner spans the full modal width, so it cancels the body padding. */}
-								<SectionBanner className="-mx-8 px-8">
-									{MAINTENANCE_TAB_DESCRIPTION[activeTab]}
-								</SectionBanner>
-								{activeTab === MAINTENANCE_TAB.OPTIMIZE ? (
-									<OptimizeTabContent
-										value={optimize}
-										onChange={next =>
-											setForm(prev => ({ ...prev, optimize: next }))
-										}
-									/>
-								) : (
-									<CleanupTabContent
-										value={cleanup}
-										onChange={next => {
-											setCleanupTouched(true)
-											setForm(prev => ({ ...prev, cleanup: next }))
-										}}
-									/>
-								)}
-							</>
+							<CleanupTabContent
+								value={cleanup}
+								onChange={next => {
+									setTouched(prev => ({ ...prev, cleanup: true }))
+									setForm(prev => ({ ...prev, cleanup: next }))
+								}}
+							/>
 						)}
 					</div>
 
 					{/* Footer: one save for both tabs */}
 					<div className="flex h-20 shrink-0 items-center gap-3 border-t border-olake-border pl-8">
-						<Tooltip title={disableSaveReason}>
+						<Tooltip title={saveBlockedReason}>
 							<Button
 								type="primary"
 								onClick={handleSave}

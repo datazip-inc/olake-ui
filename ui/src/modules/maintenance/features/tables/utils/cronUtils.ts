@@ -29,8 +29,10 @@ export const isValidCronExpression = (cron: string): string | null => {
 }
 
 // Validation message for a schedule, or null when it is "never" or a valid expression.
+// A blank custom expression is an error, not "never": the user picked Custom.
 export const getCronConfigError = (config: CronConfigOption): string | null => {
 	const cron = getCronFromConfig(config)
+	if (config.frequency === "custom" && !cron) return "Enter a cron expression"
 	return cron ? isValidCronExpression(cron) : null
 }
 

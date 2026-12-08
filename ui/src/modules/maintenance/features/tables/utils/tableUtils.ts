@@ -278,9 +278,10 @@ export const mapGetTableRunsResponseToTableRuns = (
 				type: runTypeToLabel[run.optimizingType],
 				startTime: run.startTime,
 				duration: formatDuration(run.duration) || "-",
+				// Fusion sends a whole stack trace; its first line says what failed.
 				failReason:
 					run.status === RUN_STATUS.FAILED
-						? run.failReason?.trim() || undefined
+						? run.failReason?.trim().split("\n")[0].trim() || undefined
 						: undefined,
 				skipReason: getRunSkipReason(run),
 				scoreBefore: isCompaction ? (run.before?.score ?? null) : null,
@@ -382,10 +383,7 @@ export const mapTableDetailsResponseToTableDetailsApiModel = (
 			properties[SNAPSHOT_KEEP_MIN_COUNT_PROPERTY_KEY],
 		),
 		olakeCreated: OLAKE_CREATED_PROPERTY_KEY in properties,
-		averageFileSize: baseMetrics.averageFileSize ?? "--",
-		fileCount: baseMetrics.fileCount ?? 0,
 		lastCommitTime: baseMetrics.lastCommitTime ?? 0,
-		totalSize: baseMetrics.totalSize ?? "--",
 	}
 }
 

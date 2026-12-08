@@ -1,5 +1,5 @@
 import { Checkbox, Select, Spin } from "antd"
-import { useEffect, useState } from "react"
+import { useState } from "react"
 
 import HealthHistoryChart from "./HealthHistoryChart"
 import PinnedPointPanel from "./PinnedPointPanel"
@@ -58,7 +58,9 @@ const HealthHistoryCard: React.FC<Props> = ({
 	const [metric, setMetric] = useState<HealthMetric>(HEALTH_METRIC.SCORE)
 	const [days, setDays] = useState<HistoryRangeDays>(DEFAULT_HISTORY_RANGE_DAYS)
 	const [showRuns, setShowRuns] = useState(true)
-	const [pinnedIndex, setPinnedIndex] = useState<number | null>(null)
+	// Pinned by snapshot, not index, so new points (a range change or a refresh) never pin
+	// whatever snapshot now sits at the old index.
+	const [pinnedSnapshotId, setPinnedSnapshotId] = useState<string | null>(null)
 
 	const {
 		data: history,
@@ -70,32 +72,38 @@ const HealthHistoryCard: React.FC<Props> = ({
 	const points = history?.points
 	const runIndexes = history?.runIndexes
 
-	// A new range or a refreshed history starts on its latest compaction, or its latest snapshot.
-	useEffect(() => {
-		if (!points || points.length === 0) {
-			setPinnedIndex(null)
-			return
-		}
-		setPinnedIndex(
-			runIndexes && runIndexes.length > 0
-				? runIndexes[runIndexes.length - 1]
-				: points.length - 1,
-		)
-	}, [points, runIndexes])
+	// The pinned snapshot; without one in these points, the latest compaction, or the latest snapshot.
+	let pinnedIndex: number | null = null
+	if (points && points.length > 0) {
+		const found =
+			pinnedSnapshotId === null
+				? -1
+				: points.findIndex(point => point.snapshotId === pinnedSnapshotId)
+		pinnedIndex =
+			found >= 0
+				? found
+				: runIndexes && runIndexes.length > 0
+					? runIndexes[runIndexes.length - 1]
+					: points.length - 1
+	}
 
 	const pinnedPoint =
 		points && pinnedIndex !== null ? points[pinnedIndex] : undefined
 
+	const pin = (index: number) => {
+		if (points?.[index]) setPinnedSnapshotId(points[index].snapshotId)
+	}
+
 	const step = (direction: 1 | -1) => {
 		if (!points || pinnedIndex === null) return
 		const next = pinnedIndex + direction
-		if (next >= 0 && next < points.length) setPinnedIndex(next)
+		if (next >= 0 && next < points.length) pin(next)
 	}
 
 	const jumpRun = (direction: 1 | -1) => {
 		if (!runIndexes || pinnedIndex === null) return
 		const next = findAdjacentRunIndex(runIndexes, pinnedIndex, direction)
-		if (next >= 0) setPinnedIndex(next)
+		if (next >= 0) pin(next)
 	}
 
 	const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
@@ -193,7 +201,7 @@ const HealthHistoryCard: React.FC<Props> = ({
 								days={days}
 								showRuns={showRuns}
 								pinnedIndex={pinnedIndex}
-								onPin={setPinnedIndex}
+								onPin={pin}
 							/>
 						</div>
 

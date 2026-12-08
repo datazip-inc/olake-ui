@@ -89,18 +89,35 @@ const getLimitNote = (check: FusionHealthCheck): string | undefined => {
 	return undefined
 }
 
+// What a row's added latency means for a query that takes 10 seconds on a compacted table.
+export const getLatencyHelp = (addedLatency: number): string => {
+	const longer =
+		addedLatency <= 0
+			? "no longer"
+			: addedLatency < 0.005
+				? "less than 1% longer"
+				: `approximately ${Math.round(addedLatency * 100)}% longer`
+	const seconds = Number((10 * (1 + addedLatency)).toFixed(1))
+	return `Queries on this table take ${longer} than they would in their ideal state. For example, a query that should take 10 seconds would take approximately ${seconds} seconds.`
+}
+
 const mapChecksToBreakdownRows = (
 	checks: FusionHealthCheck[],
 ): HealthCheckRow[] =>
 	HEALTH_BREAKDOWN_ROWS.flatMap(row => {
 		const parts = checks.filter(check => row.checks.includes(check.check))
 		if (parts.length === 0) return []
+		// A merged row adds both checks' latency.
+		const addedLatency = parts.reduce(
+			(sum, check) => sum + check.addedLatency,
+			0,
+		)
 		return [
 			{
 				key: row.key,
 				title: row.title,
 				configSection: row.configSection,
-				// A merged row is as bad as its worse check and adds both checks' latency.
+				// A merged row is as bad as its worse check.
 				status: parts.reduce<HealthCheckStatus>(
 					(worst, check) =>
 						CHECK_STATUS_RANK[check.status] > CHECK_STATUS_RANK[worst]
@@ -108,7 +125,8 @@ const mapChecksToBreakdownRows = (
 							: worst,
 					HEALTH_CHECK_STATUS.OK,
 				),
-				addedLatency: parts.reduce((sum, check) => sum + check.addedLatency, 0),
+				addedLatency,
+				latencyHelp: getLatencyHelp(addedLatency),
 				reasons: parts.map(check => check.reason).filter(Boolean),
 			},
 		]
@@ -248,9 +266,28 @@ export const getHistoryPointTitle = (point: FusionHistoryPoint): string =>
 		? `${getRunTypeLabel(point.run.type)} compaction`
 		: `${toSentenceCase(point.operation)} commit`
 
-// Tier name of a score, e.g. "Warning".
-export const getScoreStatusLabel = (score: number): string =>
-	HEALTH_STATUS_CONFIG[getHealthStatusForScore(score)].label
+// Tier of a history point: its score's tier, except that a Critical check holds a score of 80+
+// at Warning, as Fusion does for the table's current health.
+const getHistoryPointStatus = (
+	point: FusionHistoryPoint,
+	limits: HealthLimits,
+): HealthStatus => {
+	const status = getHealthStatusForScore(point.score)
+	if (status !== HEALTH_STATUS.HEALTHY) return status
+	const hasCriticalCheck = Object.entries(point.checks).some(
+		([check, value]) =>
+			check in limits &&
+			getCheckStatusForValue(value, limits[check as HealthCheckId]) ===
+				HEALTH_CHECK_STATUS.CRITICAL,
+	)
+	return hasCriticalCheck ? HEALTH_STATUS.WARNING : status
+}
+
+// Tier name of a history point, e.g. "Warning".
+export const getHistoryPointStatusLabel = (
+	point: FusionHistoryPoint,
+	limits: HealthLimits,
+): string => HEALTH_STATUS_CONFIG[getHistoryPointStatus(point, limits)].label
 
 const CHECK_STATUS_TONE: Record<HealthCheckStatus, ChangeTone> = {
 	[HEALTH_CHECK_STATUS.OK]: "healthy",
@@ -288,8 +325,11 @@ const checkTier = (value: number, limits: FusionHealthLimits): TierState => {
 	return { label: CHECK_STATUS_LABEL[status], tone: CHECK_STATUS_TONE[status] }
 }
 
-const scoreTier = (score: number): TierState => {
-	const status = getHealthStatusForScore(score)
+const pointTier = (
+	point: FusionHistoryPoint,
+	limits: HealthLimits,
+): TierState => {
+	const status = getHistoryPointStatus(point, limits)
 	return {
 		label: HEALTH_STATUS_CONFIG[status].label,
 		tone: HEALTH_STATUS_TONE[status] ?? "muted",
@@ -374,8 +414,8 @@ export const buildHistoryChangeCards = (
 			before: scoreDelta === 0 ? undefined : String(before.score),
 			after: String(after.score),
 			note: buildTierNote(
-				scoreTier(before.score),
-				scoreTier(after.score),
+				pointTier(before, limits),
+				pointTier(after, limits),
 				scoreDelta === 0
 					? "no change"
 					: `${scoreDelta > 0 ? "+" : "−"}${Math.abs(scoreDelta)}`,
@@ -435,9 +475,10 @@ export const buildHistoryChangeCards = (
 // Tooltip rows of one history point, in the order the chart lists them.
 export const getHistoryPointRows = (
 	point: FusionHistoryPoint,
+	limits: HealthLimits,
 ): Array<{ label: string; value: string }> => [
 	{ label: "Health score", value: String(point.score) },
-	{ label: "State", value: getScoreStatusLabel(point.score) },
+	{ label: "State", value: getHistoryPointStatusLabel(point, limits) },
 	{
 		label: HEALTH_CHECK_LABEL[HEALTH_CHECK.FRAGMENTS],
 		value: formatRatio(point.checks.FRAGMENTS),

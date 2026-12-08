@@ -1,10 +1,11 @@
 import { lazy } from "react"
-import { Navigate, RouteObject, useParams } from "react-router"
+import { Navigate, RouteObject, useParams, useSearchParams } from "react-router"
 
 import {
 	TABLE_DETAIL_QUERY_PARAM,
 	TABLE_DETAIL_TAB,
 } from "./features/tables/constants"
+import { getTableDetailPath } from "./features/tables/utils/tableUtils"
 
 const lazyComponents = {
 	Overview: lazy(() => import("./features/overview/pages/Overview")),
@@ -17,10 +18,17 @@ const lazyComponents = {
 // The run history page became the Runs tab of the table; old links keep working.
 // eslint-disable-next-line react-refresh/only-export-components
 const RunsRedirect = () => {
-	const { catalog, database, tableName } = useParams()
+	const { catalog = "", database = "", tableName = "" } = useParams()
+	const [searchParams] = useSearchParams()
 	return (
 		<Navigate
-			to={`/maintenance/tables/${catalog}/${database}/${tableName}?${TABLE_DETAIL_QUERY_PARAM.TAB}=${TABLE_DETAIL_TAB.RUNS}`}
+			to={getTableDetailPath(
+				{ catalog, database, name: tableName },
+				{
+					...Object.fromEntries(searchParams),
+					[TABLE_DETAIL_QUERY_PARAM.TAB]: TABLE_DETAIL_TAB.RUNS,
+				},
+			)}
 			replace
 		/>
 	)

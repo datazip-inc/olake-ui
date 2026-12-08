@@ -1,5 +1,11 @@
-import { HEALTH_CHECK } from "@/modules/maintenance/common/constants"
-import type { HealthCheckId } from "@/modules/maintenance/common/types"
+import {
+	HEALTH_CHECK,
+	HEALTH_CHECK_STATUS,
+} from "@/modules/maintenance/common/constants"
+import type {
+	HealthCheckId,
+	HealthCheckStatus,
+} from "@/modules/maintenance/common/types"
 
 import type {
 	CompactionCronKey,
@@ -42,6 +48,19 @@ export const HEALTH_CHECK_LABEL: Record<HealthCheckId, string> = {
 	[HEALTH_CHECK.POSITION_DELETES]: "Position deletes",
 	[HEALTH_CHECK.SNAPSHOT_BUILDUP]: "Snapshot buildup",
 }
+
+// Text colour of a check's status: a check row's icon and latency, a metric card's note.
+export const CHECK_STATUS_TEXT_CLASS: Record<HealthCheckStatus, string> = {
+	[HEALTH_CHECK_STATUS.OK]: "text-olake-success",
+	[HEALTH_CHECK_STATUS.WARNING]: "text-olake-warning",
+	[HEALTH_CHECK_STATUS.CRITICAL]: "text-olake-error",
+}
+
+// Tooltip of the health score, one paragraph per line.
+export const HEALTH_SCORE_HELP = [
+	"Measures how quickly queries run on this table compared to its ideal state. A score of 100 represents optimal query performance; lower scores indicate slower queries.",
+	"How it's worked out: 100 ÷ (1 + the added latency of all checks)",
+]
 
 // Rows of the score breakdown, in display order: the checks each row adds up and the half of
 // the Configuration tab that fixes it. Fragments and undersized files read as one row.

@@ -1,7 +1,12 @@
 import { Tooltip } from "antd"
 import { useState } from "react"
 
-import { DataTable, Tag, TruncatedText } from "@/common/components"
+import {
+	DataTable,
+	PageErrorState,
+	Tag,
+	TruncatedText,
+} from "@/common/components"
 import type { ColumnDef } from "@/common/components"
 import { usePaginatedSearch } from "@/common/hooks"
 
@@ -214,23 +219,34 @@ const FilesView: React.FC<Props> = ({ table }) => {
 		table.database,
 		table.name,
 	)
-	const { data, isPending, isPlaceholderData } = useTableFiles(
-		{
-			catalog: table.catalog,
-			database: table.database,
-			tableName: table.name,
-			page,
-			pageSize: TABLE_DETAILS_PAGE_SIZE,
-			order,
-		},
-		structure?.sizeLimits,
-	)
+	const { data, isPending, isPlaceholderData, isError, refetch } =
+		useTableFiles(
+			{
+				catalog: table.catalog,
+				database: table.database,
+				tableName: table.name,
+				page,
+				pageSize: TABLE_DETAILS_PAGE_SIZE,
+				order,
+			},
+			structure?.sizeLimits,
+		)
 
 	// The first click shows the largest files; after that each click flips the direction.
 	const handleSortBySize = () => {
 		setPage(1)
 		setOrder(current =>
 			current === SORT_ORDER.DESC ? SORT_ORDER.ASC : SORT_ORDER.DESC,
+		)
+	}
+
+	if (isError) {
+		return (
+			<PageErrorState
+				title="Failed to load files"
+				description="Please check your connection and try again."
+				onRetry={() => void refetch()}
+			/>
 		)
 	}
 
@@ -256,13 +272,24 @@ const FilesView: React.FC<Props> = ({ table }) => {
 
 const SnapshotsView: React.FC<Props> = ({ table }) => {
 	const [page, setPage] = useState(1)
-	const { data, isPending, isPlaceholderData } = useTableSnapshots({
-		catalog: table.catalog,
-		database: table.database,
-		tableName: table.name,
-		page,
-		pageSize: TABLE_DETAILS_PAGE_SIZE,
-	})
+	const { data, isPending, isPlaceholderData, isError, refetch } =
+		useTableSnapshots({
+			catalog: table.catalog,
+			database: table.database,
+			tableName: table.name,
+			page,
+			pageSize: TABLE_DETAILS_PAGE_SIZE,
+		})
+
+	if (isError) {
+		return (
+			<PageErrorState
+				title="Failed to load snapshots"
+				description="Please check your connection and try again."
+				onRetry={() => void refetch()}
+			/>
+		)
+	}
 
 	return (
 		<DataTable

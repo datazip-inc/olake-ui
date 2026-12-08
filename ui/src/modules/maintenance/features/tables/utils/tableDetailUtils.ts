@@ -27,7 +27,8 @@ import type {
 } from "../types"
 import { getCommittedByLabel } from "./tableHealthUtils"
 
-const DATA_FILE_CONTENT = "Data"
+// Fusion file types that hold table rows; delete files carry no size label.
+const DATA_FILE_TYPES = new Set(["BASE_FILE", "INSERT_FILE"])
 
 // Positive number from a table property, or the fallback when it is absent or not a number.
 const parsePositiveNumber = (raw: string | undefined, fallback: number) => {
@@ -108,10 +109,9 @@ export const mapGetTableFilesResponseToTableFiles = (
 			id: `${file.path}-${index}`,
 			path: shortenFilePath(file.path),
 			content,
-			sizeLabel:
-				content === DATA_FILE_CONTENT
-					? getFileSizeLabel(file.fileSize, sizeLimits)
-					: undefined,
+			sizeLabel: DATA_FILE_TYPES.has(file.fileType)
+				? getFileSizeLabel(file.fileSize, sizeLimits)
+				: undefined,
 			size: formatBytes(file.fileSize),
 			records: file.records === undefined ? "--" : formatCount(file.records),
 		}

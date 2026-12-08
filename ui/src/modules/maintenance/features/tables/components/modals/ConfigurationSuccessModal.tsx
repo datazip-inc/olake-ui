@@ -9,8 +9,9 @@ import RunTimeChips from "../RunTimeChips"
 type ConfigurationSuccessModalProps = {
 	open: boolean
 	onClose: () => void
-	// Upcoming optimize runs across Lite/Medium/Full, earliest first.
-	optimizeRuns: string[]
+	// Upcoming optimize runs across Lite/Medium/Full, earliest first; undefined when optimize
+	// was not part of this save (bulk, untouched).
+	optimizeRuns?: string[]
 	// Upcoming cleanup runs; undefined when cleanup was not part of this save (bulk, untouched).
 	cleanupRuns?: string[]
 }
@@ -92,10 +93,12 @@ const ConfigurationSuccessModal: React.FC<ConfigurationSuccessModalProps> = ({
 
 				{/* Upcoming runs */}
 				<div className="mt-10 flex w-full flex-col items-center gap-6 px-8">
-					<NextRuns
-						title="Next 3 optimize runs"
-						runs={optimizeRuns}
-					/>
+					{optimizeRuns && (
+						<NextRuns
+							title="Next 3 optimize runs"
+							runs={optimizeRuns}
+						/>
+					)}
 					{cleanupRuns && (
 						<NextRuns
 							title="Next 3 cleanup runs"

@@ -33,8 +33,12 @@ const LatestRunsPopoverContent: React.FC<Props> = ({
 			const cfg = run ? getRunStatusConfig(run.status) : null
 			const note = getLatestRunNote(run)
 			const canOpen = !!run && !!onOpenRun
+			// Fusion cannot cancel a cleanup run.
 			const canCancel =
-				!!run && run.status === RUN_STATUS.RUNNING && !!onCancelRun
+				!!run &&
+				slot.key !== "expiry" &&
+				run.status === RUN_STATUS.RUNNING &&
+				!!onCancelRun
 
 			return (
 				<div key={slot.key}>

@@ -11,15 +11,23 @@ import type {
 import {
 	buildStepPath,
 	findNearestPointIndex,
+	getChartBands,
 	getChartScale,
 	getChartSeries,
 	getChartThresholds,
 	getChartTimeDomain,
 	getChartTimeTicks,
 	getHistoryPointRows,
+	getHistoryPointStatusLabel,
 	getHistoryPointTitle,
-	getScoreStatusLabel,
+	type ChartBand,
 } from "../../utils"
+
+const BAND_FILL_CLASS: Record<ChartBand["tier"], string> = {
+	healthy: "fill-olake-healthy-band",
+	warning: "fill-olake-warning-band",
+	critical: "fill-olake-critical-band",
+}
 
 type Props = {
 	points: FusionHistoryPoint[]
@@ -74,6 +82,7 @@ const HealthHistoryChart: React.FC<Props> = ({
 		const series = getChartSeries(metric)
 		const thresholds = getChartThresholds(metric, limits)
 		const scale = getChartScale(metric, points, series, thresholds)
+		const bands = getChartBands(metric, limits, scale)
 		const domain = getChartTimeDomain(points, days)
 		const [start, end] = domain
 		const toX = (ts: number) =>
@@ -85,6 +94,7 @@ const HealthHistoryChart: React.FC<Props> = ({
 		return {
 			series,
 			thresholds,
+			bands,
 			scale,
 			start,
 			end,
@@ -95,8 +105,18 @@ const HealthHistoryChart: React.FC<Props> = ({
 		}
 	}, [metric, limits, points, days, innerWidth, innerHeight])
 
-	const { series, thresholds, scale, start, end, toX, toY, timeTicks, paths } =
-		geometry
+	const {
+		series,
+		thresholds,
+		bands,
+		scale,
+		start,
+		end,
+		toX,
+		toY,
+		timeTicks,
+		paths,
+	} = geometry
 
 	// Hovering a different range or view must not leave an index from the old one behind.
 	useEffect(() => setHoverIndex(null), [points])
@@ -182,11 +202,11 @@ const HealthHistoryChart: React.FC<Props> = ({
 				{point.run && previous && (
 					<p className="text-xs leading-[18px] text-olake-primary">
 						{getHistoryPointTitle(point)} · {previous.score} → {point.score} ·{" "}
-						{getScoreStatusLabel(previous.score)} →{" "}
-						{getScoreStatusLabel(point.score)}
+						{getHistoryPointStatusLabel(previous, limits)} →{" "}
+						{getHistoryPointStatusLabel(point, limits)}
 					</p>
 				)}
-				{getHistoryPointRows(point).map(row => (
+				{getHistoryPointRows(point, limits).map(row => (
 					<div
 						key={row.label}
 						className="flex items-center justify-between gap-4 text-xs leading-[18px]"
@@ -219,6 +239,18 @@ const HealthHistoryChart: React.FC<Props> = ({
 					onMouseLeave={() => setHoverIndex(null)}
 					onClick={handleClick}
 				>
+					{/* Tier bands behind everything else */}
+					{bands.map(band => (
+						<rect
+							key={band.tier}
+							x={MARGIN.left}
+							width={innerWidth}
+							y={toY(band.to)}
+							height={toY(band.from) - toY(band.to)}
+							className={BAND_FILL_CLASS[band.tier]}
+						/>
+					))}
+
 					{/* Horizontal grid and value labels */}
 					{scale.ticks.map(tick => (
 						<g key={tick.value}>

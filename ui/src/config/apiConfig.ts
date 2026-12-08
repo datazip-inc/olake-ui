@@ -36,8 +36,8 @@ export const API_CONFIG = {
 			TABLE_LIST: "/api/opt/v1/tables",
 			TABLE: (catalog: string, database: string, tableName: string) =>
 				`/api/opt/v1/tables/catalogs/${encodeURIComponent(catalog)}/dbs/${encodeURIComponent(database)}/tables/${encodeURIComponent(tableName)}`,
-			TABLES: (catalog: string, database: string) =>
-				`/api/opt/v1/${encodeURIComponent(catalog)}/${encodeURIComponent(database)}/tables`,
+			TABLES_CONFIG: (catalog: string, database: string) =>
+				`/api/opt/v1/${encodeURIComponent(catalog)}/${encodeURIComponent(database)}/tables/config`,
 			PROCESS: (processId: string) =>
 				`/api/opt/v1/logs/process/${encodeURIComponent(processId)}`,
 		},

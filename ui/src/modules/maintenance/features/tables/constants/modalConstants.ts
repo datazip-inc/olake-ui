@@ -12,11 +12,8 @@ export const DEFAULT_TABLE_MODAL_STYLES = {
 	},
 } as const
 
-// Single edits one table's saved config; bulk writes the same form to many tables.
-export const CONFIGURE_MODE = {
-	SINGLE: "single",
-	BULK: "bulk",
-} as const
+// Bulk configure needs at least this many tables; one table is edited from its own page.
+export const MIN_BULK_TABLES = 2
 
 export const MAINTENANCE_TAB = {
 	OPTIMIZE: "optimize",

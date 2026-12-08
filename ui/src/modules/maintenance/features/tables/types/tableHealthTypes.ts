@@ -103,6 +103,8 @@ export interface HealthCheckRow {
 	status: HealthCheckStatus
 	addedLatency: number
 	reasons: string[]
+	// Tooltip of the latency: what it means for a 10-second query.
+	latencyHelp: string
 }
 
 export interface TableMetricCard {

@@ -112,7 +112,13 @@ const getColumns = (
 						</span>
 					</span>
 					{reason && (
-						<Tooltip title={reason}>
+						<Tooltip
+							title={
+								<div className="max-h-48 overflow-y-auto break-words">
+									{reason}
+								</div>
+							}
+						>
 							<InfoIcon
 								size={14}
 								className="shrink-0 cursor-help text-olake-text-tertiary"
@@ -309,7 +315,12 @@ const RunsTab: React.FC<Props> = ({ table }) => {
 					row.impact.length > 0 &&
 					setExpandedRunId(current => (current === row.id ? null : row.id))
 				}
-				expandedRowKey={expandedRunId}
+				// A deep-linked run with no impact has nothing to expand into.
+				expandedRowKey={
+					runs.some(run => run.id === expandedRunId && run.impact.length > 0)
+						? expandedRunId
+						: null
+				}
 				renderExpandedRow={row => <RunImpactPanel items={row.impact} />}
 				pagination={
 					openedRunId

@@ -25,6 +25,9 @@ import type {
 // Fusion waits up to 10 s for a health check before answering "still checking".
 const HEALTH_REFRESH_TIMEOUT_MS = 20000
 
+// A config write runs SQL through Fusion's terminal; the server waits up to 5 minutes for it.
+const CONFIG_UPDATE_TIMEOUT_MS = 5 * 60 * 1000
+
 export const tableService = {
 	// Every table across catalogs; filtering, sorting and paging happen in Fusion.
 	getTableList: async ({
@@ -165,6 +168,8 @@ export const tableService = {
 
 		const response = await api.get<GetTableRunsApiResponse>(
 			`${API_CONFIG.ENDPOINTS.OPT.TABLE(catalog, database, tableName)}/optimizing-processes?${searchParams.toString()}`,
+			// A deep link to an unknown run answers 404; the page shows its own state, not a toast.
+			processId ? { disableErrorNotification: true } : undefined,
 		)
 		return response.data
 	},
@@ -191,9 +196,9 @@ export const tableService = {
 	): Promise<UpdateTableConfigApiResponse> => {
 		try {
 			const response = await api.put<UpdateTableConfigApiResponse>(
-				`${API_CONFIG.ENDPOINTS.OPT.TABLES(catalog, database)}/config`,
+				API_CONFIG.ENDPOINTS.OPT.TABLES_CONFIG(catalog, database),
 				payload,
-				{ disableErrorNotification: true },
+				{ disableErrorNotification: true, timeout: CONFIG_UPDATE_TIMEOUT_MS },
 			)
 			return response.data
 		} catch (error) {
@@ -220,9 +225,9 @@ export const tableService = {
 			}
 
 			const response = await api.put<UpdateTableConfigApiResponse>(
-				`${API_CONFIG.ENDPOINTS.OPT.TABLES(catalog, database)}/config`,
+				API_CONFIG.ENDPOINTS.OPT.TABLES_CONFIG(catalog, database),
 				request,
-				{ disableErrorNotification: true },
+				{ disableErrorNotification: true, timeout: CONFIG_UPDATE_TIMEOUT_MS },
 			)
 			return response.data
 		} catch (error) {

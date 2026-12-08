@@ -7,33 +7,41 @@ import { mapCleanupConfigToApiRequest } from "./cleanupUtils"
 import { getCronConfigError } from "./cronUtils"
 import { mapOptimizeConfigToApiRequest } from "./optimizeUtils"
 
-// One request for both halves of the form: every property goes out in a single ALTER TABLE batch.
-// Cleanup is left out when the caller must not overwrite it (an untouched bulk edit).
+// Which halves of the form a save writes.
+export type TableConfigHalves = Record<keyof TableConfigFormModel, boolean>
+
+// One request for the chosen halves of the form: every property goes out in a single ALTER TABLE batch.
+// A half is left out when the caller must not overwrite it (unchanged on the table page, untouched in
+// a bulk edit), so a lossy round-trip of a value nobody edited never reaches the table.
 export const mapTableConfigFormToApiRequest = (
 	{ optimize, cleanup }: TableConfigFormModel,
-	includeCleanup: boolean,
+	include: TableConfigHalves,
 ): UpdateTableConfigApiRequest => ({
-	...mapOptimizeConfigToApiRequest(optimize),
-	...(includeCleanup ? mapCleanupConfigToApiRequest(cleanup) : {}),
+	...(include.optimize ? mapOptimizeConfigToApiRequest(optimize) : {}),
+	...(include.cleanup ? mapCleanupConfigToApiRequest(cleanup) : {}),
 })
 
-// Every field in the payload is validated whichever way its switch points: the save
+// Every field of an included half is validated whichever way its switch points: the save
 // writes all of them, and Fusion rejects a bad cron or a min-count under its floor.
+// A half that is left out is not checked, so its errors never block saving the other.
 export const isTableConfigFormValid = (
 	{ optimize, cleanup }: TableConfigFormModel,
-	includeCleanup: boolean,
+	include: TableConfigHalves,
 ): boolean => {
 	const crons = [
-		...OPTIMIZE_SCHEDULES.map(schedule => optimize[schedule.key]),
-		...(includeCleanup ? [cleanup.cron] : []),
+		...(include.optimize
+			? OPTIMIZE_SCHEDULES.map(schedule => optimize[schedule.key])
+			: []),
+		...(include.cleanup ? [cleanup.cron] : []),
 	]
+	const isOptimizeValid = !include.optimize || optimize.targetFileSize > 0
 	const isCleanupValid =
-		!includeCleanup ||
+		!include.cleanup ||
 		(cleanup.keepDuration.value > 0 &&
 			cleanup.minSnapshotsToKeep >= MIN_SNAPSHOTS_TO_KEEP_LOWEST)
 
 	return (
-		optimize.targetFileSize > 0 &&
+		isOptimizeValid &&
 		isCleanupValid &&
 		crons.every(cron => getCronConfigError(cron) === null)
 	)

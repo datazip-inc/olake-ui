@@ -12,6 +12,7 @@ import {
 	HEALTH_STATUS_CONFIG,
 } from "@/modules/maintenance/common/constants"
 import type { HealthStatus } from "@/modules/maintenance/common/types"
+import { formatHealthScore } from "@/modules/maintenance/common/utils"
 import { useActionRequiredTables } from "@/modules/maintenance/features/tables/hooks"
 import type { Table } from "@/modules/maintenance/features/tables/types"
 
@@ -23,6 +24,8 @@ type Props = {
 	criticalCount: number
 	// False when no table is Critical or Warning: the list is then not fetched at all.
 	hasProblems: boolean
+	// True only when there are tables and every one of them is healthy.
+	allHealthy: boolean
 	onViewAll: () => void
 	onViewTable: (table: Table) => void
 }
@@ -64,7 +67,7 @@ const ActionRequiredRow: React.FC<{
 
 			<div className="flex items-center gap-3">
 				<span className="text-base leading-6 text-olake-text">
-					{table.healthScore === null ? "—" : `${table.healthScore}%`}
+					{formatHealthScore(table.healthScore)}
 				</span>
 				<StatusTag
 					color={STATUS_TAG_COLOR[table.healthStatus]}
@@ -101,11 +104,19 @@ const ActionRequiredCard: React.FC<Props> = ({
 	catalogs,
 	criticalCount,
 	hasProblems,
+	allHealthy,
 	onViewAll,
 	onViewTable,
 }) => {
-	const { data, isPending, isFetchingNextPage, hasNextPage, fetchNextPage } =
-		useActionRequiredTables(catalogs, hasProblems)
+	const {
+		data,
+		isPending,
+		isError,
+		refetch,
+		isFetchingNextPage,
+		hasNextPage,
+		fetchNextPage,
+	} = useActionRequiredTables(catalogs, hasProblems)
 
 	const tables = data?.tables ?? []
 	const remaining = (data?.total ?? 0) - tables.length
@@ -148,11 +159,29 @@ const ActionRequiredCard: React.FC<Props> = ({
 						/>
 					</span>
 					<span className="text-base font-medium leading-6 text-olake-text">
-						All Tables are healthy
+						{allHealthy ? "All Tables are healthy" : "No tables need action"}
 					</span>
 					<span className="text-sm leading-[22px] text-olake-text-tertiary">
-						You have no tables where any actions are required
+						{allHealthy
+							? "You have no tables where any actions are required"
+							: "No table is Critical or Warning right now"}
 					</span>
+				</div>
+			) : isError && !data ? (
+				<div className="flex min-h-[268px] flex-col items-center justify-center gap-1 border-t border-olake-border px-6 py-10 text-center">
+					<span className="text-base font-medium leading-6 text-olake-text">
+						Failed to load tables
+					</span>
+					<span className="text-sm leading-[22px] text-olake-text-tertiary">
+						Please check your connection and try again.
+					</span>
+					<Button
+						type="primary"
+						className="mt-3"
+						onClick={() => void refetch()}
+					>
+						Retry
+					</Button>
 				</div>
 			) : isPending ? (
 				<div className="flex min-h-[268px] items-center justify-center border-t border-olake-border">

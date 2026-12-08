@@ -1,5 +1,5 @@
 import { Button, Tooltip } from "antd"
-import { useMemo, useState } from "react"
+import { useEffect, useState } from "react"
 import { useNavigate } from "react-router"
 
 import { DataTable, PageErrorState } from "@/common/components"
@@ -12,6 +12,7 @@ import {
 	TableListFilterBar,
 } from "../components"
 import {
+	MIN_BULK_TABLES,
 	PAGE_SIZE,
 	TABLE_DETAIL_QUERY_PARAM,
 	TABLE_DETAIL_TAB,
@@ -26,8 +27,6 @@ import type { Table, TableRef } from "../types"
 import { getTableColumns, getTableDetailPath, getTableId } from "../utils"
 
 const EMPTY_TABLES: Table[] = []
-
-const MIN_BULK_TABLES = 2
 
 const Tables: React.FC = () => {
 	const navigate = useNavigate()
@@ -62,35 +61,39 @@ const Tables: React.FC = () => {
 	const tables = data?.tables ?? EMPTY_TABLES
 	const totalPages = Math.max(1, Math.ceil((data?.total ?? 0) / PAGE_SIZE))
 
-	const columns = useMemo(
-		() =>
-			getTableColumns({
-				sort: filters.sort,
-				order: filters.order,
-				onSort: filters.toggleSort,
-				isTogglePendingFor: maintenance.isPendingFor,
-				onToggleStatus: ({ catalog, database, name }, enabled) =>
-					maintenance.toggle({ catalog, database, name, enabled }),
-				onConfigure: table =>
-					navigate(
-						getTableDetailPath(table, {
-							[TABLE_DETAIL_QUERY_PARAM.TAB]: TABLE_DETAIL_TAB.CONFIGURATION,
-						}),
-					),
-				onOpenRun: (table, runId) =>
-					navigate(
-						getTableDetailPath(table, {
-							[TABLE_DETAIL_QUERY_PARAM.TAB]: TABLE_DETAIL_TAB.RUNS,
-							[TABLE_DETAIL_QUERY_PARAM.RUN]: runId,
-						}),
-					),
-				onCancelRun: ({ catalog, database, name }, runId) =>
-					cancelRun({ catalog, database, name, runId }),
-				cancellingRunId,
-			}),
-		// the callbacks only close over stable setters and the router
-		[filters.sort, filters.order, maintenance.isPendingFor, cancellingRunId],
-	)
+	const columns = getTableColumns({
+		sort: filters.sort,
+		order: filters.order,
+		onSort: filters.toggleSort,
+		isTogglePendingFor: maintenance.isPendingFor,
+		onToggleStatus: ({ catalog, database, name }, enabled) =>
+			maintenance.toggle({ catalog, database, name, enabled }),
+		onConfigure: table =>
+			navigate(
+				getTableDetailPath(table, {
+					[TABLE_DETAIL_QUERY_PARAM.TAB]: TABLE_DETAIL_TAB.CONFIGURATION,
+				}),
+			),
+		onOpenRun: (table, runId) =>
+			navigate(
+				getTableDetailPath(table, {
+					[TABLE_DETAIL_QUERY_PARAM.TAB]: TABLE_DETAIL_TAB.RUNS,
+					[TABLE_DETAIL_QUERY_PARAM.RUN]: runId,
+				}),
+			),
+		onCancelRun: ({ catalog, database, name }, runId) =>
+			cancelRun({ catalog, database, name, runId }),
+		cancellingRunId,
+	})
+
+	// The list shrank (or an old URL names a page past the end): go to the last page.
+	const { page, setPage } = filters
+	const total = data?.total ?? 0
+	useEffect(() => {
+		if (!isPlaceholderData && total > 0 && page > totalPages) {
+			setPage(totalPages)
+		}
+	}, [isPlaceholderData, total, page, totalPages, setPage])
 
 	// Keeps rows picked on other pages: only the current page's rows are added or dropped.
 	const handleSelectionChange = (keys: string[]) => {

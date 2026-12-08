@@ -1,7 +1,6 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useSearchParams } from "react-router"
 
-import { HEALTH_STATUS } from "@/modules/maintenance/common/constants"
 import type { HealthStatus } from "@/modules/maintenance/common/types"
 
 import {
@@ -11,6 +10,7 @@ import {
 	TABLE_LIST_QUERY_PARAM,
 	TABLE_SORT_KEY,
 	TABLE_SOURCE,
+	TABLE_STATUS_FILTER_OPTIONS,
 } from "../constants"
 import type {
 	SortOrder,
@@ -22,7 +22,9 @@ import type {
 // Typing pauses this long before the search reaches the URL and Fusion.
 const SEARCH_DEBOUNCE_MS = 300
 
-const STATUS_VALUES = new Set<string>(Object.values(HEALTH_STATUS))
+const STATUS_VALUES = new Set<string>(
+	TABLE_STATUS_FILTER_OPTIONS.map(option => option.value),
+)
 const SOURCE_VALUES = new Set<string>(Object.values(TABLE_SOURCE))
 const SORT_VALUES = new Set<string>(Object.values(TABLE_SORT_KEY))
 
@@ -96,14 +98,23 @@ export const useTableListFilters = () => {
 			{ replace: true },
 		)
 
+	// setSearchParams is not stable in react-router 7: it reads the URL of the render it came
+	// from. The timer calls the latest one, so a change made during the delay is not undone.
+	const setParamsRef = useRef(setParams)
+	useEffect(() => {
+		setParamsRef.current = setParams
+	})
+
 	useEffect(() => {
 		if (searchInput.trim() === search) return
 		const timer = setTimeout(
-			() => setParams({ [TABLE_LIST_QUERY_PARAM.SEARCH]: searchInput.trim() }),
+			() =>
+				setParamsRef.current({
+					[TABLE_LIST_QUERY_PARAM.SEARCH]: searchInput.trim(),
+				}),
 			SEARCH_DEBOUNCE_MS,
 		)
 		return () => clearTimeout(timer)
-		// setParams only wraps the stable setSearchParams
 	}, [searchInput, search])
 
 	const query: TableListQuery = {

@@ -3,6 +3,7 @@ import {
 	useInfiniteQuery,
 	useQuery,
 } from "@tanstack/react-query"
+import { isAxiosError } from "axios"
 
 import { HEALTH_STATUS } from "@/modules/maintenance/common/constants"
 
@@ -143,6 +144,10 @@ export const useTableRuns = (query: TableRunsQuery) => {
 		queryFn: () => tableService.getTableRuns(query),
 		select: mapGetTableRunsResponseToTableRuns,
 		enabled: !!query.catalog && !!query.database && !!query.tableName,
+		// An unknown or expired run (deep link) stays 404; retrying only repeats it.
+		retry: (failureCount, error) =>
+			!(isAxiosError(error) && error.response?.status === 404) &&
+			failureCount < 3,
 		placeholderData: keepPreviousData,
 		refetchOnWindowFocus: false,
 	})

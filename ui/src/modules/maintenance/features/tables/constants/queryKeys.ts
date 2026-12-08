@@ -19,6 +19,9 @@ export const tableKeys = {
 
 	table: (catalog: string, database: string, tableName: string) =>
 		[...tableKeys.all(), "table", catalog, database, tableName] as const,
+	// Every runs page of one table, whatever its filters.
+	allRuns: (catalog: string, database: string, tableName: string) =>
+		[...tableKeys.table(catalog, database, tableName), "runs"] as const,
 	runs: ({
 		catalog,
 		database,
@@ -31,8 +34,7 @@ export const tableKeys = {
 		processId,
 	}: TableRunsQuery) =>
 		[
-			...tableKeys.table(catalog, database, tableName),
-			"runs",
+			...tableKeys.allRuns(catalog, database, tableName),
 			{ page, pageSize, status, runType, days, processId },
 		] as const,
 	details: (catalog: string, database: string, tableName: string) =>
