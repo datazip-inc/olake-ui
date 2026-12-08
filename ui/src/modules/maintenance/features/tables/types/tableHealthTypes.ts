@@ -13,7 +13,9 @@ type ValueOf<T> = T[keyof T]
 export interface FusionHealthCheck {
 	check: HealthCheckId
 	status: HealthCheckStatus
-	pointsLost: number
+	// How much longer queries take because of this check, as a multiple of a clean table's time.
+	// score = 100 ÷ (1 + the sum over all checks).
+	addedLatency: number
 	// ratio (0–1); a snapshot count for SNAPSHOT_BUILDUP
 	value: number
 	warningLimit: number | null
@@ -99,7 +101,7 @@ export interface HealthCheckRow {
 	// Half of the Configuration tab that fixes this row.
 	configSection: MaintenanceTabKey
 	status: HealthCheckStatus
-	pointsLost: number
+	addedLatency: number
 	reasons: string[]
 }
 

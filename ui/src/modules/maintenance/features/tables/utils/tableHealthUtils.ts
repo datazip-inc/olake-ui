@@ -100,7 +100,7 @@ const mapChecksToBreakdownRows = (
 				key: row.key,
 				title: row.title,
 				configSection: row.configSection,
-				// A merged row is as bad as its worse check and loses both checks' points.
+				// A merged row is as bad as its worse check and adds both checks' latency.
 				status: parts.reduce<HealthCheckStatus>(
 					(worst, check) =>
 						CHECK_STATUS_RANK[check.status] > CHECK_STATUS_RANK[worst]
@@ -108,7 +108,7 @@ const mapChecksToBreakdownRows = (
 							: worst,
 					HEALTH_CHECK_STATUS.OK,
 				),
-				pointsLost: parts.reduce((sum, check) => sum + check.pointsLost, 0),
+				addedLatency: parts.reduce((sum, check) => sum + check.addedLatency, 0),
 				reasons: parts.map(check => check.reason).filter(Boolean),
 			},
 		]

@@ -13,6 +13,7 @@ import {
 	HEALTH_STATUS_CONFIG,
 } from "@/modules/maintenance/common/constants"
 import type { HealthCheckStatus } from "@/modules/maintenance/common/types"
+import { formatAddedLatency } from "@/modules/maintenance/common/utils"
 
 import type {
 	HealthCheckRow,
@@ -81,13 +82,13 @@ const CheckRow: React.FC<{
 					</Button>
 				)}
 			</div>
-			<Tooltip title="Points this check takes off the health score">
+			<Tooltip title="How much longer queries take because of this check, as a multiple of a clean table's time">
 				<div className="flex shrink-0 flex-col items-end">
 					<span className={clsx("text-[32px] leading-10", statusClass)}>
-						{row.pointsLost > 0 ? `−${row.pointsLost}` : "0"}
+						{formatAddedLatency(row.addedLatency)}
 					</span>
 					<span className="text-xs leading-5 text-olake-text-tertiary">
-						points
+						latency
 					</span>
 				</div>
 			</Tooltip>
