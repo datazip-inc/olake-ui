@@ -7,7 +7,7 @@ import {
 	formatUtcWeekdayTime,
 } from "@/modules/maintenance/common/utils"
 
-import type { FusionHistoryPoint, HealthLimits } from "../../types"
+import type { ChangeTone, FusionHistoryPoint, HealthLimits } from "../../types"
 import {
 	buildHistoryChangeCards,
 	getCommittedByLabel,
@@ -26,6 +26,15 @@ type Props = {
 	onStep: (direction: 1 | -1) => void
 	onJumpRun: (direction: 1 | -1) => void
 	onOpenRun: (processId: string) => void
+}
+
+// Tiers in their colour, a plain change in blue, nothing to notice in grey.
+const CHANGE_TONE_CLASS: Record<ChangeTone, string> = {
+	healthy: "text-olake-success-text",
+	warning: "text-olake-warning-text",
+	critical: "text-olake-error-text",
+	change: "text-olake-primary",
+	muted: "text-olake-text-tertiary",
 }
 
 const Fact: React.FC<{ label: string; value: string; mono?: boolean }> = ({
@@ -175,15 +184,15 @@ const PinnedPointPanel: React.FC<Props> = ({
 									)}
 									{card.after}
 								</span>
-								<span
-									className={clsx(
-										"text-xs leading-[18px]",
-										card.highlight
-											? "text-olake-primary"
-											: "text-olake-text-tertiary",
-									)}
-								>
-									{card.note}
+								<span className="text-xs leading-[18px]">
+									{card.note.map((part, index) => (
+										<span
+											key={index}
+											className={CHANGE_TONE_CLASS[part.tone]}
+										>
+											{part.text}
+										</span>
+									))}
 								</span>
 							</div>
 						))}

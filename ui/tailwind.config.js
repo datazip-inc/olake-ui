@@ -32,6 +32,10 @@ export default {
 					error: "#F5222D",
 					"error-alt": "#FF4D4F",
 					"error-bg": "#FFF1F0",
+					// status as text on white: antd's -7 shades, darker than the fills above
+					"success-text": "#389E0D",
+					"warning-text": "#D46B08",
+					"error-text": "#CF1322",
 				},
 				primary: {
 					DEFAULT: "#203FDD",

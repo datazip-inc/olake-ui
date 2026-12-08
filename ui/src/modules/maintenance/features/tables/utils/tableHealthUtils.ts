@@ -8,6 +8,7 @@ import {
 import type {
 	HealthCheckId,
 	HealthCheckStatus,
+	HealthStatus,
 } from "@/modules/maintenance/common/types"
 import {
 	formatBytes,
@@ -24,6 +25,8 @@ import {
 	SNAPSHOT_PRODUCER_LABEL,
 } from "../constants"
 import type {
+	ChangeNotePart,
+	ChangeTone,
 	FusionHealthCheck,
 	FusionHealthLimits,
 	FusionHistoryPoint,
@@ -31,6 +34,7 @@ import type {
 	GetHealthHistoryApiResponse,
 	HealthCheckRow,
 	HealthHistory,
+	HistoryChangeCard,
 	HealthLimits,
 	HealthMetric,
 	TableDetailsApiResponse,
@@ -248,14 +252,48 @@ export const getHistoryPointTitle = (point: FusionHistoryPoint): string =>
 export const getScoreStatusLabel = (score: number): string =>
 	HEALTH_STATUS_CONFIG[getHealthStatusForScore(score)].label
 
-export interface HistoryChangeCard {
+const CHECK_STATUS_TONE: Record<HealthCheckStatus, ChangeTone> = {
+	[HEALTH_CHECK_STATUS.OK]: "healthy",
+	[HEALTH_CHECK_STATUS.WARNING]: "warning",
+	[HEALTH_CHECK_STATUS.CRITICAL]: "critical",
+}
+
+const HEALTH_STATUS_TONE: Partial<Record<HealthStatus, ChangeTone>> = {
+	[HEALTH_STATUS.HEALTHY]: "healthy",
+	[HEALTH_STATUS.WARNING]: "warning",
+	[HEALTH_STATUS.CRITICAL]: "critical",
+}
+
+interface TierState {
 	label: string
-	// Omitted when the value did not change.
-	before?: string
-	after: string
-	note: string
-	// The note names a tier change, the part worth noticing.
-	highlight: boolean
+	tone: ChangeTone
+}
+
+// "Critical → Warning", each tier in its colour, or "Warning · −4.6 pp" in the tier's colour.
+const buildTierNote = (
+	before: TierState,
+	after: TierState,
+	change: string,
+): ChangeNotePart[] =>
+	before.label === after.label
+		? [{ text: `${after.label} · ${change}`, tone: after.tone }]
+		: [
+				{ text: before.label, tone: before.tone },
+				{ text: " → ", tone: "muted" },
+				{ text: after.label, tone: after.tone },
+			]
+
+const checkTier = (value: number, limits: FusionHealthLimits): TierState => {
+	const status = getCheckStatusForValue(value, limits)
+	return { label: CHECK_STATUS_LABEL[status], tone: CHECK_STATUS_TONE[status] }
+}
+
+const scoreTier = (score: number): TierState => {
+	const status = getHealthStatusForScore(score)
+	return {
+		label: HEALTH_STATUS_CONFIG[status].label,
+		tone: HEALTH_STATUS_TONE[status] ?? "muted",
+	}
 }
 
 // Signed difference in percentage points: "−4.6 pp".
@@ -265,10 +303,21 @@ const formatPointsDelta = (before: number, after: number): string => {
 	return `${delta < 0 ? "−" : "+"}${abs.toFixed(abs < 10 ? 1 : 0)} pp`
 }
 
-const formatCountDelta = (before: number, after: number): string => {
+// A plain change in blue ("−90", "−1.2 GB"), or a grey "No change".
+const buildDeltaNote = (
+	before: number,
+	after: number,
+	format: (value: number) => string,
+): ChangeNotePart[] => {
 	const delta = after - before
-	if (delta === 0) return "No change"
-	return `${delta < 0 ? "−" : "+"}${formatCount(Math.abs(delta))}`
+	return delta === 0
+		? [{ text: "No change", tone: "muted" }]
+		: [
+				{
+					text: `${delta < 0 ? "−" : "+"}${format(Math.abs(delta))}`,
+					tone: "change",
+				},
+			]
 }
 
 const buildRatioChangeCard = (
@@ -279,29 +328,37 @@ const buildRatioChangeCard = (
 ): HistoryChangeCard => {
 	const beforeText = formatRatio(before)
 	const afterText = formatRatio(after)
-	const beforeStatus =
-		CHECK_STATUS_LABEL[getCheckStatusForValue(before, limits)]
-	const afterStatus = CHECK_STATUS_LABEL[getCheckStatusForValue(after, limits)]
+	const beforeTier = checkTier(before, limits)
+	const afterTier = checkTier(after, limits)
 	// A move too small to show in one decimal is not worth an arrow.
 	const unchanged =
 		beforeText === afterText || Math.abs(after - before) * 100 < 0.05
-	if (beforeStatus !== afterStatus) {
-		return {
-			label,
-			before: beforeText,
-			after: afterText,
-			note: `${beforeStatus} → ${afterStatus}`,
-			highlight: true,
-		}
-	}
 	return {
 		label,
-		before: unchanged ? undefined : beforeText,
+		before:
+			unchanged && beforeTier.label === afterTier.label
+				? undefined
+				: beforeText,
 		after: afterText,
-		note: `${afterStatus} · ${unchanged ? "no change" : formatPointsDelta(before, after)}`,
-		highlight: false,
+		note: buildTierNote(
+			beforeTier,
+			afterTier,
+			unchanged ? "no change" : formatPointsDelta(before, after),
+		),
 	}
 }
+
+const buildCountChangeCard = (
+	label: string,
+	before: number,
+	after: number,
+	format: (value: number) => string,
+): HistoryChangeCard => ({
+	label,
+	before: before === after ? undefined : format(before),
+	after: format(after),
+	note: buildDeltaNote(before, after, format),
+})
 
 // What a snapshot changed: the point before it against the point itself. Health and the check
 // ratios come from the two points; the file totals only exist for a compaction (its run).
@@ -310,21 +367,19 @@ export const buildHistoryChangeCards = (
 	after: FusionHistoryPoint,
 	limits: HealthLimits,
 ): HistoryChangeCard[] => {
-	const run = after.run
-	const beforeStatus = getScoreStatusLabel(before.score)
-	const afterStatus = getScoreStatusLabel(after.score)
-	const scoreUnchanged = before.score === after.score
-
+	const scoreDelta = after.score - before.score
 	const cards: HistoryChangeCard[] = [
 		{
 			label: "Health score",
-			before: scoreUnchanged ? undefined : String(before.score),
+			before: scoreDelta === 0 ? undefined : String(before.score),
 			after: String(after.score),
-			note:
-				beforeStatus === afterStatus
-					? `${afterStatus} · ${scoreUnchanged ? "no change" : `${after.score > before.score ? "+" : "−"}${Math.abs(after.score - before.score)}`}`
-					: `${beforeStatus} → ${afterStatus}`,
-			highlight: beforeStatus !== afterStatus,
+			note: buildTierNote(
+				scoreTier(before.score),
+				scoreTier(after.score),
+				scoreDelta === 0
+					? "no change"
+					: `${scoreDelta > 0 ? "+" : "−"}${Math.abs(scoreDelta)}`,
+			),
 		},
 		buildRatioChangeCard(
 			HEALTH_CHECK_LABEL[HEALTH_CHECK.FRAGMENTS],
@@ -351,33 +406,29 @@ export const buildHistoryChangeCards = (
 			limits.POSITION_DELETES,
 		),
 	]
+	const run = after.run
 	if (!run) return cards
-
-	const countCard = (
-		label: string,
-		beforeCount: number,
-		afterCount: number,
-	): HistoryChangeCard => ({
-		label,
-		before: beforeCount === afterCount ? undefined : formatCount(beforeCount),
-		after: formatCount(afterCount),
-		note: formatCountDelta(beforeCount, afterCount),
-		highlight: false,
-	})
-	const sizeBefore = formatBytes(run.before.dataSize)
-	const sizeAfter = formatBytes(run.after.dataSize)
 
 	return [
 		...cards,
-		countCard("Data files", run.before.dataFiles, run.after.dataFiles),
-		countCard("Small files", run.before.smallFiles, run.after.smallFiles),
-		{
-			label: "Table size",
-			before: sizeBefore === sizeAfter ? undefined : sizeBefore,
-			after: sizeAfter,
-			note: sizeBefore === sizeAfter ? "No change" : "Rewritten",
-			highlight: false,
-		},
+		buildCountChangeCard(
+			"Data files",
+			run.before.dataFiles,
+			run.after.dataFiles,
+			formatCount,
+		),
+		buildCountChangeCard(
+			"Small files",
+			run.before.smallFiles,
+			run.after.smallFiles,
+			formatCount,
+		),
+		buildCountChangeCard(
+			"Table size",
+			run.before.dataSize,
+			run.after.dataSize,
+			formatBytes,
+		),
 	]
 }
 

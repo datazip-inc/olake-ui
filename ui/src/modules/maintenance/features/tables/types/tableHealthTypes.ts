@@ -135,3 +135,21 @@ export interface RefreshTableHealthResult {
 	// true when Fusion is still checking and the shown health is unchanged
 	refreshing: boolean
 }
+
+// Colour of one part of a change note: a tier, a plain change, or nothing to notice.
+export type ChangeTone = "healthy" | "warning" | "critical" | "change" | "muted"
+
+export interface ChangeNotePart {
+	text: string
+	tone: ChangeTone
+}
+
+// One card of "What this compaction changed".
+export interface HistoryChangeCard {
+	label: string
+	// Omitted when the value did not change.
+	before?: string
+	after: string
+	// Coloured parts, e.g. "Critical" "→" "Warning", or "Warning · −4.6 pp".
+	note: ChangeNotePart[]
+}
