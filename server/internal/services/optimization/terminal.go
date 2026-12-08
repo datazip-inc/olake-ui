@@ -9,10 +9,17 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/sync/errgroup"
+
 	"github.com/datazip-inc/olake-ui/server/internal/constants"
 	"github.com/datazip-inc/olake-ui/server/internal/models/dto"
 	"github.com/datazip-inc/olake-ui/server/internal/utils"
+	"github.com/datazip-inc/olake-ui/server/internal/utils/logger"
 )
+
+// refreshes sent to Fusion at once after a config change: each one also runs a health check, so a
+// large bulk edit is spread out
+const tableRefreshWorkers = 4
 
 func convertConfigToMap(config *dto.OptimizationTableConfig) map[string]string {
 	properties := make(map[string]string)
@@ -82,11 +89,35 @@ func (s *Service) SetProperties(ctx context.Context, catalog, database string, c
 	}
 
 	// TODO: Fusion may return "Finished" even if the query fails, but query logs will contain error message
+	success := logInfo.LogStatus == "Finished"
+	if success {
+		s.refreshTables(ctx, catalog, database, tables)
+	}
+
 	return &dto.TableProperties{
 		SessionID: sessionResult.SessionID,
-		Success:   logInfo.LogStatus == "Finished",
+		Success:   success,
 		Logs:      logInfo.Logs,
 	}, nil
+}
+
+// refreshTables asks Fusion to reload each table's settings now. Fusion's tables list and its
+// scheduler read the settings from table runtimes it otherwise refreshes about once a minute, so
+// without this a saved change shows late. The properties are already saved at this point, so a
+// failed refresh is only logged: Fusion's periodic refresh still catches up.
+func (s *Service) refreshTables(ctx context.Context, catalog, database string, tables []string) {
+	var g errgroup.Group
+	g.SetLimit(tableRefreshWorkers)
+	for _, table := range tables {
+		g.Go(func() error {
+			path := fmt.Sprintf(constants.OptPathTableRefresh, url.PathEscape(catalog), url.PathEscape(database), url.PathEscape(table))
+			if err := s.DoExec(ctx, http.MethodPost, path, url.Values{}, nil); err != nil {
+				logger.Warnf("failed to refresh table %s.%s.%s after a config change: %s", catalog, database, table, err)
+			}
+			return nil
+		})
+	}
+	_ = g.Wait()
 }
 
 // pollForCompletion polls the terminal API for SQL execution completion

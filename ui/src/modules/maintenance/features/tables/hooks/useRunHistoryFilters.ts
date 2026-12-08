@@ -13,6 +13,9 @@ import type { RunHistoryFilter, RunTypeFilter } from "../types"
 
 const TYPE_FILTER_VALUES = new Set<string>(Object.values(RUN_TYPE_FILTER))
 
+// Links from the old Run History page name every compaction run `optimization`.
+const LEGACY_COMPACTION_TYPE_FILTER = "optimization"
+
 const getStatusFilter = (params: URLSearchParams): RunHistoryFilter =>
 	params.get(RUN_HISTORY_QUERY_PARAM.STATUS) === RUN_STATUS.FAILED
 		? "failed"
@@ -20,6 +23,7 @@ const getStatusFilter = (params: URLSearchParams): RunHistoryFilter =>
 
 const getTypeFilter = (params: URLSearchParams): RunTypeFilter => {
 	const value = params.get(RUN_HISTORY_QUERY_PARAM.TYPE)
+	if (value === LEGACY_COMPACTION_TYPE_FILTER) return RUN_TYPE_FILTER.COMPACTION
 	return value && TYPE_FILTER_VALUES.has(value)
 		? (value as RunTypeFilter)
 		: RUN_TYPE_FILTER.ALL

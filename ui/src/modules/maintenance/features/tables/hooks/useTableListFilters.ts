@@ -8,6 +8,7 @@ import {
 	PAGE_SIZE,
 	SORT_ORDER,
 	TABLE_LIST_QUERY_PARAM,
+	TABLE_LIST_SEARCH_SESSION_KEY,
 	TABLE_SORT_KEY,
 	TABLE_SOURCE,
 	TABLE_STATUS_FILTER_OPTIONS,
@@ -58,6 +59,7 @@ export const useTableListFilters = () => {
 
 	const search = searchParams.get(TABLE_LIST_QUERY_PARAM.SEARCH) ?? ""
 	const catalogs = getListParam(searchParams, TABLE_LIST_QUERY_PARAM.CATALOG)
+	const databases = getListParam(searchParams, TABLE_LIST_QUERY_PARAM.DATABASE)
 	const statuses = getListParam(
 		searchParams,
 		TABLE_LIST_QUERY_PARAM.STATUS,
@@ -76,6 +78,12 @@ export const useTableListFilters = () => {
 			? SORT_ORDER.DESC
 			: DEFAULT_TABLE_SORT.order
 	const page = getPage(searchParams)
+
+	// Remembered for a table page's Back link; per tab, and kept across a reload.
+	const listSearch = searchParams.toString()
+	useEffect(() => {
+		sessionStorage.setItem(TABLE_LIST_SEARCH_SESSION_KEY, listSearch)
+	}, [listSearch])
 
 	// The input updates at once; the URL (and so the request) follows after a pause.
 	const [searchInput, setSearchInput] = useState(search)
@@ -120,6 +128,7 @@ export const useTableListFilters = () => {
 	const query: TableListQuery = {
 		search: search || undefined,
 		catalogs,
+		databases,
 		statuses,
 		optimizing: optimization,
 		source,
@@ -129,19 +138,36 @@ export const useTableListFilters = () => {
 		pageSize: PAGE_SIZE,
 	}
 
+	// Whether the list is narrowed at all; sort and page only reorder it.
+	const hasFilters =
+		!!search ||
+		catalogs.length > 0 ||
+		databases.length > 0 ||
+		statuses.length > 0 ||
+		optimization !== undefined ||
+		!!source
+
 	return {
 		query,
+		hasFilters,
 		searchInput,
 		setSearchInput,
 		catalogs,
+		databases,
 		statuses,
 		optimization,
 		source,
 		sort,
 		order,
 		page,
+		// Databases belong to catalogs, so a new catalog choice starts without a database filter.
 		setCatalogs: (next: string[]) =>
-			setParams({ [TABLE_LIST_QUERY_PARAM.CATALOG]: next.join(",") }),
+			setParams({
+				[TABLE_LIST_QUERY_PARAM.CATALOG]: next.join(","),
+				[TABLE_LIST_QUERY_PARAM.DATABASE]: undefined,
+			}),
+		setDatabases: (next: string[]) =>
+			setParams({ [TABLE_LIST_QUERY_PARAM.DATABASE]: next.join(",") }),
 		setStatuses: (next: HealthStatus[]) =>
 			setParams({ [TABLE_LIST_QUERY_PARAM.STATUS]: next.join(",") }),
 		setOptimization: (next: boolean | undefined) =>

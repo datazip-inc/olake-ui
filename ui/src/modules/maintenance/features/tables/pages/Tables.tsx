@@ -1,12 +1,16 @@
 import { Button, Tooltip } from "antd"
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useNavigate } from "react-router"
 
 import { DataTable, PageErrorState } from "@/common/components"
 import { ErrorLogsModal } from "@/common/components/modals"
-import { useCatalogs } from "@/modules/maintenance/features/catalogs/hooks"
+import {
+	useCatalogs,
+	useCatalogsDatabases,
+} from "@/modules/maintenance/features/catalogs/hooks"
 
 import {
+	CatalogNotAvailableModal,
 	ConfigureOptimizationModalBulk,
 	TableEmptyState,
 	TableListFilterBar,
@@ -40,9 +44,25 @@ const Tables: React.FC = () => {
 	const {
 		data: catalogs = [],
 		isPending: isCatalogsPending,
+		isFetching: isCatalogsFetching,
 		isError: isCatalogsError,
 		refetch: refetchCatalogs,
 	} = useCatalogs()
+	// The database filter offers the chosen catalogs' databases, or every catalog's when none is
+	// chosen. Only known catalogs are asked, so an unknown ?catalog= raises no request error.
+	const catalogNames = catalogs.map(catalog => catalog.name)
+	const databaseFilter = useCatalogsDatabases(
+		filters.catalogs.length > 0
+			? filters.catalogs.filter(name => catalogNames.includes(name))
+			: catalogNames,
+	)
+	// A ?catalog= naming no known catalog (an old link, a deleted catalog). Checked only on a
+	// settled list, so a catalog created a moment ago is not reported while the list refetches.
+	const unknownCatalogs = isCatalogsFetching
+		? []
+		: filters.catalogs.filter(
+				name => !catalogs.some(catalog => catalog.name === name),
+			)
 	const {
 		data,
 		isPending: isTablesPending,
@@ -94,6 +114,26 @@ const Tables: React.FC = () => {
 			setPage(totalPages)
 		}
 	}, [isPlaceholderData, total, page, totalPages, setPage])
+
+	// A refetch of the same page unselects the rows it listed before and no longer does (deleted,
+	// or no longer matching); rows picked on other pages or under other filters stay.
+	const queryKey = JSON.stringify(filters.query)
+	const lastPageRef = useRef<{ queryKey: string; ids: Set<string> } | null>(
+		null,
+	)
+	useEffect(() => {
+		if (!data || isPlaceholderData) return
+		const ids = new Set(data.tables.map(table => table.id))
+		const last = lastPageRef.current
+		lastPageRef.current = { queryKey, ids }
+		if (last?.queryKey !== queryKey) return
+		setSelectedTables(previous => {
+			const kept = previous.filter(
+				table => !last.ids.has(table.id) || ids.has(table.id),
+			)
+			return kept.length === previous.length ? previous : kept
+		})
+	}, [data, isPlaceholderData, queryKey])
 
 	// Keeps rows picked on other pages: only the current page's rows are added or dropped.
 	const handleSelectionChange = (keys: string[]) => {
@@ -147,10 +187,14 @@ const Tables: React.FC = () => {
 						<TableListFilterBar
 							search={filters.searchInput}
 							onSearchChange={filters.setSearchInput}
-							catalogOptions={catalogs.map(catalog => catalog.name)}
+							catalogOptions={catalogNames}
 							isCatalogsPending={isCatalogsPending}
 							catalogs={filters.catalogs}
 							onCatalogsChange={filters.setCatalogs}
+							databaseOptions={databaseFilter.databases}
+							isDatabasesPending={databaseFilter.isPending}
+							databases={filters.databases}
+							onDatabasesChange={filters.setDatabases}
 							statuses={filters.statuses}
 							onStatusesChange={filters.setStatuses}
 							optimization={filters.optimization}
@@ -212,8 +256,15 @@ const Tables: React.FC = () => {
 							className={isPlaceholderData ? "opacity-60" : undefined}
 							minWidth={960}
 							emptyStateConfig={{
-								title: "No Tables Found.",
-								subtitle: "Try a different search or filter.",
+								...(filters.hasFilters
+									? {
+											title: "No Tables Found.",
+											subtitle: "Try a different search or filter.",
+										}
+									: {
+											title: "No Tables",
+											subtitle: "There are no tables in your catalogs yet.",
+										}),
 								onRefetch: () => void refetchTables(),
 							}}
 							pagination={{
@@ -235,6 +286,17 @@ const Tables: React.FC = () => {
 						previous.filter(selected => selected.id !== getTableId(table)),
 					)
 				}
+			/>
+
+			{/* Closing drops the unknown names from the filter; known ones stay. */}
+			<CatalogNotAvailableModal
+				open={unknownCatalogs.length > 0}
+				onClose={() =>
+					filters.setCatalogs(
+						filters.catalogs.filter(name => !unknownCatalogs.includes(name)),
+					)
+				}
+				catalogName={unknownCatalogs.join(", ")}
 			/>
 
 			<ErrorLogsModal

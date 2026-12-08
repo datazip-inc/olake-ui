@@ -252,14 +252,97 @@ const mapExpirySummaryToImpact = (
 	]
 }
 
+// A cleanup run shows whatever snapshot counts it recorded; a compaction run only a commit's totals.
 const mapRunToImpact = (run: FusionRun): RunImpactItem[] => {
-	if (run.status !== RUN_STATUS.SUCCESS) return []
 	if (run.optimizingType === RUN_TYPE.EXPIRY) {
 		return mapExpirySummaryToImpact(run.summary)
 	}
+	if (run.status !== RUN_STATUS.SUCCESS) return []
 	return run.before && run.after
 		? mapRunTotalsToImpact(run.before, run.after)
 		: []
+}
+
+// Summary keys the details leave out: the type is the Run column, the skip reason and the
+// snapshot counts have their own place, and record counts were never shown.
+const HIDDEN_RUN_SUMMARY_KEYS = new Set([
+	"optimizingType",
+	"skipReason",
+	"snapshotsBefore",
+	"snapshotsRetained",
+	"snapshotsExpired",
+	"input-data-records(rewrite)",
+	"input-equality-delete-records",
+	"input-position-delete-records",
+	"output-data-records",
+	"output-delete-records",
+])
+
+// "input-data-size(rewrite)" -> "Input data size (rewrite)"
+const toRunSummaryLabel = (key: string): string =>
+	toSentenceCase(
+		key
+			.replace(/([a-z])([A-Z])/g, "$1 $2")
+			.replace(/\(/g, " (")
+			.split(/[-_\s]+/)
+			.filter(Boolean)
+			.join(" "),
+	)
+
+// Sizes in bytes, other numbers as counts, text as Fusion sent it; undefined when empty.
+const formatRunSummaryValue = (
+	key: string,
+	value: string | number | null | undefined,
+): string | undefined => {
+	if (value === null || value === undefined || value === "") return undefined
+	const number = Number(value)
+	if (!Number.isFinite(number)) return replaceDisplayTypes(String(value))
+	return key.includes("size") ? formatBytes(number) : formatCount(number)
+}
+
+// What the run read, wrote and reported, whatever its status: input → output files, tasks,
+// then every summary count Fusion recorded.
+const mapRunToDetails = (run: FusionRun): RunImpactItem[] => {
+	const input = run.inputFiles
+	const output = run.outputFiles
+	// A run that rewrote nothing (skipped, cleanup) reports zeros for both.
+	const files: RunImpactItem[] =
+		input?.fileCnt || output?.fileCnt
+			? [
+					{
+						label: "Input → output files",
+						before: formatCount(input?.fileCnt ?? 0),
+						after: formatCount(output?.fileCnt ?? 0),
+					},
+					{
+						label: "Input → output size",
+						before: formatBytes(input?.totalSize ?? 0),
+						after: formatBytes(output?.totalSize ?? 0),
+					},
+					{
+						label: "Average file size",
+						before: formatBytes(input?.averageSize ?? 0),
+						after: formatBytes(output?.averageSize ?? 0),
+					},
+				]
+			: []
+	const tasks: RunImpactItem[] = run.totalTasks
+		? [
+				{
+					label: "Tasks succeeded",
+					after: `${run.successTasks ?? 0}/${run.totalTasks}`,
+				},
+			]
+		: []
+	const summary = Object.entries(run.summary ?? {}).flatMap(([key, value]) => {
+		const formatted = HIDDEN_RUN_SUMMARY_KEYS.has(key)
+			? undefined
+			: formatRunSummaryValue(key, value)
+		return formatted === undefined
+			? []
+			: [{ label: toRunSummaryLabel(key), after: formatted }]
+	})
+	return [...files, ...tasks, ...summary]
 }
 
 export const mapGetTableRunsResponseToTableRuns = (
@@ -281,13 +364,14 @@ export const mapGetTableRunsResponseToTableRuns = (
 				// Fusion sends a whole stack trace; its first line says what failed.
 				failReason:
 					run.status === RUN_STATUS.FAILED
-						? run.failReason?.trim().split("\n")[0].trim() || undefined
+						? run.failReason?.split("\n")[0].trim() || undefined
 						: undefined,
 				skipReason: getRunSkipReason(run),
 				scoreBefore: isCompaction ? (run.before?.score ?? null) : null,
 				scoreAfter: isCompaction ? (run.after?.score ?? null) : null,
 				snapshotId: isCompaction ? run.after?.snapshotId : undefined,
 				impact: mapRunToImpact(run),
+				details: mapRunToDetails(run),
 			}
 		}),
 		total: response.result?.total ?? 0,

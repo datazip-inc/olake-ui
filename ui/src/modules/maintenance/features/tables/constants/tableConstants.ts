@@ -44,19 +44,25 @@ export const RUN_TYPE_LABEL = {
 // Runs tab type filter, also the `type` query param of the table detail URL.
 export const RUN_TYPE_FILTER = {
 	ALL: "all",
+	COMPACTION: "compaction",
 	LITE: "lite",
 	MEDIUM: "medium",
 	FULL: "full",
 	CLEANUP: "cleanup",
 } as const
 
-// Fusion process type each filter selects: its `type` param takes one type, and leaving it
-// out returns every run.
+// Fusion process types each filter selects: its `type` param takes one type or a
+// comma-separated list, and leaving it out returns every run.
 export const RUN_TYPE_FILTER_PROCESS_TYPES: Record<
 	RunTypeFilter,
 	string | undefined
 > = {
 	[RUN_TYPE_FILTER.ALL]: undefined,
+	[RUN_TYPE_FILTER.COMPACTION]: [
+		RUN_TYPE.MINOR,
+		RUN_TYPE.MAJOR,
+		RUN_TYPE.FULL,
+	].join(","),
 	[RUN_TYPE_FILTER.LITE]: RUN_TYPE.MINOR,
 	[RUN_TYPE_FILTER.MEDIUM]: RUN_TYPE.MAJOR,
 	[RUN_TYPE_FILTER.FULL]: RUN_TYPE.FULL,
@@ -68,6 +74,7 @@ export const RUN_TYPE_FILTER_OPTIONS: Array<{
 	label: string
 }> = [
 	{ key: RUN_TYPE_FILTER.ALL, label: "All Types" },
+	{ key: RUN_TYPE_FILTER.COMPACTION, label: "Compaction" },
 	{ key: RUN_TYPE_FILTER.LITE, label: RUN_TYPE_LABEL.LITE },
 	{ key: RUN_TYPE_FILTER.MEDIUM, label: RUN_TYPE_LABEL.MEDIUM },
 	{ key: RUN_TYPE_FILTER.FULL, label: RUN_TYPE_LABEL.FULL },
@@ -123,6 +130,7 @@ export const DEFAULT_TABLE_SORT: { sort: TableSortKey; order: SortOrder } = {
 export const TABLE_LIST_QUERY_PARAM = {
 	SEARCH: "search",
 	CATALOG: "catalog",
+	DATABASE: "database",
 	STATUS: "status",
 	OPTIMIZATION: "optimization",
 	SOURCE: "source",
@@ -130,6 +138,9 @@ export const TABLE_LIST_QUERY_PARAM = {
 	ORDER: "order",
 	PAGE: "page",
 } as const
+
+// The Tables list's last query string, so a table page's Back link returns to that view.
+export const TABLE_LIST_SEARCH_SESSION_KEY = "maintenance_tables_list_search"
 
 // Tiers the Status dropdown offers; a table not checked yet has no tier to filter by.
 export const TABLE_STATUS_FILTER_OPTIONS: Array<{

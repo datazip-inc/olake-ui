@@ -42,14 +42,6 @@ export interface FusionTableHealth {
 	table: FusionHealthTableTotals | null
 }
 
-export interface RefreshTableHealthApiResponse {
-	result?: {
-		// true when the check outlived the wait; the stored health is unchanged
-		refreshing: boolean
-		health: FusionTableHealth | null
-	}
-}
-
 export interface FusionHealthLimits {
 	warningLimit: number | null
 	criticalLimit: number | null
@@ -136,8 +128,8 @@ export interface HealthHistory {
 }
 
 export interface RefreshTableHealthResult {
-	// true when Fusion is still checking and the shown health is unchanged
-	refreshing: boolean
+	// true when Fusion's check outlived its wait: the health shown is still the earlier one
+	stillChecking: boolean
 }
 
 // Colour of one part of a change note: a tier, a plain change, or nothing to notice.

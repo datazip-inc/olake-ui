@@ -4,12 +4,12 @@ import { useSearchParams } from "react-router"
 
 import { PageErrorState } from "@/common/components"
 import { ErrorLogsModal } from "@/common/components/modals"
-import { notificationService } from "@/core/notifications"
 
 import {
 	DEFAULT_TABLE_CONFIG_FORM,
 	MAINTENANCE_TAB,
 	MAINTENANCE_TAB_DESCRIPTION,
+	OPTIMIZE_SCHEDULES,
 	TABLE_DETAIL_QUERY_PARAM,
 } from "../../constants"
 import { useTableDetails, useUpdateTableConfig } from "../../hooks"
@@ -19,11 +19,13 @@ import type {
 	TableRef,
 } from "../../types"
 import {
+	getNextRunsAcross,
 	isTableConfigFormValid,
 	mapTableConfigFormToApiRequest,
 	type TableConfigHalves,
 } from "../../utils"
 import CleanupTabContent from "../modals/CleanupTabContent"
+import ConfigurationSuccessModal from "../modals/ConfigurationSuccessModal"
 import OptimizeTabContent from "../modals/OptimizeTabContent"
 import SectionBanner from "../SectionBanner"
 
@@ -69,6 +71,11 @@ const ConfigurationTab: React.FC<Props> = ({ table }) => {
 	// Fusion stores a value differently from how it was sent.
 	const loadedRef = useRef<TableConfigFormModel | null>(null)
 	const [errorLogs, setErrorLogs] = useState<string[] | null>(null)
+	// Next runs of the saved schedules, shown once a save succeeds.
+	const [savedRuns, setSavedRuns] = useState<{
+		optimizeRuns: string[]
+		cleanupRuns: string[]
+	} | null>(null)
 
 	const {
 		data: saved,
@@ -145,7 +152,17 @@ const ConfigurationTab: React.FC<Props> = ({ table }) => {
 			onSuccess: result => {
 				if (result.success) {
 					loadedRef.current = submitted
-					notificationService.success("Configuration saved")
+					const { optimize, cleanup } = submitted
+					setSavedRuns({
+						optimizeRuns: optimize.optimizationEnabled
+							? getNextRunsAcross(
+									OPTIMIZE_SCHEDULES.map(schedule => optimize[schedule.key]),
+								)
+							: [],
+						cleanupRuns: cleanup.expireSnapshots
+							? getNextRunsAcross([cleanup.cron])
+							: [],
+					})
 					return
 				}
 				setErrorLogs(result.logs ?? (result.message ? [result.message] : []))
@@ -207,6 +224,13 @@ const ConfigurationTab: React.FC<Props> = ({ table }) => {
 					</span>
 				)}
 			</div>
+
+			<ConfigurationSuccessModal
+				open={savedRuns !== null}
+				onClose={() => setSavedRuns(null)}
+				optimizeRuns={savedRuns?.optimizeRuns}
+				cleanupRuns={savedRuns?.cleanupRuns}
+			/>
 
 			<ErrorLogsModal
 				open={errorLogs !== null}

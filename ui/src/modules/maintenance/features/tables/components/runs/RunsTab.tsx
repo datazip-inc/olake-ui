@@ -12,7 +12,7 @@ import { DataTable, TruncatedText } from "@/common/components"
 import type { ColumnDef } from "@/common/components"
 import { formatUtcDayTime } from "@/modules/maintenance/common/utils"
 
-import RunImpactPanel from "./RunImpactPanel"
+import RunExpandedRow from "./RunExpandedRow"
 import {
 	RUN_LOGS_TYPE_QUERY_PARAM,
 	RUN_STATUS,
@@ -299,7 +299,7 @@ const RunsTab: React.FC<Props> = ({ table }) => {
 					</div>
 				)}
 				<span className="text-xs leading-5 text-olake-text-tertiary">
-					Last {RUNS_RANGE_DAYS} days · click a run for its impact
+					Last {RUNS_RANGE_DAYS} days · click a run for its details
 				</span>
 			</div>
 
@@ -310,18 +310,18 @@ const RunsTab: React.FC<Props> = ({ table }) => {
 				loading={isPending}
 				className={isFetching && !isPending ? "opacity-60" : undefined}
 				minWidth={1040}
-				// Only runs that did something have an impact to show.
+				// Only a successful run expands: it is the one with an impact and run details.
+				isRowClickable={row => row.status === RUN_STATUS.SUCCESS}
 				onRowClick={row =>
-					row.impact.length > 0 &&
 					setExpandedRunId(current => (current === row.id ? null : row.id))
 				}
-				// A deep-linked run with no impact has nothing to expand into.
 				expandedRowKey={
-					runs.some(run => run.id === expandedRunId && run.impact.length > 0)
-						? expandedRunId
-						: null
+					runs.find(
+						run =>
+							run.id === expandedRunId && run.status === RUN_STATUS.SUCCESS,
+					)?.id ?? null
 				}
-				renderExpandedRow={row => <RunImpactPanel items={row.impact} />}
+				renderExpandedRow={row => <RunExpandedRow run={row} />}
 				pagination={
 					openedRunId
 						? undefined

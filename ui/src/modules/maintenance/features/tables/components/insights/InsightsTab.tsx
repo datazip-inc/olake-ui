@@ -44,7 +44,7 @@ const InsightsTab: React.FC<Props> = ({
 	// Both refresh buttons run the same check: the score and the metrics come from it.
 	const handleRefresh = () =>
 		refreshHealth(undefined, {
-			onSuccess: result => setStillChecking(result.refreshing),
+			onSuccess: result => setStillChecking(result.stillChecking),
 		})
 
 	if (isError) {

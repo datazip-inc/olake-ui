@@ -21,6 +21,17 @@ export const mapTableConfigFormToApiRequest = (
 	...(include.cleanup ? mapCleanupConfigToApiRequest(cleanup) : {}),
 })
 
+// The halves a bulk edit writes: each one the user touched or that is switched on, so an
+// enabled section's shown values apply unchanged. An untouched, switched-off half is left out
+// and each table keeps its own.
+export const getBulkConfigHalves = (
+	{ optimize, cleanup }: TableConfigFormModel,
+	touched: TableConfigHalves,
+): TableConfigHalves => ({
+	optimize: touched.optimize || optimize.optimizationEnabled,
+	cleanup: touched.cleanup || cleanup.expireSnapshots,
+})
+
 // Every field of an included half is validated whichever way its switch points: the save
 // writes all of them, and Fusion rejects a bad cron or a min-count under its floor.
 // A half that is left out is not checked, so its errors never block saving the other.

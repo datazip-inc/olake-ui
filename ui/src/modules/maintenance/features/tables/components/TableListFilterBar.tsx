@@ -18,6 +18,11 @@ type Props = {
 	isCatalogsPending: boolean
 	catalogs: string[]
 	onCatalogsChange: (catalogs: string[]) => void
+	// Databases of the chosen catalogs, or of every catalog when none is chosen.
+	databaseOptions: string[]
+	isDatabasesPending: boolean
+	databases: string[]
+	onDatabasesChange: (databases: string[]) => void
 	statuses: HealthStatus[]
 	onStatusesChange: (statuses: HealthStatus[]) => void
 	optimization: boolean | undefined
@@ -52,6 +57,10 @@ const TableListFilterBar: React.FC<Props> = ({
 	isCatalogsPending,
 	catalogs,
 	onCatalogsChange,
+	databaseOptions,
+	isDatabasesPending,
+	databases,
+	onDatabasesChange,
 	statuses,
 	onStatusesChange,
 	optimization,
@@ -113,6 +122,18 @@ const TableListFilterBar: React.FC<Props> = ({
 				options={catalogOptions.map(name => ({ label: name, value: name }))}
 				loading={isCatalogsPending}
 				placeholder="All Catalogs"
+				maxTagCount="responsive"
+				allowClear
+				className="w-48 shrink-0"
+			/>
+
+			<Select
+				mode="multiple"
+				value={databases}
+				onChange={onDatabasesChange}
+				options={databaseOptions.map(name => ({ label: name, value: name }))}
+				loading={isDatabasesPending}
+				placeholder="All Databases"
 				maxTagCount="responsive"
 				allowClear
 				className="w-48 shrink-0"

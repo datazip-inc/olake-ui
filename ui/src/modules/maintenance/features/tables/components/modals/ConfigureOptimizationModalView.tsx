@@ -20,6 +20,7 @@ import type {
 	UpdateTableConfigApiRequest,
 } from "../../types"
 import {
+	getBulkConfigHalves,
 	getNextRunsAcross,
 	isTableConfigFormValid,
 	mapTableConfigFormToApiRequest,
@@ -53,7 +54,7 @@ enum ActiveOptimizationModalState {
 const NOTHING_TOUCHED: TableConfigHalves = { optimize: false, cleanup: false }
 
 // Writes one form to many tables. The form starts from defaults, so only the halves the user
-// changed are written: the other half keeps each table's own settings.
+// changed or switched on are written: the other half keeps each table's own settings.
 const ConfigureOptimizationModalView: React.FC<
 	ConfigureOptimizationModalViewProps
 > = ({
@@ -88,13 +89,14 @@ const ConfigureOptimizationModalView: React.FC<
 	}, [open])
 
 	const { optimize, cleanup } = form
-	const isTouched = touched.optimize || touched.cleanup
+	const included = getBulkConfigHalves(form, touched)
+	const isIncluded = included.optimize || included.cleanup
 
 	// One save for both tabs: every property goes out in a single ALTER TABLE batch.
 	const handleSave = () => {
 		const payload: UpdateTableConfigApiRequest = mapTableConfigFormToApiRequest(
 			form,
-			touched,
+			included,
 		)
 
 		onSave(payload, {
@@ -116,15 +118,15 @@ const ConfigureOptimizationModalView: React.FC<
 		schedule => optimize[schedule.key],
 	)
 	const saveBlockedReason =
-		disableSaveReason ?? (isTouched ? undefined : "Change a setting to save")
-	const canSave = !saveBlockedReason && isTableConfigFormValid(form, touched)
+		disableSaveReason ?? (isIncluded ? undefined : "Change a setting to save")
+	const canSave = !saveBlockedReason && isTableConfigFormValid(form, included)
 
-	const optimizeRuns = touched.optimize
+	const optimizeRuns = included.optimize
 		? optimize.optimizationEnabled
 			? getNextRunsAcross(compactionCrons)
 			: []
 		: undefined
-	const cleanupRuns = touched.cleanup
+	const cleanupRuns = included.cleanup
 		? cleanup.expireSnapshots
 			? getNextRunsAcross([cleanup.cron])
 			: []

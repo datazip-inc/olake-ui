@@ -11,7 +11,6 @@ import type {
 	GetTableRunsApiResponse,
 	GetTableSnapshotsApiResponse,
 	HistoryRangeDays,
-	RefreshTableHealthApiResponse,
 	TableDetailsApiResponse,
 	TableFilesQuery,
 	TableListQuery,
@@ -33,6 +32,7 @@ export const tableService = {
 	getTableList: async ({
 		search,
 		catalogs,
+		databases,
 		statuses,
 		optimizing,
 		source,
@@ -50,6 +50,7 @@ export const tableService = {
 		})
 		if (search) searchParams.set("search", search)
 		if (catalogs?.length) searchParams.set("catalog", catalogs.join(","))
+		if (databases?.length) searchParams.set("db", databases.join(","))
 		if (statuses?.length) searchParams.set("status", statuses.join(","))
 		if (optimizing !== undefined) {
 			searchParams.set("optimizing", String(optimizing))
@@ -88,14 +89,16 @@ export const tableService = {
 		return response.data
 	},
 
-	// Checks the table now. Fusion answers with the new health, or `refreshing` when the check is still running.
-	refreshTableHealth: async (
+	// Refreshes the table now: Fusion reloads its settings, checks its health (waiting up to 10 s)
+	// and answers with the same payload as /details. When the check is still running, the health in
+	// the answer is the one stored before.
+	refreshTable: async (
 		catalog: string,
 		database: string,
 		tableName: string,
 	) => {
-		const response = await api.post<RefreshTableHealthApiResponse>(
-			`${API_CONFIG.ENDPOINTS.OPT.TABLE(catalog, database, tableName)}/health/refresh`,
+		const response = await api.post<TableDetailsApiResponse>(
+			`${API_CONFIG.ENDPOINTS.OPT.TABLE(catalog, database, tableName)}/refresh`,
 			undefined,
 			{ timeout: HEALTH_REFRESH_TIMEOUT_MS },
 		)
@@ -159,7 +162,7 @@ export const tableService = {
 			searchParams.set("status", status)
 		}
 		// Fusion lists compaction and snapshot-expiry runs together; `type` narrows the list
-		// to one process type.
+		// to one process type or a comma-separated list of them (MINOR,MAJOR,FULL).
 		if (runType) {
 			searchParams.set("type", runType)
 		}

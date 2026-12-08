@@ -1,3 +1,4 @@
+export { default as CatalogNotAvailableModal } from "./modals/CatalogNotAvailableModal"
 export { default as ConfigurationSuccessModal } from "./modals/ConfigurationSuccessModal"
 export { default as ConfigureOptimizationModalBulk } from "./modals/ConfigureOptimizationModalBulk"
 export { default as FeatureToggleRow } from "./FeatureToggleRow"

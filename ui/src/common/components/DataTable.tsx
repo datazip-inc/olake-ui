@@ -71,6 +71,9 @@ export type DataTableProps<TRow> = {
 	/** Makes every row clickable. Controls inside a cell must stop the click from bubbling. */
 	onRowClick?: (row: TRow) => void
 
+	/** Limits onRowClick to the rows it returns true for. Defaults to every row. */
+	isRowClickable?: (row: TRow) => boolean
+
 	/** Key of the row whose expanded panel is open. Used together with renderExpandedRow. */
 	expandedRowKey?: string | null
 
@@ -210,6 +213,7 @@ function DataTable<TRow>({
 	onSelectionChange,
 	minWidth = 720,
 	onRowClick,
+	isRowClickable,
 	expandedRowKey,
 	renderExpandedRow,
 }: DataTableProps<TRow>) {
@@ -311,6 +315,8 @@ function DataTable<TRow>({
 						rows.map(row => {
 							const key = rowKey(row)
 							const isExpanded = !!renderExpandedRow && expandedRowKey === key
+							const isClickable =
+								!!onRowClick && (isRowClickable?.(row) ?? true)
 							return (
 								<Fragment key={key}>
 									<div
@@ -319,10 +325,10 @@ function DataTable<TRow>({
 											isExpanded
 												? "bg-olake-surface-subtle"
 												: "hover:bg-olake-surface-subtle/50",
-											onRowClick && "cursor-pointer",
+											isClickable && "cursor-pointer",
 										)}
 										style={{ ...gridStyle, minWidth }}
-										onClick={onRowClick ? () => onRowClick(row) : undefined}
+										onClick={isClickable ? () => onRowClick?.(row) : undefined}
 									>
 										{checkboxSelection && (
 											<div onClick={e => e.stopPropagation()}>

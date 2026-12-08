@@ -141,6 +141,7 @@ var (
 	// api paths
 	OptPathCatalogs           = "/api/ams/v1/catalogs"
 	OptPathCatalogDetail      = "/api/ams/v1/catalogs/%s"
+	OptPathTableRefresh       = "/api/ams/v1/tables/catalogs/%s/dbs/%s/tables/%s/refresh"
 	OptPathTerminalExecute    = "/api/ams/v1/terminal/catalogs/%s/execute"
 	OptPathTerminalLogs       = "/api/ams/v1/terminal/%s/logs"
 	OptPathTelemetryInstallID = "/api/ams/v1/telemetry/install-id"

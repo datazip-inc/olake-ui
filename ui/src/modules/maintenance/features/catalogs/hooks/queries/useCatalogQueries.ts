@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query"
+import { useQueries, useQuery } from "@tanstack/react-query"
 
 import { catalogKeys } from "../../constants"
 import { catalogService } from "../../services"
@@ -35,6 +35,24 @@ export const useCatalogDatabases = (catalogName: string) => {
 		refetchOnWindowFocus: false,
 		select: data =>
 			(data.result ?? []).slice().sort((a, b) => a.localeCompare(b)),
+	})
+}
+
+// Databases of several catalogs as one sorted list without duplicates. Each catalog is the same
+// query as useCatalogDatabases, so the two share a cache.
+export const useCatalogsDatabases = (catalogNames: string[]) => {
+	return useQueries({
+		queries: catalogNames.map(catalogName => ({
+			queryKey: catalogKeys.databases(catalogName),
+			queryFn: () => catalogService.getCatalogDatabases(catalogName),
+			refetchOnWindowFocus: false,
+		})),
+		combine: results => ({
+			databases: [
+				...new Set(results.flatMap(result => result.data?.result ?? [])),
+			].sort((a, b) => a.localeCompare(b)),
+			isPending: results.some(result => result.isPending),
+		}),
 	})
 }
 

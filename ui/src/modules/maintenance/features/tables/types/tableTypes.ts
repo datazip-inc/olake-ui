@@ -95,6 +95,18 @@ export interface FusionRun {
 	// Health and table totals around the run; null for runs that committed nothing.
 	before?: FusionRunTotals | null
 	after?: FusionRunTotals | null
+	// Files the run read and wrote; all zero for runs that rewrote nothing.
+	inputFiles?: FusionRunFiles | null
+	outputFiles?: FusionRunFiles | null
+	successTasks?: number
+	totalTasks?: number
+}
+
+export interface FusionRunFiles {
+	fileCnt: number
+	// Bytes
+	totalSize: number
+	averageSize: number
 }
 
 export interface FusionRunTotals {
@@ -186,6 +198,8 @@ export interface Table extends TableRef {
 export interface TableListQuery {
 	search?: string
 	catalogs?: string[]
+	// Exact database (namespace) names; they apply across the chosen catalogs.
+	databases?: string[]
 	statuses?: HealthStatus[]
 	// Compaction on or off; undefined means both.
 	optimizing?: boolean
@@ -198,7 +212,8 @@ export interface TableListQuery {
 	includeProblems?: boolean
 }
 
-// One figure of a run's impact: a table total before and after it, or a single count.
+// One figure of a run: a value before and after it (a table total, or input → output),
+// or a single value.
 export interface RunImpactItem {
 	label: string
 	before?: string
@@ -213,6 +228,7 @@ export interface TableRun {
 	type: RunTypeLabel
 	startTime: number
 	duration: string
+	// First line of a failed run's reason, for the status tooltip.
 	failReason?: string
 	skipReason?: string
 	scoreBefore: number | null
@@ -220,6 +236,8 @@ export interface TableRun {
 	// Snapshot the run committed; undefined when it committed nothing.
 	snapshotId?: string
 	impact: RunImpactItem[]
+	// What the run itself read, wrote and reported: files, tasks and Fusion's summary.
+	details: RunImpactItem[]
 }
 
 export interface TableConfigApiModel {
@@ -294,7 +312,7 @@ export interface TableRunsQuery {
 	page: number
 	pageSize: number
 	status?: string
-	// Fusion `type` filter: one process type; undefined means every run.
+	// Fusion `type` filter: one process type or a comma-separated list; undefined means every run.
 	runType?: string
 	// Only runs started in the last N days.
 	days?: number

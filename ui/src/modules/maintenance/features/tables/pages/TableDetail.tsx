@@ -1,6 +1,6 @@
-import { TableIcon } from "@phosphor-icons/react"
+import { ArrowLeftIcon, TableIcon } from "@phosphor-icons/react"
 import { Tabs } from "antd"
-import { useParams, useSearchParams } from "react-router"
+import { Link, useParams, useSearchParams } from "react-router"
 
 import { PageErrorState, Tag, TruncatedText } from "@/common/components"
 import { ErrorLogsModal } from "@/common/components/modals"
@@ -19,6 +19,7 @@ import {
 	TABLE_DETAIL_QUERY_PARAM,
 	TABLE_DETAIL_TAB,
 	TABLE_DETAIL_TAB_ITEMS,
+	TABLE_LIST_SEARCH_SESSION_KEY,
 } from "../constants"
 import { useMaintenanceToggle, useTableDetails } from "../hooks"
 import type { TableDetailTabKey, TableRef } from "../types"
@@ -51,6 +52,12 @@ const TableDetail: React.FC = () => {
 	} = useTableDetails(table.catalog, table.database, table.name)
 	const maintenance = useMaintenanceToggle()
 
+	// Back returns to the Tables list as it was last shown: its filters, sort and page.
+	const listSearch = sessionStorage.getItem(TABLE_LIST_SEARCH_SESSION_KEY)
+	const listPath = listSearch
+		? `/maintenance/tables?${listSearch}`
+		: "/maintenance/tables"
+
 	// Opens a tab with only the params it is given; each tab's own params start clean.
 	const openTab = (tab: TableDetailTabKey, params?: Record<string, string>) =>
 		setSearchParams({
@@ -75,6 +82,16 @@ const TableDetail: React.FC = () => {
 	return (
 		<div className="flex min-h-full flex-col bg-white">
 			<div className="flex flex-col gap-1 px-6 pt-6">
+				<Link
+					to={listPath}
+					className="mb-1 flex w-fit items-center gap-1 text-sm leading-[22px] text-olake-text-secondary hover:text-olake-text"
+				>
+					<ArrowLeftIcon
+						size={14}
+						className="shrink-0"
+					/>
+					Back to Tables
+				</Link>
 				<div className="flex min-w-0 items-center gap-2">
 					<h1 className="min-w-0 text-xl font-medium leading-7 text-olake-heading-strong">
 						<TruncatedText text={table.name} />

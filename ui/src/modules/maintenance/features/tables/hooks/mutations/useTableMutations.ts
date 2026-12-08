@@ -25,7 +25,8 @@ import {
 } from "../../utils"
 
 // Config writes change the lists, the table's /details and the Overview's counts, not its
-// health history, files or snapshots, so only those are refetched.
+// health history, files or snapshots, so only those are refetched. The server has Fusion refresh
+// each table before it answers the save, so the refetched lists already show the new state.
 const useInvalidateAfterConfigWrite = () => {
 	const queryClient = useQueryClient()
 	return (tables: TableRef[]) => {
@@ -186,8 +187,8 @@ export const useCancelTableRun = () => {
 	})
 }
 
-// Checks the table's health now. The new health replaces the cached /details section, so
-// no second /details call is made; the history is fetched again since it gained a point.
+// Refreshes the table now. Fusion answers with the table's /details, which replaces the cached
+// one, so no second /details call is made; the history is fetched again since it gained a point.
 export const useRefreshTableHealth = (
 	catalog: string,
 	database: string,
@@ -197,23 +198,26 @@ export const useRefreshTableHealth = (
 
 	return useMutation({
 		mutationFn: async (): Promise<RefreshTableHealthResult> => {
-			const response = await tableService.refreshTableHealth(
+			const detailsKey = tableKeys.details(catalog, database, tableName)
+			const checkedBefore =
+				queryClient.getQueryData<TableDetailsApiResponse>(detailsKey)?.result
+					?.health?.checkedAt
+			const response = await tableService.refreshTable(
 				catalog,
 				database,
 				tableName,
 			)
-			const health = response.result?.health
-			if (response.result?.refreshing || !health) return { refreshing: true }
+			queryClient.setQueryData<TableDetailsApiResponse>(detailsKey, response)
 
-			queryClient.setQueryData<TableDetailsApiResponse>(
-				tableKeys.details(catalog, database, tableName),
-				details =>
-					details && { ...details, result: { ...details.result, health } },
-			)
+			// A check that outlives Fusion's wait leaves the stored health, with its old checkedAt.
+			const checkedAfter = response.result?.health?.checkedAt
+			if (checkedAfter != null && checkedAfter === checkedBefore) {
+				return { stillChecking: true }
+			}
 			void queryClient.invalidateQueries({
 				queryKey: tableKeys.healthHistories(catalog, database, tableName),
 			})
-			return { refreshing: false }
+			return { stillChecking: false }
 		},
 	})
 }
