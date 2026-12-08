@@ -97,9 +97,6 @@ func RegisterRoutes(engine *gin.Engine, h *handlers.Handler) {
 
 		// terminal: cron, enable/disable optimization
 		opt.PUT("/:catalog/:database/tables/config", optHandler.SetProperties)
-
-		// tables: view
-		opt.GET("/:catalog/:database/tables", optHandler.GetTablesWithDetails)
 	}
 }
 

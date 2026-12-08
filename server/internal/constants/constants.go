@@ -137,18 +137,13 @@ var (
 	ConfOptimizationUsername = "USERNAME"
 	ConfOptimizationPassword = "PASSWORD"
 	ConfOptimizationGroup    = "OPTIMIZATION_GROUP"
-	// serves the optimization module from in-process temp data instead of Fusion (dev only)
-	ConfOptimizationMock = "OPTIMIZATION_MOCK"
 
 	// api paths
-	OptPathCatalogs                 = "/api/ams/v1/catalogs"
-	OptPathCatalogDetail            = "/api/ams/v1/catalogs/%s"
-	OptPathCatalogTables            = "/api/ams/v1/catalogs/%s/databases/%s/tables"
-	OptPathTableDetails             = "/api/ams/v1/tables/catalogs/%s/dbs/%s/tables/%s/details"
-	OptPathTableOptimizingProcesses = "/api/ams/v1/tables/catalogs/%s/dbs/%s/tables/%s/optimizing-processes"
-	OptPathTerminalExecute          = "/api/ams/v1/terminal/catalogs/%s/execute"
-	OptPathTerminalLogs             = "/api/ams/v1/terminal/%s/logs"
-	OptPathTelemetryInstallID       = "/api/ams/v1/telemetry/install-id"
+	OptPathCatalogs           = "/api/ams/v1/catalogs"
+	OptPathCatalogDetail      = "/api/ams/v1/catalogs/%s"
+	OptPathTerminalExecute    = "/api/ams/v1/terminal/catalogs/%s/execute"
+	OptPathTerminalLogs       = "/api/ams/v1/terminal/%s/logs"
+	OptPathTelemetryInstallID = "/api/ams/v1/telemetry/install-id"
 
 	// others
 	OptMaxTimeout         = 10 * time.Minute
@@ -165,11 +160,6 @@ var (
 	OptSnapshotKeepDuration  = "snapshot.keep.duration"
 	OptSnapshotKeepMinCount  = "snapshot.keep.min-count"
 	OptSQLCommand            = "ALTER TABLE %s.%s SET TBLPROPERTIES (%s)"
-	// Fusion optimizing process types: the three compaction levels and snapshot expiry.
-	OptProcessTypeMinor  = "MINOR"
-	OptProcessTypeMajor  = "MAJOR"
-	OptProcessTypeFull   = "FULL"
-	OptProcessTypeExpiry = "EXPIRY"
 	// properties
 	OptCreatedAt        = "created-at"
 	OptCacheEnabled     = "cache-enabled"
@@ -235,7 +225,6 @@ func Init() {
 	viper.SetDefault("BASE_URL", fmt.Sprintf("%s:%v", viper.GetString("BASE_HOST"), viper.GetString("PORT")))
 	viper.SetDefault(FrontendIndexPath, "/opt/frontend/dist/index.html")
 	viper.SetDefault(ConfEnableOptimization, false)
-	viper.SetDefault(ConfOptimizationMock, false)
 
 	checkForRequiredVariables()
 

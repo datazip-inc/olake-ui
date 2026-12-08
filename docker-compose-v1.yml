@@ -27,8 +27,6 @@ x-envs:
     OLAKE_SECRET_KEY: *encryptionKey
     PERSISTENT_DIR: *hostPersistencePath
     ENABLE_OPTIMIZATION: ${ENABLE_OPTIMIZATION:-false}
-    # Dev only: serve the maintenance module from in-process mock data instead of Fusion.
-    OPTIMIZATION_MOCK: ${OPTIMIZATION_MOCK:-false}
     # S3 log file storage — uncomment and fill values below to enable
     # OLAKE_STORAGE_MODE: s3
     # OLAKE_S3_BUCKET: ""

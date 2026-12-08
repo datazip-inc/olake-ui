@@ -280,34 +280,6 @@ type OptimizationResponse struct {
 	Result  json.RawMessage `json:"result"`
 }
 
-// TablesResponse represents tables with full details for a specific catalog/database
-type TablesResponse struct {
-	Catalog  string      `json:"catalog"`
-	Database string      `json:"database"`
-	Tables   []TableInfo `json:"tables"`
-}
-
-type TableInfo struct {
-	Name         string            `json:"name"`
-	TotalSize    string            `json:"totalSize"`
-	OLakeCreated bool              `json:"olake_created"`
-	Major        *OptimizationInfo `json:"major"`
-	Minor        *OptimizationInfo `json:"minor"`
-	Full         *OptimizationInfo `json:"full"`
-	// Expiry is the latest snapshot-expiry (cleanup) run, nil when none ran yet.
-	Expiry  *OptimizationInfo `json:"expiry"`
-	Enabled bool              `json:"enabled"`
-	// SnapshotExpiryEnabled mirrors Fusion: snapshot-expire.enabled when set, else whether a cron is set.
-	SnapshotExpiryEnabled bool `json:"snapshot_expiry_enabled"`
-	HealthScore           int  `json:"healthScore,omitempty"`
-}
-
-type OptimizationInfo struct {
-	FinishTime int64  `json:"finish_time,omitempty"`
-	Status     string `json:"status,omitempty"`
-	RunID      string `json:"runID,omitempty"`
-}
-
 // TableProperties represents the response from setting table properties
 type TableProperties struct {
 	SessionID string   `json:"sessionId"`
