@@ -61,7 +61,7 @@ var ReleaseSources = []GithubReleaseSource{
 	{Type: ReleaseOlakeUI, Repo: "olake-ui", OnlyNewerReleases: true},
 	{Type: ReleaseWorker, Repo: "olake-helm", OnlyNewerReleases: true},
 	{Type: ReleaseOlakeHelm, Repo: "olake-helm"},
-	{Type: ReleaseOlake, Repo: "olake", OnlyNewerReleases: true},
+	{Type: ReleaseOlake, Repo: "olake-go", OnlyNewerReleases: true},
 	// OLake Fusion releases are listed in full: the version of the deployed Fusion
 	// instance is not known to this handler, so no newer-release filtering applies.
 	{Type: ReleaseOlakeFusion, Repo: "olake-fusion"},

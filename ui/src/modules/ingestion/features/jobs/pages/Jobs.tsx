@@ -85,10 +85,6 @@ const Jobs: React.FC = () => {
 
 	const handlePauseJob = async (id: string, checked: boolean) => {
 		await activateJob({ jobId: id, activate: !checked })
-		// checked = job was active, so this click paused it
-		if (checked) {
-			trackEvent(AnalyticsEvent.JobPaused, { job_id: id })
-		}
 	}
 
 	// cancels the running job
