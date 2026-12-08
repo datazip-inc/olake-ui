@@ -21,5 +21,16 @@ curl -s -b cookies.txt -H "X-OLAKE-AI-AGENT-NAME: claude-code" -H "Content-Type:
 - Running OLake Go containers yourself, without the UI: pass `-e IS_AI_AGENT=true` instead, see
   https://github.com/datazip-inc/olake/blob/master/AGENTS.md.
 
-API reference: [api-contract.md](api-contract.md). Agent skills that do this for you:
-https://github.com/datazip-inc/ai-skills
+API reference: [api-contract.md](api-contract.md).
+
+## Agent skills
+
+Before you deploy or use OLake UI for a user, load the matching skill from the `olake-ui` plugin in
+https://github.com/datazip-inc/ai-skills.
+
+- `olake-ui-deploy`: install, configure, upgrade or tear down the stack with docker compose.
+- `olake-ui-manage`: sources, destinations, jobs, syncs and run logs, in the UI or the API.
+- `olake-ui-gitops`: manage sources, destinations and jobs as code with GitOps.
+- `olake-e2e-test` (`olake-dev` plugin): test a change to this repo end to end.
+
+Install: `/plugin marketplace add datazip-inc/ai-skills`, then `/plugin install olake-ui@olake-ai-skills`.
