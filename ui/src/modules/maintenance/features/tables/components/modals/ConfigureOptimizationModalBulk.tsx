@@ -18,17 +18,18 @@ import {
 import { useBulkUpdateTablesConfig } from "../../hooks"
 import type {
 	MaintenanceTabKey,
+	TableConfigField,
 	TableConfigFormModel,
 	TableRef,
 } from "../../types"
 import {
+	getBulkConfigFields,
+	getChangedConfigFields,
 	getConfigResultLogs,
-	getBulkConfigHalves,
 	getNextRunsAfterSave,
+	getTableConfigError,
 	getTableId,
-	isTableConfigFormValid,
 	mapTableConfigFormToApiRequest,
-	type TableConfigHalves,
 } from "../../utils"
 import SectionBanner from "../SectionBanner"
 
@@ -103,7 +104,7 @@ const SelectedTablesHeader: React.FC<{
 			{tables.length < MIN_BULK_TABLES && (
 				<p className="mt-2 flex items-center gap-1 text-xs leading-5 text-olake-text-secondary">
 					<WarningIcon className="size-3.5 shrink-0" />
-					Select 2 or more tables to enable bulk configure.
+					Select {MIN_BULK_TABLES} or more tables to enable bulk configure.
 				</p>
 			)}
 		</div>
@@ -126,10 +127,10 @@ enum ActiveOptimizationModalState {
 	ERROR_LOGS = "error-logs",
 }
 
-const NOTHING_TOUCHED: TableConfigHalves = { optimize: false, cleanup: false }
-
-// Writes one form to many tables. The form starts from defaults, so only the halves the user
-// changed or switched on are written: the other half keeps each table's own settings.
+// Writes one form to many tables. The form starts from defaults, so a value that differs from
+// the default is not the same as a value the user chose (switching a feature off on many tables
+// is one). The save therefore writes the fields the user touched, plus every field of a half
+// that is switched on; every other field keeps each table's own value.
 const ConfigureOptimizationModalBulk: React.FC<
 	ConfigureOptimizationModalBulkProps
 > = ({ open, onClose, onSaved, tables, onRemoveTable }) => {
@@ -140,7 +141,8 @@ const ConfigureOptimizationModalBulk: React.FC<
 	const [form, setForm] = useState<TableConfigFormModel>(
 		DEFAULT_TABLE_CONFIG_FORM,
 	)
-	const [touched, setTouched] = useState<TableConfigHalves>(NOTHING_TOUCHED)
+	// The request fields the user changed at any point, also when changed back since.
+	const [touched, setTouched] = useState<TableConfigField[]>([])
 	const [activeModal, setActiveModal] =
 		useState<ActiveOptimizationModalState | null>(null)
 	const [errorLogs, setErrorLogs] = useState<string[]>([])
@@ -152,7 +154,7 @@ const ConfigureOptimizationModalBulk: React.FC<
 			setActiveModal(null)
 			setErrorLogs([])
 			setForm(DEFAULT_TABLE_CONFIG_FORM)
-			setTouched(NOTHING_TOUCHED)
+			setTouched([])
 		}
 	}, [open])
 
@@ -163,13 +165,23 @@ const ConfigureOptimizationModalBulk: React.FC<
 	}, [open, tables.length, onClose])
 
 	const { optimize, cleanup } = form
-	const included = getBulkConfigHalves(form, touched)
-	const isIncluded = included.optimize || included.cleanup
+	const fields = getBulkConfigFields(form, touched)
+	const configError = getTableConfigError(form, fields)
 
-	// One save for both tabs: every property goes out in a single ALTER TABLE batch.
+	// Every change marks the fields it changed as touched.
+	const handleChange = (next: TableConfigFormModel) => {
+		const changed = getChangedConfigFields(form, next)
+		setTouched(prev => [
+			...prev,
+			...changed.filter(field => !prev.includes(field)),
+		])
+		setForm(next)
+	}
+
+	// One save for both tabs: every written property goes out in a single ALTER TABLE batch.
 	const handleSave = () =>
 		mutate(
-			{ tables, config: mapTableConfigFormToApiRequest(form, included) },
+			{ tables, config: mapTableConfigFormToApiRequest(form, fields) },
 			{
 				onSuccess: result => {
 					if (result.success) {
@@ -190,13 +202,12 @@ const ConfigureOptimizationModalBulk: React.FC<
 
 	const saveBlockedReason =
 		tables.length < MIN_BULK_TABLES
-			? "Select at least 2 tables to save"
-			: isIncluded
-				? undefined
-				: "Change a setting to save"
-	const canSave = !saveBlockedReason && isTableConfigFormValid(form, included)
+			? `Select at least ${MIN_BULK_TABLES} tables to save`
+			: fields.length === 0
+				? "Change a setting to save"
+				: configError?.message
 
-	const nextRuns = getNextRunsAfterSave(form, included)
+	const nextRuns = getNextRunsAfterSave(form, fields)
 
 	return (
 		<>
@@ -239,18 +250,14 @@ const ConfigureOptimizationModalBulk: React.FC<
 						{activeTab === MAINTENANCE_TAB.OPTIMIZE ? (
 							<OptimizeTabContent
 								value={optimize}
-								onChange={next => {
-									setTouched(prev => ({ ...prev, optimize: true }))
-									setForm(prev => ({ ...prev, optimize: next }))
-								}}
+								errorField={configError?.field}
+								onChange={next => handleChange({ ...form, optimize: next })}
 							/>
 						) : (
 							<CleanupTabContent
 								value={cleanup}
-								onChange={next => {
-									setTouched(prev => ({ ...prev, cleanup: true }))
-									setForm(prev => ({ ...prev, cleanup: next }))
-								}}
+								errorField={configError?.field}
+								onChange={next => handleChange({ ...form, cleanup: next })}
 							/>
 						)}
 					</div>
@@ -262,7 +269,7 @@ const ConfigureOptimizationModalBulk: React.FC<
 								type="primary"
 								onClick={handleSave}
 								loading={isSaving}
-								disabled={!canSave}
+								disabled={!!saveBlockedReason}
 							>
 								Complete Configuration
 							</Button>

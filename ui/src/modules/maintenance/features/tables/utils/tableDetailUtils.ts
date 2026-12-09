@@ -1,5 +1,5 @@
 import { formatTimestampToUtcDateTime, toSentenceCase } from "@/common/utils"
-import { formatBytes, formatCount } from "@/modules/maintenance/common/utils"
+import { formatBytes } from "@/modules/maintenance/common/utils"
 
 import {
 	DEFAULT_FRAGMENT_RATIO,
@@ -21,7 +21,8 @@ import type {
 	TableSnapshot,
 	TableStructure,
 } from "../types"
-import { getCommittedByLabel } from "./tableHealthUtils"
+import { formatCount } from "./formatUtils"
+import { getCommittedByLabel } from "./healthHistoryUtils"
 
 // Fusion file types that hold table rows; delete files carry no size label.
 const DATA_FILE_TYPES = new Set(["BASE_FILE", "INSERT_FILE"])
@@ -140,7 +141,11 @@ export const mapGetTableSnapshotsResponseToTableSnapshots = (
 			snapshot.summary?.["deleted-data-files"],
 			snapshot.summary?.["removed-delete-files"],
 		),
-		records: formatSummaryCount(snapshot.summary?.["total-records"]),
+		// A snapshot without a recorded total has an unknown row count, not zero rows.
+		records:
+			snapshot.summary?.["total-records"] === undefined
+				? "--"
+				: formatSummaryCount(snapshot.summary["total-records"]),
 	})),
 	total: response.result?.total ?? 0,
 })

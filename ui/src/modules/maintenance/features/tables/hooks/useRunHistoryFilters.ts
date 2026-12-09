@@ -1,4 +1,3 @@
-import { useEffect, useState } from "react"
 import { useSearchParams } from "react-router"
 
 import {
@@ -10,6 +9,7 @@ import {
 	RUNS_PAGE_SIZE,
 } from "../constants"
 import type { RunHistoryFilter, RunTypeFilter } from "../types"
+import { getPageParam } from "../utils"
 
 const TYPE_FILTER_VALUES = new Set<string>(Object.values(RUN_TYPE_FILTER))
 
@@ -41,30 +41,36 @@ const applyFilterToSearchParams = (
 	params.delete(queryParamKey)
 }
 
-// Manages the Runs tab filters + pagination and syncs the `status` and `type`
-// query params so the view survives a reload.
+// Filters and page of the Runs tab, kept in the `status`, `type` and `page` query params: a
+// link can open a filtered page, and the view survives a reload or a trip to a run's logs.
 export const useRunHistoryFilters = () => {
 	const [searchParams, setSearchParams] = useSearchParams()
 	const activeFilter = getStatusFilter(searchParams)
 	const activeTypeFilter = getTypeFilter(searchParams)
-	const [currentPage, setCurrentPage] = useState(1)
+	const currentPage = getPageParam(searchParams, RUN_HISTORY_QUERY_PARAM.PAGE)
 	const pageSize = RUNS_PAGE_SIZE
 
 	const status = RUN_STATUS_FILTER_STATUSES[activeFilter]
 	const runType = RUN_TYPE_FILTER_PROCESS_TYPES[activeTypeFilter]
 
-	useEffect(() => {
-		setCurrentPage(1)
-	}, [activeFilter, activeTypeFilter])
+	// Replaces the history entry, so Back leaves the tab instead of undoing one click.
+	const setQueryParam = (key: string, value?: string) =>
+		setSearchParams(
+			previous => {
+				const next = new URLSearchParams(previous)
+				// A filter change goes back to page 1; a page change sets its own page next.
+				next.delete(RUN_HISTORY_QUERY_PARAM.PAGE)
+				applyFilterToSearchParams(next, key, value)
+				return next
+			},
+			{ replace: true },
+		)
 
-	const setQueryParam = (key: string, value?: string) => {
-		setCurrentPage(1)
-		setSearchParams(prev => {
-			const next = new URLSearchParams(prev)
-			applyFilterToSearchParams(next, key, value)
-			return next
-		})
-	}
+	const setCurrentPage = (page: number) =>
+		setQueryParam(
+			RUN_HISTORY_QUERY_PARAM.PAGE,
+			page > 1 ? String(page) : undefined,
+		)
 
 	const handleFilterChange = (nextFilter: RunHistoryFilter) =>
 		setQueryParam(

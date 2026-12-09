@@ -2,14 +2,12 @@ import { Button, Space } from "antd"
 import clsx from "clsx"
 
 import { Tag } from "@/common/components"
-import {
-	formatCount,
-	formatUtcWeekdayTime,
-} from "@/modules/maintenance/common/utils"
 
 import type { ChangeTone, FusionHistoryPoint, HealthLimits } from "../../types"
 import {
 	buildHistoryChangeCards,
+	formatCount,
+	formatUtcWeekdayTime,
 	getCommittedByLabel,
 	getHistoryPointTitle,
 } from "../../utils"
@@ -77,7 +75,11 @@ const PinnedPointPanel: React.FC<Props> = ({
 		: []
 
 	return (
-		<div className="flex flex-col gap-4 rounded-b-lg border-t border-olake-border-secondary bg-olake-surface-subtle p-5">
+		// Live, so a screen reader hears the newly pinned snapshot when the pin moves.
+		<div
+			aria-live="polite"
+			className="flex flex-col gap-4 rounded-b-lg border-t border-olake-border-secondary bg-olake-surface-subtle p-5"
+		>
 			<div className="flex flex-wrap items-center justify-between gap-3">
 				<div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
 					<span className="text-sm leading-[22px] text-olake-text">
@@ -167,7 +169,8 @@ const PinnedPointPanel: React.FC<Props> = ({
 						: " · first snapshot in this range, nothing earlier to compare with"}
 				</span>
 				{changeCards.length > 0 && (
-					<div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+					// Six cards for a commit, nine for a compaction: three columns fill every row.
+					<div className="grid grid-cols-2 gap-3 md:grid-cols-3">
 						{changeCards.map(card => (
 							<div
 								key={card.label}

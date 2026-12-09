@@ -12,7 +12,11 @@ import {
 } from "../../constants"
 import { useTableHealthHistory } from "../../hooks"
 import type { HealthMetric, HistoryRangeDays } from "../../types"
-import { findAdjacentRunIndex, getChartSeries } from "../../utils"
+import {
+	findAdjacentRunIndex,
+	getChartSeries,
+	getPinnedPointIndex,
+} from "../../utils"
 import FilterChips from "../FilterChips"
 
 type Props = {
@@ -67,25 +71,21 @@ const HealthHistoryCard: React.FC<Props> = ({
 		isPending,
 		isFetching,
 		isError,
+		dataUpdatedAt,
 	} = useTableHealthHistory(catalog, database, tableName, days)
+
+	// When the points on screen were fetched: the "now" of the chart's time axis, so the axis
+	// moves only when the data does. The previous range's points, kept on screen while a new
+	// range loads, carry no fetch time (0), so the last real one stays.
+	const [fetchedAt, setFetchedAt] = useState(0)
+	if (dataUpdatedAt > 0 && dataUpdatedAt !== fetchedAt) {
+		setFetchedAt(dataUpdatedAt)
+	}
 
 	const points = history?.points
 	const runIndexes = history?.runIndexes
 
-	// The pinned snapshot; without one in these points, the latest compaction, or the latest snapshot.
-	let pinnedIndex: number | null = null
-	if (points && points.length > 0) {
-		const found =
-			pinnedSnapshotId === null
-				? -1
-				: points.findIndex(point => point.snapshotId === pinnedSnapshotId)
-		pinnedIndex =
-			found >= 0
-				? found
-				: runIndexes && runIndexes.length > 0
-					? runIndexes[runIndexes.length - 1]
-					: points.length - 1
-	}
+	const pinnedIndex = getPinnedPointIndex(history, pinnedSnapshotId)
 
 	const pinnedPoint =
 		points && pinnedIndex !== null ? points[pinnedIndex] : undefined
@@ -108,10 +108,30 @@ const HealthHistoryCard: React.FC<Props> = ({
 
 	const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
 		if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return
+		// Cmd, Ctrl and Alt with an arrow belong to the browser (Back, Forward). Shift is ours.
+		if (event.metaKey || event.ctrlKey || event.altKey) return
 		event.preventDefault()
+		// A key pressed on a button of the pinned panel moves the focus to the region first: the
+		// step can disable or remove that button, which would drop the focus to the page.
+		if (event.target !== event.currentTarget) {
+			event.currentTarget.focus({ preventScroll: true })
+		}
 		const direction = event.key === "ArrowRight" ? 1 : -1
 		if (event.shiftKey) jumpRun(direction)
 		else step(direction)
+	}
+
+	// A button that its own click disables (Previous at the first point, Next at the last, no
+	// further run) drops the focus to the page, out of the arrow keys' reach. Once the click has
+	// been drawn, the key region takes the focus instead.
+	const handleRegionClick = (event: React.MouseEvent<HTMLDivElement>) => {
+		const region = event.currentTarget
+		const button = (event.target as Element).closest("button")
+		if (!button) return
+		requestAnimationFrame(() => {
+			// The region is taller than the window: taking the focus must not scroll the page.
+			if (button.disabled) region.focus({ preventScroll: true })
+		})
 	}
 
 	return (
@@ -141,7 +161,8 @@ const HealthHistoryCard: React.FC<Props> = ({
 				</div>
 			</div>
 
-			{isError ? (
+			{/* A failed background refetch keeps the chart already on screen. */}
+			{isError && !history ? (
 				<div className="flex h-56 items-center justify-center text-sm leading-[22px] text-olake-text-tertiary">
 					Failed to load the health history. Try again in a moment.
 				</div>
@@ -150,13 +171,15 @@ const HealthHistoryCard: React.FC<Props> = ({
 					<Spin />
 				</div>
 			) : (
-				<>
-					{/* Focusable so the arrow keys can walk the snapshots. */}
-					<div
-						tabIndex={0}
-						onKeyDown={handleKeyDown}
-						className="flex flex-col gap-3 px-5 py-4 outline-none focus-visible:ring-2 focus-visible:ring-olake-primary/30"
-					>
+				// Focusable so the arrow keys can walk the snapshots. It holds the pinned panel too:
+				// a key pressed on one of its buttons bubbles up to here.
+				<div
+					tabIndex={0}
+					onKeyDown={handleKeyDown}
+					onClick={handleRegionClick}
+					className="rounded-b-lg outline-none focus-visible:ring-2 focus-visible:ring-olake-primary/30"
+				>
+					<div className="flex flex-col gap-3 px-5 py-4">
 						<div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 text-xs leading-5 text-olake-text-tertiary">
 							<div className="flex items-center gap-2">
 								<span>
@@ -199,6 +222,7 @@ const HealthHistoryCard: React.FC<Props> = ({
 								metric={metric}
 								limits={history.limits}
 								days={days}
+								fetchedAt={fetchedAt}
 								showRuns={showRuns}
 								pinnedIndex={pinnedIndex}
 								onPin={pin}
@@ -250,7 +274,7 @@ const HealthHistoryCard: React.FC<Props> = ({
 							onOpenRun={onOpenRun}
 						/>
 					)}
-				</>
+				</div>
 			)}
 		</div>
 	)

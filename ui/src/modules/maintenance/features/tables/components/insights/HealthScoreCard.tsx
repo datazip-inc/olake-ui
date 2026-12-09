@@ -8,19 +8,19 @@ import { Button, Tooltip } from "antd"
 import clsx from "clsx"
 
 import { RelativeTime } from "@/common/components"
-import {
-	HEALTH_CHECK_STATUS,
-	HEALTH_STATUS,
-	HEALTH_STATUS_CONFIG,
-} from "@/modules/maintenance/common/constants"
-import { formatAddedLatency } from "@/modules/maintenance/common/utils"
+import { HEALTH_STATUS_CONFIG } from "@/modules/maintenance/common/constants"
 
-import { CHECK_STATUS_TEXT_CLASS, HEALTH_SCORE_HELP } from "../../constants"
+import {
+	CHECK_STATUS_HEALTH,
+	HEALTH_CHECK_STATUS,
+	HEALTH_SCORE_HELP,
+} from "../../constants"
 import type {
 	HealthCheckRow,
 	MaintenanceTabKey,
 	TableHealth,
 } from "../../types"
+import { formatAddedLatency } from "../../utils"
 
 type Props = {
 	health: TableHealth
@@ -32,19 +32,18 @@ type Props = {
 	onConfigure: (section: MaintenanceTabKey) => void
 }
 
-const STATUS_PILL_CLASS = {
-	[HEALTH_STATUS.HEALTHY]: "bg-olake-success-bg",
-	[HEALTH_STATUS.WARNING]: "bg-olake-warning-bg",
-	[HEALTH_STATUS.CRITICAL]: "bg-olake-error-bg",
-	[HEALTH_STATUS.NOT_DETERMINED]: "bg-olake-surface-muted",
-}
+// Focus ring of a tooltip's trigger, shown to keyboard users only.
+const HELP_TRIGGER_FOCUS_CLASS =
+	"rounded outline-none focus-visible:ring-2 focus-visible:ring-olake-primary/30"
 
-// Lines of a tooltip that explains a number, one paragraph each.
+// Lines of a tooltip that explains a number, one paragraph each. Opens on focus as well as on
+// hover, so the trigger passed in has to take focus (tabIndex).
 const HelpTooltip: React.FC<{ lines: string[]; children: React.ReactNode }> = ({
 	lines,
 	children,
 }) => (
 	<Tooltip
+		trigger={["hover", "focus"]}
 		title={
 			<div className="flex flex-col gap-2">
 				{lines.map(line => (
@@ -63,7 +62,8 @@ const CheckRow: React.FC<{
 }> = ({ row, onConfigure }) => {
 	const isOk = row.status === HEALTH_CHECK_STATUS.OK
 	const Icon = isOk ? CheckCircleIcon : WarningIcon
-	const statusClass = CHECK_STATUS_TEXT_CLASS[row.status]
+	const statusClass =
+		HEALTH_STATUS_CONFIG[CHECK_STATUS_HEALTH[row.status]].textClass
 
 	return (
 		<div className="flex items-start justify-between gap-6 border-t border-olake-border-secondary px-5 py-4">
@@ -89,6 +89,8 @@ const CheckRow: React.FC<{
 					<Button
 						size="small"
 						className="w-fit"
+						// More than one row can show this button, so its name says which row it configures.
+						aria-label={`Configure ${row.title}`}
 						onClick={() => onConfigure(row.configSection)}
 					>
 						Configure
@@ -100,7 +102,13 @@ const CheckRow: React.FC<{
 					{formatAddedLatency(row.addedLatency)}
 				</span>
 				<HelpTooltip lines={[row.latencyHelp]}>
-					<span className="flex cursor-help items-center gap-1 text-xs leading-5 text-olake-text-tertiary">
+					<span
+						tabIndex={0}
+						className={clsx(
+							"flex cursor-help items-center gap-1 text-xs leading-5 text-olake-text-tertiary",
+							HELP_TRIGGER_FOCUS_CLASS,
+						)}
+					>
 						<InfoIcon size={16} />
 						Latency
 					</span>
@@ -129,15 +137,18 @@ const HealthScoreCard: React.FC<Props> = ({
 						<span className="text-[40px] font-medium leading-[44px] text-olake-text">
 							{isChecked ? health.score : "—"}
 						</span>
-						<span className="text-xl leading-[44px] text-olake-text-tertiary">
-							/100
-						</span>
+						{/* A table not checked yet has no score, so nothing to put over 100. */}
+						{isChecked && (
+							<span className="text-xl leading-[44px] text-olake-text-tertiary">
+								/100
+							</span>
+						)}
 					</span>
 					<div className="flex min-w-0 flex-col gap-1">
 						<span
 							className={clsx(
 								"inline-flex h-[22px] w-fit items-center gap-1.5 rounded-full px-2 text-xs leading-5",
-								STATUS_PILL_CLASS[health.status],
+								config.bgClass,
 								config.textClass,
 							)}
 						>
@@ -146,11 +157,17 @@ const HealthScoreCard: React.FC<Props> = ({
 						</span>
 						<span className="flex items-center gap-1 text-xs leading-5 text-olake-text-tertiary">
 							<HelpTooltip lines={HEALTH_SCORE_HELP}>
-								<InfoIcon
-									size={14}
+								<span
+									tabIndex={0}
+									role="img"
 									aria-label="How the health score is worked out"
-									className="shrink-0 cursor-help text-olake-text-tertiary"
-								/>
+									className={clsx(
+										"flex shrink-0 cursor-help text-olake-text-tertiary",
+										HELP_TRIGGER_FOCUS_CLASS,
+									)}
+								>
+									<InfoIcon size={14} />
+								</span>
 							</HelpTooltip>
 							<span>
 								{stillChecking ? (
@@ -185,7 +202,7 @@ const HealthScoreCard: React.FC<Props> = ({
 					onConfigure={onConfigure}
 				/>
 			))}
-			{health.checks.length === 0 && (
+			{health.checks.length === 0 && !stillChecking && (
 				<p className="border-t border-olake-border-secondary px-5 py-6 text-sm leading-[22px] text-olake-text-secondary">
 					No health checks yet. Refresh to check this table now.
 				</p>

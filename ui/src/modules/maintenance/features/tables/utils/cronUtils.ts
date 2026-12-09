@@ -6,16 +6,19 @@ import {
 } from "../constants"
 import type { CronConfigOption } from "../types"
 
+// The cron a schedule stands for; "" for "never". A custom expression is trimmed and its inner
+// whitespace collapsed to single spaces, so the value that was validated is the value sent.
 export const getCronFromConfig = (config: CronConfigOption) => {
 	if (config.frequency === "never") return ""
 	return config.frequency === "custom"
-		? config.customCron.trim()
+		? config.customCron.trim().replace(/\s+/g, " ")
 		: config.frequency
 }
 
 // Returns null if the cron expression is valid, or an error string if error.
 export const isValidCronExpression = (cron: string): string | null => {
-	const parts = cron.trim().split(" ")
+	// Fields may be separated by any run of whitespace.
+	const parts = cron.trim().split(/\s+/)
 	// Optimization supports 5 field cron expressions only
 	if (parts.length !== 5)
 		return `Cron expression must have 5 fields, but got ${parts.length}`
@@ -142,7 +145,7 @@ const describeCron = (cron: string): string | null => {
 // or the expression itself.
 export const getCronConfigLabel = (config: CronConfigOption): string => {
 	if (config.frequency === "custom") {
-		const cron = config.customCron.trim()
+		const cron = getCronFromConfig(config)
 		return describeCron(cron) ?? cron
 	}
 	return (

@@ -18,8 +18,9 @@ type ScheduleSectionProps = {
 	onChange: (next: CronConfigOption) => void
 	isFirst?: boolean
 	tooltip?: string
-	// Whether the schedule differs from the saved one. Leave undefined to show no badge.
-	changed?: boolean
+	// The saved schedule; when given, a badge tells whether this one differs from it.
+	// Leave undefined to show no badge.
+	savedValue?: CronConfigOption
 }
 
 const ScheduleSection: React.FC<ScheduleSectionProps> = ({
@@ -29,13 +30,16 @@ const ScheduleSection: React.FC<ScheduleSectionProps> = ({
 	onChange,
 	isFirst = false,
 	tooltip,
-	changed,
+	savedValue,
 }) => {
 	// Several schedules share a form, so each one's fields get their own ids.
 	const id = useId()
 	const frequencyId = `${id}-frequency`
 	const cronId = `${id}-cron`
-	const nextRuns = getNextRuns(getCronFromConfig(value))
+	const cron = getCronFromConfig(value)
+	const nextRuns = getNextRuns(cron)
+	// Compared as the save sends them, so the badge and the form's "Unsaved changes" agree.
+	const changed = savedValue && getCronFromConfig(savedValue) !== cron
 	const cronError =
 		value.frequency === "custom" ? getCronConfigError(value) : null
 

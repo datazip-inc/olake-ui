@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react"
 
-import { formatUtcWeekdayTime } from "@/modules/maintenance/common/utils"
+import { pluralize } from "@/modules/maintenance/common/utils"
 
 import type {
 	FusionHistoryPoint,
@@ -11,6 +11,7 @@ import type {
 import {
 	buildStepPath,
 	findNearestPointIndex,
+	formatUtcWeekdayTime,
 	getChartBands,
 	getChartScale,
 	getChartSeries,
@@ -36,6 +37,8 @@ type Props = {
 	metric: HealthMetric
 	limits: HealthLimits
 	days: HistoryRangeDays
+	// When the points were fetched: the "now" the time axis ends at.
+	fetchedAt: number
 	showRuns: boolean
 	pinnedIndex: number | null
 	onPin: (index: number) => void
@@ -67,6 +70,7 @@ const HealthHistoryChart: React.FC<Props> = ({
 	metric,
 	limits,
 	days,
+	fetchedAt,
 	showRuns,
 	pinnedIndex,
 	onPin,
@@ -78,6 +82,13 @@ const HealthHistoryChart: React.FC<Props> = ({
 	// cuts: a marker on the top, bottom or newest value stays whole.
 	const clipId = useId()
 	const [hoverIndex, setHoverIndex] = useState<number | null>(null)
+	// Hovering a different range or view must not leave an index from the old one behind. Reset
+	// while rendering, not in an effect, so the stale hover is never painted.
+	const [hoverPoints, setHoverPoints] = useState(points)
+	if (hoverPoints !== points) {
+		setHoverPoints(points)
+		setHoverIndex(null)
+	}
 
 	const innerWidth = Math.max(width - MARGIN.left - MARGIN.right, 0)
 	const innerHeight = CHART_HEIGHT - MARGIN.top - MARGIN.bottom
@@ -87,7 +98,7 @@ const HealthHistoryChart: React.FC<Props> = ({
 		const thresholds = getChartThresholds(metric, limits)
 		const scale = getChartScale(metric, points, series, thresholds)
 		const bands = getChartBands(metric, limits, scale)
-		const domain = getChartTimeDomain(points, days)
+		const domain = getChartTimeDomain(points, days, fetchedAt)
 		const [start, end] = domain
 		const toX = (ts: number) =>
 			MARGIN.left + ((ts - start) / (end - start)) * innerWidth
@@ -109,7 +120,7 @@ const HealthHistoryChart: React.FC<Props> = ({
 				buildStepPath(points, line.getValue, toX, toY, end),
 			),
 		}
-	}, [metric, limits, points, days, innerWidth, innerHeight])
+	}, [metric, limits, points, days, fetchedAt, innerWidth, innerHeight])
 
 	const {
 		series,
@@ -124,17 +135,18 @@ const HealthHistoryChart: React.FC<Props> = ({
 		paths,
 	} = geometry
 
-	// Hovering a different range or view must not leave an index from the old one behind.
-	useEffect(() => setHoverIndex(null), [points])
-
-	// Index of the point nearest to the pointer; null over an empty chart.
+	// Index of the drawn point nearest to the pointer; null when the plot shows none.
 	const getPointIndexAt = (
 		event: React.MouseEvent<SVGSVGElement>,
 	): number | null => {
-		if (points.length === 0 || innerWidth === 0) return null
+		if (innerWidth === 0) return null
 		const bounds = event.currentTarget.getBoundingClientRect()
 		const ratio = (event.clientX - bounds.left - MARGIN.left) / innerWidth
-		return findNearestPointIndex(points, start + ratio * (end - start))
+		const index = findNearestPointIndex(points, start + ratio * (end - start), [
+			start,
+			end,
+		])
+		return index < 0 ? null : index
 	}
 
 	// A click pins what is under the pointer, not the last hover: a tap never hovers first.
@@ -242,7 +254,7 @@ const HealthHistoryChart: React.FC<Props> = ({
 					width={width}
 					height={CHART_HEIGHT}
 					role="img"
-					aria-label={`${series.map(line => line.label).join(" and ")} over the last ${days} ${days === 1 ? "day" : "days"}`}
+					aria-label={`${series.map(line => line.label).join(" and ")} over the last ${pluralize(days, "day")}`}
 					className={points.length > 0 ? "cursor-crosshair" : undefined}
 					onMouseMove={event => setHoverIndex(getPointIndexAt(event))}
 					onMouseLeave={() => setHoverIndex(null)}

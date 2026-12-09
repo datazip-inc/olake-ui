@@ -1,9 +1,12 @@
 import {
+	type InfiniteData,
 	keepPreviousData,
+	queryOptions,
 	useInfiniteQuery,
 	useQuery,
 } from "@tanstack/react-query"
 import { isAxiosError } from "axios"
+import { useCallback } from "react"
 
 import { HEALTH_STATUS } from "@/modules/maintenance/common/constants"
 
@@ -11,6 +14,8 @@ import { DEFAULT_TABLE_SORT, tableKeys } from "../../constants"
 import { tableService } from "../../services"
 import type {
 	FileSizeLimits,
+	GetTableFilesApiResponse,
+	GetTableListApiResponse,
 	HistoryRangeDays,
 	TableFilesQuery,
 	TableListQuery,
@@ -42,6 +47,17 @@ export const useTableList = (query: TableListQuery) => {
 	})
 }
 
+// The loaded pages as one list. Defined once, so react-query runs it only when the pages change.
+const selectActionRequiredTables = (
+	data: InfiniteData<GetTableListApiResponse>,
+) => {
+	const pages = data.pages.map(mapGetTableListResponseToTables)
+	return {
+		tables: pages.flatMap(page => page.tables),
+		total: pages[pages.length - 1]?.total ?? 0,
+	}
+}
+
 // Critical and Warning tables, worst first, five at a time, with their problem tags.
 export const useActionRequiredTables = (catalogs: string[], enabled = true) => {
 	return useInfiniteQuery({
@@ -65,45 +81,49 @@ export const useActionRequiredTables = (catalogs: string[], enabled = true) => {
 				? allPages.length + 1
 				: undefined
 		},
-		select: data => {
-			const pages = data.pages.map(mapGetTableListResponseToTables)
-			return {
-				tables: pages.flatMap(page => page.tables),
-				total: pages[pages.length - 1]?.total ?? 0,
-			}
-		},
+		select: selectActionRequiredTables,
 		enabled,
 		refetchOnWindowFocus: false,
 	})
 }
 
 // The three hooks below read the same /details call, each through its own selector.
+const tableDetailsOptions = (
+	catalog: string,
+	database: string,
+	tableName: string,
+) =>
+	queryOptions({
+		queryKey: tableKeys.details(catalog, database, tableName),
+		queryFn: () => tableService.getTableDetails(catalog, database, tableName),
+		enabled: !!catalog && !!database && !!tableName,
+		refetchOnWindowFocus: false,
+	})
+
 export const useTableDetails = (
 	catalog: string,
 	database: string,
 	tableName: string,
-	enabled = true,
 ) => {
 	return useQuery({
-		queryKey: tableKeys.details(catalog, database, tableName),
-		queryFn: () => tableService.getTableDetails(catalog, database, tableName),
+		...tableDetailsOptions(catalog, database, tableName),
 		select: mapTableDetailsResponseToTableDetailsViewModel,
-		enabled: enabled && !!catalog && !!database && !!tableName,
-		refetchOnWindowFocus: false,
 	})
 }
 
+// refetchInterval (ms) reads /details again on a timer, while a check is awaited. A failed read
+// ends the timer: every further try would only raise the error toast again.
 export const useTableHealth = (
 	catalog: string,
 	database: string,
 	tableName: string,
+	refetchInterval?: number,
 ) => {
 	return useQuery({
-		queryKey: tableKeys.details(catalog, database, tableName),
-		queryFn: () => tableService.getTableDetails(catalog, database, tableName),
+		...tableDetailsOptions(catalog, database, tableName),
 		select: mapTableDetailsResponseToTableHealth,
-		enabled: !!catalog && !!database && !!tableName,
-		refetchOnWindowFocus: false,
+		refetchInterval: query =>
+			query.state.status === "error" ? false : (refetchInterval ?? false),
 	})
 }
 
@@ -113,11 +133,8 @@ export const useTableStructure = (
 	tableName: string,
 ) => {
 	return useQuery({
-		queryKey: tableKeys.details(catalog, database, tableName),
-		queryFn: () => tableService.getTableDetails(catalog, database, tableName),
+		...tableDetailsOptions(catalog, database, tableName),
 		select: mapTableDetailsResponseToTableStructure,
-		enabled: !!catalog && !!database && !!tableName,
-		refetchOnWindowFocus: false,
 	})
 }
 
@@ -157,14 +174,20 @@ export const useTableFiles = (
 	query: TableFilesQuery,
 	sizeLimits: FileSizeLimits | undefined,
 ) => {
-	return useQuery({
-		queryKey: tableKeys.files(query),
-		queryFn: () => tableService.getTableFiles(query),
-		// Size labels need the table's limits, so the list waits for /details.
-		select: data =>
+	// Size labels need the table's limits, so the list waits for /details.
+	// Kept between renders, so react-query maps the files again only when they or the limits change.
+	const select = useCallback(
+		(data: GetTableFilesApiResponse) =>
 			sizeLimits
 				? mapGetTableFilesResponseToTableFiles(data, sizeLimits)
 				: { files: [], total: 0 },
+		[sizeLimits],
+	)
+
+	return useQuery({
+		queryKey: tableKeys.files(query),
+		queryFn: () => tableService.getTableFiles(query),
+		select,
 		enabled: !!sizeLimits,
 		placeholderData: keepPreviousData,
 		refetchOnWindowFocus: false,

@@ -23,6 +23,7 @@ import {
 	useTableStructure,
 } from "../../hooks"
 import type {
+	FileSizeLimits,
 	SchemaField,
 	SortOrder,
 	TableDetailsView,
@@ -180,6 +181,11 @@ const SNAPSHOT_COLUMNS: ColumnDef<TableSnapshot>[] = [
 
 const showAll = () => true
 
+// Rows DataTable holds the height of. A full page only while there are more pages, so the pager
+// stays put from one page to the next and a short list is not padded out.
+const getReservedPageSize = (totalPages: number): number | undefined =>
+	totalPages > 1 ? TABLE_DETAILS_PAGE_SIZE : undefined
+
 // Schema and properties arrive whole with /details, so they are paged in the browser.
 function ClientPagedTable<TRow>({
 	columns,
@@ -207,6 +213,7 @@ function ClientPagedTable<TRow>({
 			rows={paginatedRows}
 			rowKey={rowKey}
 			loading={loading}
+			pageSize={getReservedPageSize(totalPages)}
 			emptyStateConfig={{ title: emptyTitle }}
 			pagination={
 				totalPages > 1
@@ -217,14 +224,13 @@ function ClientPagedTable<TRow>({
 	)
 }
 
-const FilesView: React.FC<Props> = ({ table }) => {
+// sizeLimits come from the tab's own /details; undefined until it has loaded.
+const FilesView: React.FC<Props & { sizeLimits?: FileSizeLimits }> = ({
+	table,
+	sizeLimits,
+}) => {
 	const [page, setPage] = useState(1)
 	const [order, setOrder] = useState<SortOrder>()
-	const { data: structure } = useTableStructure(
-		table.catalog,
-		table.database,
-		table.name,
-	)
 	const { data, isPending, isPlaceholderData, isError, refetch } =
 		useTableFiles(
 			{
@@ -235,8 +241,12 @@ const FilesView: React.FC<Props> = ({ table }) => {
 				pageSize: TABLE_DETAILS_PAGE_SIZE,
 				order,
 			},
-			structure?.sizeLimits,
+			sizeLimits,
 		)
+	const totalPages = Math.max(
+		1,
+		Math.ceil((data?.total ?? 0) / TABLE_DETAILS_PAGE_SIZE),
+	)
 
 	// The first click shows the largest files; after that each click flips the direction.
 	const handleSortBySize = () => {
@@ -263,15 +273,9 @@ const FilesView: React.FC<Props> = ({ table }) => {
 			rowKey={row => row.id}
 			loading={isPending}
 			className={isPlaceholderData ? "opacity-60" : undefined}
+			pageSize={getReservedPageSize(totalPages)}
 			emptyStateConfig={{ title: "No files", subtitle: "This table is empty." }}
-			pagination={{
-				currentPage: page,
-				totalPages: Math.max(
-					1,
-					Math.ceil((data?.total ?? 0) / TABLE_DETAILS_PAGE_SIZE),
-				),
-				onPageChange: setPage,
-			}}
+			pagination={{ currentPage: page, totalPages, onPageChange: setPage }}
 		/>
 	)
 }
@@ -286,6 +290,10 @@ const SnapshotsView: React.FC<Props> = ({ table }) => {
 			page,
 			pageSize: TABLE_DETAILS_PAGE_SIZE,
 		})
+	const totalPages = Math.max(
+		1,
+		Math.ceil((data?.total ?? 0) / TABLE_DETAILS_PAGE_SIZE),
+	)
 
 	if (isError) {
 		return (
@@ -305,18 +313,12 @@ const SnapshotsView: React.FC<Props> = ({ table }) => {
 			loading={isPending}
 			className={isPlaceholderData ? "opacity-60" : undefined}
 			minWidth={960}
+			pageSize={getReservedPageSize(totalPages)}
 			emptyStateConfig={{
 				title: "No snapshots",
 				subtitle: "Nothing has been committed to this table yet.",
 			}}
-			pagination={{
-				currentPage: page,
-				totalPages: Math.max(
-					1,
-					Math.ceil((data?.total ?? 0) / TABLE_DETAILS_PAGE_SIZE),
-				),
-				onPageChange: setPage,
-			}}
+			pagination={{ currentPage: page, totalPages, onPageChange: setPage }}
 		/>
 	)
 }
@@ -355,7 +357,12 @@ const TableDetailsTab: React.FC<Props> = ({ table }) => {
 					emptyTitle="No properties"
 				/>
 			)}
-			{view === TABLE_DETAILS_VIEW.FILES && <FilesView table={table} />}
+			{view === TABLE_DETAILS_VIEW.FILES && (
+				<FilesView
+					table={table}
+					sizeLimits={structure?.sizeLimits}
+				/>
+			)}
 			{view === TABLE_DETAILS_VIEW.SNAPSHOTS && <SnapshotsView table={table} />}
 		</div>
 	)

@@ -3,7 +3,6 @@ import {
 	HEALTH_SCORE_WARNING_BELOW,
 } from "@/modules/maintenance/common/constants"
 import type { HealthCheckId } from "@/modules/maintenance/common/types"
-import { formatRatio } from "@/modules/maintenance/common/utils"
 
 import {
 	HEALTH_CHECK_LABEL,
@@ -16,6 +15,8 @@ import type {
 	HealthMetric,
 	HistoryRangeDays,
 } from "../types"
+import { formatRatio } from "./formatUtils"
+import { getPointCheckValue } from "./healthHistoryUtils"
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const HOUR_MS = 60 * 60 * 1000
@@ -72,13 +73,14 @@ export const getChartSeries = (metric: HealthMetric): ChartSeries[] => {
 		key: check,
 		label: HEALTH_CHECK_LABEL[check],
 		secondary: index > 0,
-		getValue: point => point.checks[check],
+		getValue: point => getPointCheckValue(point, check),
 	}))
 }
 
 // Limit lines of a view: the score tiers, or one line per distinct limit of the view's checks.
-// A line names the checks it applies to ("Fragment ratio: warning above 20%") unless every
-// check of the view shares it ("Critical above 50%").
+// A line names the checks it applies to ("Fragment ratio: warning at or above 20%") unless every
+// check of the view shares it ("Critical at or above 50%"). A check reaches a tier at its limit,
+// not only past it, and the label says so.
 export const getChartThresholds = (
 	metric: HealthMetric,
 	limits: HealthLimits,
@@ -109,7 +111,7 @@ export const getChartThresholds = (
 			}
 		}
 		for (const [value, limitChecks] of checksByLimit) {
-			const label = `${tier} above ${formatRatio(value)}`
+			const label = `${tier} at or above ${formatRatio(value)}`
 			thresholds.push({
 				value,
 				label:
@@ -232,15 +234,19 @@ const HOUR_FORMAT = new Intl.DateTimeFormat("en-GB", {
 	hour12: false,
 })
 
-// Time window the chart covers: the selected range ending now, as Fusion counts the range back
-// from now. A newest point ahead of this clock moves the end to it, so it stays on the chart.
+// Time window the chart covers: the selected range ending when the points were fetched, as
+// Fusion counts the range back from its own "now". The caller passes that moment, so the axis
+// moves only when the data does. A newest point ahead of it moves the end to that point, so it
+// stays on the chart.
 export const getChartTimeDomain = (
 	points: FusionHistoryPoint[],
 	days: HistoryRangeDays,
-	now = Date.now(),
+	fetchedAt: number,
 ): [number, number] => {
 	const end =
-		points.length > 0 ? Math.max(now, points[points.length - 1].ts) : now
+		points.length > 0
+			? Math.max(fetchedAt, points[points.length - 1].ts)
+			: fetchedAt
 	return [end - days * DAY_MS, end]
 }
 
@@ -265,21 +271,29 @@ export const getChartTimeTicks = (
 	return ticks
 }
 
-// Index of the point nearest to a time, by binary search over the oldest-first points.
+// Index of the point nearest to a time among the points inside the drawn time domain, by binary
+// search over the oldest-first points; -1 when the domain holds none. A point outside the domain
+// is clipped off the plot, so it cannot be picked.
 export const findNearestPointIndex = (
 	points: FusionHistoryPoint[],
 	ts: number,
+	[start, end]: [number, number],
 ): number => {
-	if (points.length === 0) return -1
+	// A time off the plot (the pointer over a margin) picks from the plot's nearest edge.
+	const target = Math.min(Math.max(ts, start), end)
+	// First point at or after the target; points.length when every point is before it.
 	let low = 0
-	let high = points.length - 1
+	let high = points.length
 	while (low < high) {
 		const mid = Math.floor((low + high) / 2)
-		if (points[mid].ts < ts) low = mid + 1
+		if (points[mid].ts < target) low = mid + 1
 		else high = mid
 	}
-	if (low > 0 && ts - points[low - 1].ts < points[low].ts - ts) return low - 1
-	return low
+	// The nearest point is one of the target's two neighbours, if the domain holds them.
+	const before = low > 0 && points[low - 1].ts >= start ? low - 1 : -1
+	const after = low < points.length && points[low].ts <= end ? low : -1
+	if (before < 0 || after < 0) return Math.max(before, after)
+	return target - points[before].ts < points[after].ts - target ? before : after
 }
 
 // SVG path of one series as a step line: a value holds until the next snapshot changes it,

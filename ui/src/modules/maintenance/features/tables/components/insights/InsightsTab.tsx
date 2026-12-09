@@ -1,15 +1,10 @@
 import { Spin } from "antd"
-import { useState } from "react"
 
 import HealthHistoryCard from "./HealthHistoryCard"
 import HealthScoreCard from "./HealthScoreCard"
 import TableMetricsSection from "./TableMetricsSection"
 import UpcomingRunsCard from "./UpcomingRunsCard"
-import {
-	useRefreshTableHealth,
-	useTableDetails,
-	useTableHealth,
-} from "../../hooks"
+import { useTableDetails, useTableHealthRefresh } from "../../hooks"
 import type { MaintenanceTabKey, TableRef } from "../../types"
 
 type Props = {
@@ -27,21 +22,14 @@ const InsightsTab: React.FC<Props> = ({
 	onViewRuns,
 }) => {
 	const { catalog, database, name } = table
-	const { data: health, isPending } = useTableHealth(catalog, database, name)
-	const { data: details } = useTableDetails(catalog, database, name)
-	const { mutate: refreshHealth, isPending: isRefreshing } =
-		useRefreshTableHealth(catalog, database, name)
-	// Fusion answered that a large table is still being checked.
-	const [stillChecking, setStillChecking] = useState(false)
-
 	// Both refresh buttons run the same check: the score and the metrics come from it.
-	const handleRefresh = () =>
-		refreshHealth(undefined, {
-			onSuccess: result => setStillChecking(result.stillChecking),
-		})
+	const { health, isPending, isRefreshing, stillChecking, refresh } =
+		useTableHealthRefresh(catalog, database, name)
+	const { data: details } = useTableDetails(catalog, database, name)
 
-	// A failed /details never gets here: the page shows its own error state for the same query.
-	// The health and the details come from that one call, so they arrive together.
+	// A /details that failed with nothing to show never gets here: the page shows its own error
+	// state for the same query. The health and the details come from that one call, so they
+	// arrive together.
 	if (isPending || !health || !details) {
 		return (
 			<div className="flex h-56 items-center justify-center">
@@ -57,7 +45,7 @@ const InsightsTab: React.FC<Props> = ({
 					health={health}
 					isRefreshing={isRefreshing}
 					stillChecking={stillChecking}
-					onRefresh={handleRefresh}
+					onRefresh={refresh}
 					onConfigure={onConfigure}
 				/>
 				<UpcomingRunsCard config={details.optimize} />
@@ -66,7 +54,7 @@ const InsightsTab: React.FC<Props> = ({
 			<TableMetricsSection
 				health={health}
 				isRefreshing={isRefreshing}
-				onRefresh={handleRefresh}
+				onRefresh={refresh}
 			/>
 
 			<HealthHistoryCard

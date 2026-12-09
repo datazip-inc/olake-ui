@@ -19,6 +19,7 @@ import type {
 	TableSortKey,
 	TableSource,
 } from "../types"
+import { getPageParam } from "../utils"
 
 // Typing pauses this long before the search reaches the URL and Fusion.
 const SEARCH_DEBOUNCE_MS = 300
@@ -42,14 +43,6 @@ const getOptimizationFilter = (
 	if (value === "on") return true
 	if (value === "off") return false
 	return undefined
-}
-
-const getPage = (params: URLSearchParams): number => {
-	const page = Number.parseInt(
-		params.get(TABLE_LIST_QUERY_PARAM.PAGE) ?? "",
-		10,
-	)
-	return Number.isNaN(page) || page < 1 ? 1 : page
 }
 
 // Filters, sort and page of the Tables page, kept in the URL: the Overview links to a
@@ -77,7 +70,7 @@ export const useTableListFilters = () => {
 		searchParams.get(TABLE_LIST_QUERY_PARAM.ORDER) === SORT_ORDER.DESC
 			? SORT_ORDER.DESC
 			: DEFAULT_TABLE_SORT.order
-	const page = getPage(searchParams)
+	const page = getPageParam(searchParams, TABLE_LIST_QUERY_PARAM.PAGE)
 
 	// Remembered for a table page's Back link; per tab, and kept across a reload.
 	const listSearch = searchParams.toString()
@@ -171,6 +164,14 @@ export const useTableListFilters = () => {
 			setParams({
 				[TABLE_LIST_QUERY_PARAM.CATALOG]: next.join(","),
 				[TABLE_LIST_QUERY_PARAM.DATABASE]: undefined,
+			}),
+		// Takes names out of the catalog filter and keeps the database filter: dropping a name no
+		// catalog has (an old link) is not a new catalog choice.
+		removeCatalogs: (names: string[]) =>
+			setParams({
+				[TABLE_LIST_QUERY_PARAM.CATALOG]: catalogs
+					.filter(name => !names.includes(name))
+					.join(","),
 			}),
 		setDatabases: (next: string[]) =>
 			setParams({ [TABLE_LIST_QUERY_PARAM.DATABASE]: next.join(",") }),

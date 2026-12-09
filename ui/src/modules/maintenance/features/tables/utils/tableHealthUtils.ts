@@ -1,45 +1,25 @@
-import { toSentenceCase } from "@/common/utils"
 import {
 	HEALTH_CHECK,
-	HEALTH_CHECK_STATUS,
 	HEALTH_STATUS,
-	HEALTH_STATUS_CONFIG,
 } from "@/modules/maintenance/common/constants"
-import type {
-	HealthCheckId,
-	HealthCheckStatus,
-	HealthStatus,
-} from "@/modules/maintenance/common/types"
-import {
-	formatBytes,
-	formatCount,
-	formatRatio,
-	getHealthStatusForScore,
-} from "@/modules/maintenance/common/utils"
+import type { HealthCheckId } from "@/modules/maintenance/common/types"
+import { formatBytes } from "@/modules/maintenance/common/utils"
 
 import {
 	HEALTH_BREAKDOWN_ROWS,
 	HEALTH_CHECK_LABEL,
-	RUN_TYPE,
-	SNAPSHOT_PRODUCER_LABEL,
+	HEALTH_CHECK_STATUS,
 } from "../constants"
 import type {
-	ChangeNotePart,
-	ChangeTone,
 	FusionHealthCheck,
-	FusionHealthLimits,
-	FusionHistoryPoint,
 	FusionTableHealth,
-	GetHealthHistoryApiResponse,
 	HealthCheckRow,
-	HealthHistory,
-	HistoryChangeCard,
-	HealthLimits,
+	HealthCheckStatus,
 	TableDetailsApiResponse,
 	TableHealth,
 	TableMetricCard,
 } from "../types"
-import { getRunTypeLabel } from "./tableUtils"
+import { formatCount, formatRatio } from "./formatUtils"
 
 const CHECK_STATUS_RANK: Record<HealthCheckStatus, number> = {
 	[HEALTH_CHECK_STATUS.OK]: 0,
@@ -47,55 +27,35 @@ const CHECK_STATUS_RANK: Record<HealthCheckStatus, number> = {
 	[HEALTH_CHECK_STATUS.CRITICAL]: 2,
 }
 
-// What a check's status is called next to a value ("Healthy", not "OK").
-const CHECK_STATUS_LABEL: Record<HealthCheckStatus, string> = {
-	[HEALTH_CHECK_STATUS.OK]: "Healthy",
-	[HEALTH_CHECK_STATUS.WARNING]: "Warning",
-	[HEALTH_CHECK_STATUS.CRITICAL]: "Critical",
-}
-
-const NO_LIMITS: FusionHealthLimits = {
-	warningLimit: null,
-	criticalLimit: null,
-}
-
-// Where a ratio stands against its limits; a check without a warning limit goes straight to critical.
-const getCheckStatusForValue = (
-	value: number,
-	{ warningLimit, criticalLimit }: FusionHealthLimits,
-): HealthCheckStatus => {
-	if (criticalLimit !== null && value >= criticalLimit) {
-		return HEALTH_CHECK_STATUS.CRITICAL
-	}
-	if (warningLimit !== null && value >= warningLimit) {
-		return HEALTH_CHECK_STATUS.WARNING
-	}
-	return HEALTH_CHECK_STATUS.OK
-}
-
-// "over warning 20%" / "under critical 50%": the value against the nearest limit it is compared with.
+// "over warning 20%" / "under critical 50%": the limit Fusion's status puts the value over, or
+// the first limit above an OK value. The words follow the status, as the note's colour does,
+// so the two cannot disagree. No note when the check has no such limit.
 const getLimitNote = (check: FusionHealthCheck): string | undefined => {
-	const { value, warningLimit, criticalLimit } = check
-	if (criticalLimit !== null && value >= criticalLimit) {
-		return `over critical ${formatRatio(criticalLimit)}`
+	const { status, warningLimit, criticalLimit } = check
+	const note = (side: string, tier: string, limit: number | null) =>
+		limit === null ? undefined : `${side} ${tier} ${formatRatio(limit)}`
+	if (status === HEALTH_CHECK_STATUS.CRITICAL) {
+		return note("over", "critical", criticalLimit)
 	}
-	if (warningLimit !== null) {
-		return `${value >= warningLimit ? "over" : "under"} warning ${formatRatio(warningLimit)}`
+	if (status === HEALTH_CHECK_STATUS.WARNING) {
+		return note("over", "warning", warningLimit)
 	}
-	if (criticalLimit !== null)
-		return `under critical ${formatRatio(criticalLimit)}`
-	return undefined
+	return warningLimit !== null
+		? note("under", "warning", warningLimit)
+		: note("under", "critical", criticalLimit)
 }
 
 // What a row's added latency means for a query that takes 10 seconds on a compacted table.
 const getLatencyHelp = (addedLatency: number): string => {
+	// A latency that is not a number, or is below zero, reads as none.
+	const added = Number.isFinite(addedLatency) ? Math.max(addedLatency, 0) : 0
 	const longer =
-		addedLatency <= 0
+		added === 0
 			? "no longer"
-			: addedLatency < 0.005
+			: added < 0.005
 				? "less than 1% longer"
-				: `approximately ${Math.round(addedLatency * 100)}% longer`
-	const seconds = Number((10 * (1 + addedLatency)).toFixed(1))
+				: `approximately ${Math.round(added * 100)}% longer`
+	const seconds = Number((10 * (1 + added)).toFixed(1))
 	return `Queries on this table take ${longer} than they would in their ideal state. For example, a query that should take 10 seconds would take approximately ${seconds} seconds.`
 }
 
@@ -179,7 +139,7 @@ const mapHealthToMetricCards = (
 			key: "fileCount",
 			value: formatCount(totals.dataFiles),
 			label: "Total file count",
-			note: `${formatCount(totals.smallFiles)} small files`,
+			note: `${formatCount(totals.smallFiles)} small ${totals.smallFiles === 1 ? "file" : "files"}`,
 		},
 		...ratioCard(HEALTH_CHECK.FRAGMENTS),
 		...ratioCard(HEALTH_CHECK.UNDERSIZED_FILES),
@@ -216,280 +176,21 @@ export const mapTableDetailsResponseToTableHealth = (
 		status: health.status,
 		snapshotId: health.snapshotId,
 		checkedAt: health.checkedAt,
-		checks: mapChecksToBreakdownRows(health.checks ?? []),
+		checks: mapChecksToBreakdownRows(health.checks),
 		metrics: mapHealthToMetricCards(health),
 	}
 }
 
-export const mapGetHealthHistoryResponseToHealthHistory = (
-	response: GetHealthHistoryApiResponse,
-): HealthHistory => {
-	const points = response.result?.points ?? []
-	const rules = response.result?.rules ?? {}
-	const limits = Object.fromEntries(
-		Object.values(HEALTH_CHECK).map(check => [
-			check,
-			rules[check] ?? NO_LIMITS,
-		]),
-	) as HealthLimits
-
-	return {
-		points,
-		runIndexes: points.flatMap((point, index) => (point.run ? [index] : [])),
-		failedRuns: response.result?.failedRuns ?? 0,
-		limits,
-	}
+// Whether Fusion is still checking a table after it answered a refresh. A check that outlives
+// Fusion's wait leaves the stored health in the answer: its earlier check time, or none at all
+// for a table that was never checked. Such a table is being checked only when it has a snapshot
+// to check; one without any commit never gets a health.
+export const isHealthCheckPending = (
+	response: TableDetailsApiResponse,
+	checkedBefore: number | null | undefined,
+): boolean => {
+	const health = response.result?.health
+	if (!health) return false
+	if (health.checkedAt !== null) return health.checkedAt === checkedBefore
+	return !!response.result.baseMetrics?.lastCommitTime
 }
-
-// Who committed a snapshot: OLake's ingestion, or Fusion with the run that did it.
-export const getCommittedByLabel = (
-	producer: string,
-	runType?: keyof typeof RUN_TYPE,
-): string => {
-	const label = SNAPSHOT_PRODUCER_LABEL[producer] ?? toSentenceCase(producer)
-	return runType ? `${label} ${getRunTypeLabel(runType)}` : label
-}
-
-// Heading of a pinned point: the compaction that committed it, or the kind of commit.
-export const getHistoryPointTitle = (point: FusionHistoryPoint): string =>
-	point.run
-		? `${getRunTypeLabel(point.run.type)} compaction`
-		: `${toSentenceCase(point.operation)} commit`
-
-// Tier of a history point: its score's tier, except that a Critical check holds a score of 80+ at
-// Warning. Fusion sets every check's status from its value and limits alone, and a point carries
-// those values, so this gives the tier Fusion gave the snapshot.
-const getHistoryPointStatus = (
-	point: FusionHistoryPoint,
-	limits: HealthLimits,
-): HealthStatus => {
-	const status = getHealthStatusForScore(point.score)
-	if (status !== HEALTH_STATUS.HEALTHY) return status
-	const hasCriticalCheck = Object.entries(point.checks).some(
-		([check, value]) =>
-			check in limits &&
-			getCheckStatusForValue(value, limits[check as HealthCheckId]) ===
-				HEALTH_CHECK_STATUS.CRITICAL,
-	)
-	return hasCriticalCheck ? HEALTH_STATUS.WARNING : status
-}
-
-// Tier name of a history point, e.g. "Warning".
-export const getHistoryPointStatusLabel = (
-	point: FusionHistoryPoint,
-	limits: HealthLimits,
-): string => HEALTH_STATUS_CONFIG[getHistoryPointStatus(point, limits)].label
-
-const CHECK_STATUS_TONE: Record<HealthCheckStatus, ChangeTone> = {
-	[HEALTH_CHECK_STATUS.OK]: "healthy",
-	[HEALTH_CHECK_STATUS.WARNING]: "warning",
-	[HEALTH_CHECK_STATUS.CRITICAL]: "critical",
-}
-
-const HEALTH_STATUS_TONE: Partial<Record<HealthStatus, ChangeTone>> = {
-	[HEALTH_STATUS.HEALTHY]: "healthy",
-	[HEALTH_STATUS.WARNING]: "warning",
-	[HEALTH_STATUS.CRITICAL]: "critical",
-}
-
-interface TierState {
-	label: string
-	tone: ChangeTone
-}
-
-// "Critical → Warning", each tier in its colour, or "Warning · −4.6 pp" in the tier's colour.
-const buildTierNote = (
-	before: TierState,
-	after: TierState,
-	change: string,
-): ChangeNotePart[] =>
-	before.label === after.label
-		? [{ text: `${after.label} · ${change}`, tone: after.tone }]
-		: [
-				{ text: before.label, tone: before.tone },
-				{ text: " → ", tone: "muted" },
-				{ text: after.label, tone: after.tone },
-			]
-
-const checkTier = (value: number, limits: FusionHealthLimits): TierState => {
-	const status = getCheckStatusForValue(value, limits)
-	return { label: CHECK_STATUS_LABEL[status], tone: CHECK_STATUS_TONE[status] }
-}
-
-const pointTier = (
-	point: FusionHistoryPoint,
-	limits: HealthLimits,
-): TierState => {
-	const status = getHistoryPointStatus(point, limits)
-	return {
-		label: HEALTH_STATUS_CONFIG[status].label,
-		tone: HEALTH_STATUS_TONE[status] ?? "muted",
-	}
-}
-
-// Signed difference in percentage points: "−4.6 pp".
-const formatPointsDelta = (before: number, after: number): string => {
-	const delta = (after - before) * 100
-	const abs = Math.abs(delta)
-	// The decimals follow the rounded value, so 9.96 reads "10 pp", not "10.0 pp".
-	return `${delta < 0 ? "−" : "+"}${abs.toFixed(Number(abs.toFixed(1)) < 10 ? 1 : 0)} pp`
-}
-
-// A plain change in blue ("−90", "−1.2 GB"), or a grey "No change".
-const buildDeltaNote = (
-	before: number,
-	after: number,
-	format: (value: number) => string,
-): ChangeNotePart[] => {
-	const delta = after - before
-	return delta === 0
-		? [{ text: "No change", tone: "muted" }]
-		: [
-				{
-					text: `${delta < 0 ? "−" : "+"}${format(Math.abs(delta))}`,
-					tone: "change",
-				},
-			]
-}
-
-const buildRatioChangeCard = (
-	label: string,
-	before: number,
-	after: number,
-	limits: FusionHealthLimits,
-): HistoryChangeCard => {
-	const beforeText = formatRatio(before)
-	const afterText = formatRatio(after)
-	const beforeTier = checkTier(before, limits)
-	const afterTier = checkTier(after, limits)
-	// A move too small to show in one decimal is not worth an arrow.
-	const unchanged =
-		beforeText === afterText || Math.abs(after - before) * 100 < 0.05
-	return {
-		label,
-		before:
-			unchanged && beforeTier.label === afterTier.label
-				? undefined
-				: beforeText,
-		after: afterText,
-		note: buildTierNote(
-			beforeTier,
-			afterTier,
-			unchanged ? "no change" : formatPointsDelta(before, after),
-		),
-	}
-}
-
-const buildCountChangeCard = (
-	label: string,
-	before: number,
-	after: number,
-	format: (value: number) => string,
-): HistoryChangeCard => ({
-	label,
-	before: before === after ? undefined : format(before),
-	after: format(after),
-	note: buildDeltaNote(before, after, format),
-})
-
-// What a snapshot changed: the point before it against the point itself. Health and the check
-// ratios come from the two points; the file totals only exist for a compaction (its run).
-export const buildHistoryChangeCards = (
-	before: FusionHistoryPoint,
-	after: FusionHistoryPoint,
-	limits: HealthLimits,
-): HistoryChangeCard[] => {
-	const scoreDelta = after.score - before.score
-	const cards: HistoryChangeCard[] = [
-		{
-			label: "Health score",
-			before: scoreDelta === 0 ? undefined : String(before.score),
-			after: String(after.score),
-			note: buildTierNote(
-				pointTier(before, limits),
-				pointTier(after, limits),
-				scoreDelta === 0
-					? "no change"
-					: `${scoreDelta > 0 ? "+" : "−"}${Math.abs(scoreDelta)}`,
-			),
-		},
-		buildRatioChangeCard(
-			HEALTH_CHECK_LABEL[HEALTH_CHECK.FRAGMENTS],
-			before.checks.FRAGMENTS,
-			after.checks.FRAGMENTS,
-			limits.FRAGMENTS,
-		),
-		buildRatioChangeCard(
-			HEALTH_CHECK_LABEL[HEALTH_CHECK.UNDERSIZED_FILES],
-			before.checks.UNDERSIZED_FILES,
-			after.checks.UNDERSIZED_FILES,
-			limits.UNDERSIZED_FILES,
-		),
-		buildRatioChangeCard(
-			"Equality deletes (rows)",
-			before.checks.EQUALITY_DELETES,
-			after.checks.EQUALITY_DELETES,
-			limits.EQUALITY_DELETES,
-		),
-		buildRatioChangeCard(
-			"Position deletes (rows)",
-			before.checks.POSITION_DELETES,
-			after.checks.POSITION_DELETES,
-			limits.POSITION_DELETES,
-		),
-	]
-	const run = after.run
-	if (!run) return cards
-
-	return [
-		...cards,
-		buildCountChangeCard(
-			"Data files",
-			run.before.dataFiles,
-			run.after.dataFiles,
-			formatCount,
-		),
-		buildCountChangeCard(
-			"Small files",
-			run.before.smallFiles,
-			run.after.smallFiles,
-			formatCount,
-		),
-		buildCountChangeCard(
-			"Table size",
-			run.before.dataSize,
-			run.after.dataSize,
-			formatBytes,
-		),
-	]
-}
-
-// Tooltip rows of one history point, in the order the chart lists them.
-export const getHistoryPointRows = (
-	point: FusionHistoryPoint,
-	limits: HealthLimits,
-): Array<{ label: string; value: string }> => [
-	{ label: "Health score", value: String(point.score) },
-	{ label: "State", value: getHistoryPointStatusLabel(point, limits) },
-	{
-		label: HEALTH_CHECK_LABEL[HEALTH_CHECK.FRAGMENTS],
-		value: formatRatio(point.checks.FRAGMENTS),
-	},
-	{
-		label: HEALTH_CHECK_LABEL[HEALTH_CHECK.UNDERSIZED_FILES],
-		value: formatRatio(point.checks.UNDERSIZED_FILES),
-	},
-	{
-		label: HEALTH_CHECK_LABEL[HEALTH_CHECK.EQUALITY_DELETES],
-		value: `${formatRatio(point.checks.EQUALITY_DELETES)} of rows`,
-	},
-	{
-		label: HEALTH_CHECK_LABEL[HEALTH_CHECK.POSITION_DELETES],
-		value: `${formatRatio(point.checks.POSITION_DELETES)} of rows`,
-	},
-	{ label: "Operation", value: point.operation },
-	{
-		label: "Committed by",
-		value: getCommittedByLabel(point.producer, point.run?.type),
-	},
-]

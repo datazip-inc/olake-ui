@@ -29,18 +29,23 @@ export const useIcebergDestinations = (enabled = true) => {
 
 // Databases of several catalogs as one sorted list without duplicates. Each catalog is its own
 // cached query, so a catalog already asked for is not fetched again when the choice changes.
-export const useCatalogsDatabases = (catalogNames: string[]) => {
+export const useCatalogsDatabases = (
+	catalogNames: string[],
+	enabled = true,
+) => {
 	return useQueries({
 		queries: catalogNames.map(catalogName => ({
 			queryKey: catalogKeys.databases(catalogName),
 			queryFn: () => catalogService.getCatalogDatabases(catalogName),
+			enabled,
 			refetchOnWindowFocus: false,
 		})),
 		combine: results => ({
 			databases: [
 				...new Set(results.flatMap(result => result.data?.result ?? [])),
 			].sort((a, b) => a.localeCompare(b)),
-			isPending: results.some(result => result.isPending),
+			// isLoading, not isPending: a query that is not enabled yet is pending but loads nothing.
+			isLoading: results.some(result => result.isLoading),
 		}),
 	})
 }

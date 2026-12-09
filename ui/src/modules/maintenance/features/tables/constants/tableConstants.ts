@@ -12,13 +12,6 @@ import type {
 
 export const PAGE_SIZE = 6
 
-// Rows per page of the Runs tab and of the Files and Snapshot History lists.
-export const RUNS_PAGE_SIZE = 20
-export const TABLE_DETAILS_PAGE_SIZE = 20
-
-// How far back the Runs tab asks Fusion for runs: as long as Fusion keeps them.
-export const RUNS_RANGE_DAYS = 7
-
 export const RUN_STATUS = {
 	SUCCESS: "SUCCESS",
 	// A run Fusion has queued (PENDING) or is planning (PLANNING), before its tasks start.
@@ -101,10 +94,11 @@ export const RUN_STATUS_FILTER_STATUSES: Record<
 	failed: RUN_STATUS.FAILED,
 }
 
-// Query params the Runs tab keeps in the URL so filters survive a reload.
+// Query params the Runs tab keeps in the URL so its filters and page survive a reload.
 export const RUN_HISTORY_QUERY_PARAM = {
 	STATUS: "status",
 	TYPE: "type",
+	PAGE: "page",
 } as const
 
 export const TABLE_SOURCE = {
@@ -171,29 +165,6 @@ export const TABLE_SOURCE_FILTER_OPTIONS: Array<{
 	{ value: TABLE_SOURCE.EXTERNAL, label: "Imported Tables" },
 ]
 
-// Tabs of the table detail page, also its `tab` query param.
-export const TABLE_DETAIL_TAB = {
-	INSIGHTS: "insights",
-	CONFIGURATION: "configuration",
-	RUNS: "runs",
-	DETAILS: "details",
-} as const
-
-export const TABLE_DETAIL_TAB_ITEMS = [
-	{ key: TABLE_DETAIL_TAB.INSIGHTS, label: "Insights" },
-	{ key: TABLE_DETAIL_TAB.CONFIGURATION, label: "Configuration" },
-	{ key: TABLE_DETAIL_TAB.RUNS, label: "Runs" },
-	{ key: TABLE_DETAIL_TAB.DETAILS, label: "Table details" },
-]
-
-export const TABLE_DETAIL_QUERY_PARAM = {
-	TAB: "tab",
-	// Runs tab: one run opened from the health chart or the table list.
-	RUN: "run",
-	// Configuration tab: the half to open on (compaction or cleanup).
-	SECTION: "section",
-} as const
-
 // Fusion table properties behind the configure modal and the Status toggle.
 export const MINOR_CRON_PROPERTY_KEY = "self-optimizing.minor.trigger.cron"
 export const MAJOR_CRON_PROPERTY_KEY = "self-optimizing.major.trigger.cron"
@@ -207,22 +178,22 @@ export const SNAPSHOT_KEEP_MIN_COUNT_PROPERTY_KEY = "snapshot.keep.min-count"
 // Marker OLake ingestion leaves on the tables it writes.
 export const OLAKE_CREATED_PROPERTY_KEY = "olake_2pc"
 
-// Last Run Status slots: the three compaction levels plus cleanup (snapshot expiry).
-export const LATEST_RUN_SLOTS: Array<{
-	key: LatestRunSlotKey
-	tag: "L" | "M" | "F" | "C"
-	name: string
-}> = [
-	{ key: "minor", tag: "L", name: RUN_TYPE_LABEL.LITE },
-	{ key: "major", tag: "M", name: RUN_TYPE_LABEL.MEDIUM },
-	{ key: "full", tag: "F", name: RUN_TYPE_LABEL.FULL },
-	{ key: "expiry", tag: "C", name: RUN_TYPE_LABEL.EXPIRY },
-]
-
 // Letter shown in a run's badge.
-export const RUN_TYPE_TAG: Record<keyof typeof RUN_TYPE, string> = {
+export const RUN_TYPE_TAG = {
 	MINOR: "L",
 	MAJOR: "M",
 	FULL: "F",
 	EXPIRY: "C",
-}
+} as const satisfies Record<keyof typeof RUN_TYPE, string>
+
+// Last Run Status slots: the three compaction levels plus cleanup (snapshot expiry).
+export const LATEST_RUN_SLOTS: Array<{
+	key: LatestRunSlotKey
+	tag: (typeof RUN_TYPE_TAG)[keyof typeof RUN_TYPE_TAG]
+	name: string
+}> = [
+	{ key: "minor", tag: RUN_TYPE_TAG.MINOR, name: RUN_TYPE_LABEL.LITE },
+	{ key: "major", tag: RUN_TYPE_TAG.MAJOR, name: RUN_TYPE_LABEL.MEDIUM },
+	{ key: "full", tag: RUN_TYPE_TAG.FULL, name: RUN_TYPE_LABEL.FULL },
+	{ key: "expiry", tag: RUN_TYPE_TAG.EXPIRY, name: RUN_TYPE_LABEL.EXPIRY },
+]

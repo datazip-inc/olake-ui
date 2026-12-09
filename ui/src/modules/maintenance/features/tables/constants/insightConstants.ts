@@ -1,14 +1,16 @@
 import {
 	HEALTH_CHECK,
-	HEALTH_CHECK_STATUS,
+	HEALTH_STATUS,
 } from "@/modules/maintenance/common/constants"
 import type {
 	HealthCheckId,
-	HealthCheckStatus,
+	HealthStatus,
 } from "@/modules/maintenance/common/types"
+import { pluralize } from "@/modules/maintenance/common/utils"
 
 import type {
 	CompactionCronKey,
+	HealthCheckStatus,
 	HealthMetric,
 	HistoryRangeDays,
 	MaintenanceTabKey,
@@ -29,14 +31,14 @@ export const HISTORY_RANGE_DAYS = [1, 3, 7] as const
 
 export const DEFAULT_HISTORY_RANGE_DAYS: HistoryRangeDays = 7
 
+// The range buttons: "1 day", "3 days", "7 days".
 export const HISTORY_RANGE_OPTIONS: Array<{
 	key: `${HistoryRangeDays}`
 	label: string
-}> = [
-	{ key: "1", label: "1 day" },
-	{ key: "3", label: "3 days" },
-	{ key: "7", label: "7 days" },
-]
+}> = HISTORY_RANGE_DAYS.map(days => ({
+	key: `${days}`,
+	label: pluralize(days, "day"),
+}))
 
 // Short names of the checks, as the chart and the metric cards call them.
 export const HEALTH_CHECK_LABEL: Record<HealthCheckId, string> = {
@@ -47,11 +49,19 @@ export const HEALTH_CHECK_LABEL: Record<HealthCheckId, string> = {
 	[HEALTH_CHECK.SNAPSHOT_BUILDUP]: "Snapshot buildup",
 }
 
-// Text colour of a check's status: a check row's icon and latency, a metric card's note.
-export const CHECK_STATUS_TEXT_CLASS: Record<HealthCheckStatus, string> = {
-	[HEALTH_CHECK_STATUS.OK]: "text-olake-success",
-	[HEALTH_CHECK_STATUS.WARNING]: "text-olake-warning",
-	[HEALTH_CHECK_STATUS.CRITICAL]: "text-olake-error",
+// Status of one health check against its limits.
+export const HEALTH_CHECK_STATUS = {
+	OK: "OK",
+	WARNING: "WARNING",
+	CRITICAL: "CRITICAL",
+} as const
+
+// The table tier each check status reads as, so a check takes its name and colours from
+// HEALTH_STATUS_CONFIG ("Healthy", not "OK").
+export const CHECK_STATUS_HEALTH: Record<HealthCheckStatus, HealthStatus> = {
+	[HEALTH_CHECK_STATUS.OK]: HEALTH_STATUS.HEALTHY,
+	[HEALTH_CHECK_STATUS.WARNING]: HEALTH_STATUS.WARNING,
+	[HEALTH_CHECK_STATUS.CRITICAL]: HEALTH_STATUS.CRITICAL,
 }
 
 // Tooltip of the health score, one paragraph per line.
@@ -59,6 +69,11 @@ export const HEALTH_SCORE_HELP = [
 	"Measures how quickly queries run on this table compared to its ideal state. A score of 100 represents optimal query performance; lower scores indicate slower queries.",
 	"How it's worked out: 100 ÷ (1 + the added latency of all checks)",
 ]
+
+// How often /details is read again while Fusion is still checking a large table, and how long
+// such a check is waited on before the hint is dropped.
+export const STILL_CHECKING_REFETCH_MS = 15_000
+export const STILL_CHECKING_MAX_MS = 5 * 60 * 1000
 
 // Rows of the score breakdown, in display order: the checks each row adds up and the half of
 // the Configuration tab that fixes it. Fragments and undersized files read as one row.

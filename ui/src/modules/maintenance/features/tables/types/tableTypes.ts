@@ -142,6 +142,9 @@ export interface UpdateTableConfigApiRequest {
 	snapshot_keep_min_count?: number
 }
 
+// One field of a config write: one table property.
+export type TableConfigField = keyof UpdateTableConfigApiRequest
+
 export interface UpdateTablesConfigApiRequest {
 	tables: string[]
 	sql_input: UpdateTableConfigApiRequest
@@ -173,8 +176,8 @@ export interface TableRef {
 export type LatestRun = {
 	status: RunStatus
 	runId: string
-	// Relative finish time ("8h ago"); absent while the run is in flight.
-	lastRun?: string
+	// When the run ended, epoch milliseconds; absent while the run is in flight.
+	finishTime?: number
 } | null
 
 export type LatestRunSlotKey = keyof FusionLastRuns
@@ -227,6 +230,7 @@ export interface TableRun {
 	runType: RunType
 	type: RunTypeLabel
 	startTime: number
+	// Empty when Fusion reports none.
 	duration: string
 	// First line of a failed run's reason, for the status tooltip.
 	failReason?: string
@@ -316,7 +320,7 @@ export interface TableRunsQuery {
 	runType?: string
 	// Only runs started in the last N days.
 	days?: number
-	// Only this run (opened from the health chart).
+	// Only this run (opened from the health chart or the table list).
 	processId?: string
 }
 

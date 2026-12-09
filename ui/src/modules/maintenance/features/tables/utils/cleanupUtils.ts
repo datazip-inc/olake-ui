@@ -1,7 +1,6 @@
 import {
 	CLEANUP_DEFAULT_TRIGGER_INTERVAL,
-	DEFAULT_KEEP_DURATION_UNIT,
-	DEFAULT_KEEP_DURATION_VALUE,
+	DEFAULT_CLEANUP_CONFIG,
 	DEFAULT_MIN_SNAPSHOTS_TO_KEEP,
 } from "../constants"
 import type {
@@ -16,17 +15,12 @@ import {
 	mapTriggerIntervalToCronConfigOption,
 } from "./cronUtils"
 
-const DEFAULT_KEEP_DURATION: KeepDuration = {
-	value: DEFAULT_KEEP_DURATION_VALUE,
-	unit: DEFAULT_KEEP_DURATION_UNIT,
-}
-
 // Fusion duration ("7d", "36h", "90min", "30s"; a bare number is days) as value + unit.
 // Seconds are the one unit the picker does not offer, so they are rounded up to minutes.
 // Unparsable input falls back to the default.
 export const parseKeepDuration = (raw?: string): KeepDuration => {
 	const match = (raw ?? "").trim().match(/^(\d+)\s*(d|h|min|s)?$/)
-	if (!match) return DEFAULT_KEEP_DURATION
+	if (!match) return DEFAULT_CLEANUP_CONFIG.keepDuration
 	const value = Number(match[1])
 	const unit = match[2] ?? "d"
 	if (unit === "s")
@@ -44,7 +38,8 @@ export const mapTableConfigApiModelToCleanupConfig = (
 ): CleanupConfigFormModel => ({
 	expireSnapshots: config.snapshotExpiryEnabled,
 	keepDuration: parseKeepDuration(config.snapshotKeepDuration),
-	// Only an absent property gets the default; a stored bad value stays visible so Save blocks it.
+	// Only an absent property gets the default; a stored bad value stays visible, and is left as
+	// it is until the field is edited: then Save blocks it.
 	minSnapshotsToKeep:
 		config.snapshotKeepMinCount ?? DEFAULT_MIN_SNAPSHOTS_TO_KEEP,
 	cron: mapTriggerIntervalToCronConfigOption(
@@ -52,14 +47,17 @@ export const mapTableConfigApiModelToCleanupConfig = (
 	),
 })
 
+// Request fields that write the cleanup form to the table properties.
 export const mapCleanupConfigToApiRequest = (
 	config: CleanupConfigFormModel,
-): Pick<
-	UpdateTableConfigApiRequest,
-	| "snapshot_expiry_enabled"
-	| "snapshot_expiry_cron"
-	| "snapshot_keep_duration"
-	| "snapshot_keep_min_count"
+): Required<
+	Pick<
+		UpdateTableConfigApiRequest,
+		| "snapshot_expiry_enabled"
+		| "snapshot_expiry_cron"
+		| "snapshot_keep_duration"
+		| "snapshot_keep_min_count"
+	>
 > => ({
 	snapshot_expiry_enabled: String(config.expireSnapshots),
 	snapshot_expiry_cron: getCronFromConfig(config.cron),

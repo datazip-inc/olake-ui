@@ -1,5 +1,5 @@
 import { FunnelIcon, MagnifyingGlassIcon } from "@phosphor-icons/react"
-import { Badge, Button, Input, Popover, Select } from "antd"
+import { Badge, Button, Input, Popover, Select, Spin } from "antd"
 
 import type { HealthStatus } from "@/modules/maintenance/common/types"
 
@@ -20,9 +20,11 @@ type Props = {
 	onCatalogsChange: (catalogs: string[]) => void
 	// Databases of the chosen catalogs, or of every catalog when none is chosen.
 	databaseOptions: string[]
-	isDatabasesPending: boolean
+	isDatabasesLoading: boolean
 	databases: string[]
 	onDatabasesChange: (databases: string[]) => void
+	// The database dropdown opened: its options are requested only from then on.
+	onDatabasesOpen: () => void
 	statuses: HealthStatus[]
 	onStatusesChange: (statuses: HealthStatus[]) => void
 	optimization: boolean | undefined
@@ -58,9 +60,10 @@ const TableListFilterBar: React.FC<Props> = ({
 	catalogs,
 	onCatalogsChange,
 	databaseOptions,
-	isDatabasesPending,
+	isDatabasesLoading,
 	databases,
 	onDatabasesChange,
+	onDatabasesOpen,
 	statuses,
 	onStatusesChange,
 	optimization,
@@ -101,7 +104,10 @@ const TableListFilterBar: React.FC<Props> = ({
 	)
 
 	return (
-		<div className="flex min-w-0 items-center gap-4">
+		// Takes the row's free width and never goes under 680px, what its fields need at their
+		// smallest (search 200, three dropdowns of 128, the filter button, the gaps): the page's
+		// buttons then wrap to the next row instead of being overlapped.
+		<div className="flex min-w-[680px] flex-1 items-center gap-4">
 			<div className="flex h-8 w-[479px] min-w-[200px] shrink overflow-hidden rounded-md border border-olake-border">
 				<Input
 					value={search}
@@ -116,6 +122,7 @@ const TableListFilterBar: React.FC<Props> = ({
 				</div>
 			</div>
 
+			{/* The dropdowns give up some width before the row's buttons are pushed out of a narrow window. */}
 			<Select
 				mode="multiple"
 				value={catalogs}
@@ -126,7 +133,7 @@ const TableListFilterBar: React.FC<Props> = ({
 				aria-label="Filter by catalog"
 				maxTagCount="responsive"
 				allowClear
-				className="w-48 shrink-0"
+				className="w-48 min-w-32"
 			/>
 
 			<Select
@@ -134,12 +141,17 @@ const TableListFilterBar: React.FC<Props> = ({
 				value={databases}
 				onChange={onDatabasesChange}
 				options={databaseOptions.map(name => ({ label: name, value: name }))}
-				loading={isDatabasesPending}
+				loading={isDatabasesLoading}
+				onOpenChange={open => {
+					if (open) onDatabasesOpen()
+				}}
+				// The options load once the dropdown opens: no "No data" while they are on the way.
+				notFoundContent={isDatabasesLoading ? <Spin size="small" /> : undefined}
 				placeholder="All Databases"
 				aria-label="Filter by database"
 				maxTagCount="responsive"
 				allowClear
-				className="w-48 shrink-0"
+				className="w-48 min-w-32"
 			/>
 
 			<Select
@@ -151,7 +163,7 @@ const TableListFilterBar: React.FC<Props> = ({
 				aria-label="Filter by health status"
 				maxTagCount="responsive"
 				allowClear
-				className="w-44 shrink-0"
+				className="w-44 min-w-32"
 			/>
 
 			<Popover

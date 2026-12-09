@@ -6,17 +6,15 @@ import {
 import { Button, Spin, Tag as StatusTag } from "antd"
 
 import { Tag, TruncatedText } from "@/common/components"
+import { HEALTH_STATUS_CONFIG } from "@/modules/maintenance/common/constants"
 import {
-	HEALTH_PROBLEM_LABEL,
-	HEALTH_STATUS,
-	HEALTH_STATUS_CONFIG,
-} from "@/modules/maintenance/common/constants"
-import type { HealthStatus } from "@/modules/maintenance/common/types"
-import { formatHealthScore } from "@/modules/maintenance/common/utils"
+	formatHealthScore,
+	pluralize,
+} from "@/modules/maintenance/common/utils"
 import { useActionRequiredTables } from "@/modules/maintenance/features/tables/hooks"
 import type { Table } from "@/modules/maintenance/features/tables/types"
 
-import { pluralize } from "../utils"
+import { HEALTH_PROBLEM_LABEL } from "../constants"
 
 type Props = {
 	catalogs: string[]
@@ -30,11 +28,6 @@ type Props = {
 	onViewTable: (table: Table) => void
 }
 
-const STATUS_TAG_COLOR: Partial<Record<HealthStatus, string>> = {
-	[HEALTH_STATUS.CRITICAL]: "error",
-	[HEALTH_STATUS.WARNING]: "warning",
-}
-
 const ActionRequiredRow: React.FC<{
 	table: Table
 	onViewTable: (table: Table) => void
@@ -43,6 +36,7 @@ const ActionRequiredRow: React.FC<{
 	const problems = [
 		...new Set(table.problems.map(problem => HEALTH_PROBLEM_LABEL[problem])),
 	]
+	const status = HEALTH_STATUS_CONFIG[table.healthStatus]
 
 	return (
 		<div className="grid grid-cols-[minmax(0,2.2fr)_minmax(0,1.4fr)_minmax(0,1.8fr)_auto] items-center gap-6 border-t border-olake-border px-6 py-5">
@@ -69,11 +63,12 @@ const ActionRequiredRow: React.FC<{
 				<span className="text-base leading-6 text-olake-text">
 					{formatHealthScore(table.healthScore)}
 				</span>
+				{/* Only Critical and Warning tables are listed: their tag colours are antd presets too. */}
 				<StatusTag
-					color={STATUS_TAG_COLOR[table.healthStatus]}
+					color={status.tagColor}
 					className="m-0 font-medium"
 				>
-					{HEALTH_STATUS_CONFIG[table.healthStatus].label}
+					{status.label}
 				</StatusTag>
 			</div>
 
@@ -203,8 +198,7 @@ const ActionRequiredCard: React.FC<Props> = ({
 							onClick={() => void fetchNextPage()}
 							className="flex items-center gap-4 border-t border-olake-border px-6 py-5 text-base leading-6 text-olake-primary disabled:opacity-60"
 						>
-							<ArrowDownIcon size={18} />+{remaining.toLocaleString("en-US")}{" "}
-							more {remaining === 1 ? "table" : "tables"}
+							<ArrowDownIcon size={18} />+{pluralize(remaining, "more table")}
 						</button>
 					)}
 				</>

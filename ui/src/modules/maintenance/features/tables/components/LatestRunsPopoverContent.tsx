@@ -1,8 +1,10 @@
 import clsx from "clsx"
 
-import { LATEST_RUN_SLOTS, RUN_STATUS } from "../constants"
+import { RelativeTime } from "@/common/components"
+
+import { LATEST_RUN_SLOTS } from "../constants"
 import type { LatestRun, LatestRunsByKind } from "../types"
-import { getRunStatusConfig, isRunInFlight } from "../utils"
+import { canCancelRun, getRunStatusConfig, isRunInFlight } from "../utils"
 
 type Props = {
 	runs: LatestRunsByKind
@@ -14,11 +16,16 @@ type Props = {
 	cancellingRunId?: string
 }
 
-// When the job last ran; a run in flight has no finish time yet.
-const getLatestRunNote = (run: LatestRun): string | undefined => {
+// When the job last ran; a run in flight has no finish time yet. The relative time is drawn
+// here, not in the list's mapper, so it counts up while the page stays open.
+const getLatestRunNote = (run: LatestRun): React.ReactNode => {
 	if (!run) return "never run"
 	if (isRunInFlight(run.status)) return run.status.toLowerCase()
-	return run.lastRun ? `last run ${run.lastRun}` : undefined
+	return run.finishTime ? (
+		<>
+			last run <RelativeTime timestamp={run.finishTime} />
+		</>
+	) : undefined
 }
 
 const LatestRunsPopoverContent: React.FC<Props> = ({
@@ -33,12 +40,10 @@ const LatestRunsPopoverContent: React.FC<Props> = ({
 			const cfg = run ? getRunStatusConfig(run.status) : null
 			const note = getLatestRunNote(run)
 			const canOpen = !!run && !!onOpenRun
-			// Fusion cannot cancel a cleanup run.
 			const canCancel =
 				!!run &&
-				slot.key !== "expiry" &&
-				run.status === RUN_STATUS.RUNNING &&
-				!!onCancelRun
+				!!onCancelRun &&
+				canCancelRun(run.status, slot.key === "expiry")
 
 			return (
 				<div key={slot.key}>
@@ -74,7 +79,7 @@ const LatestRunsPopoverContent: React.FC<Props> = ({
 								<div className="flex items-center gap-1">
 									<cfg.Icon
 										size={12}
-										className={clsx(cfg.textClass, cfg.iconClass)}
+										className={cfg.textClass}
 									/>
 									<span
 										className={clsx(

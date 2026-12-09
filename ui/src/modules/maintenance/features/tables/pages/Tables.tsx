@@ -1,9 +1,11 @@
+import { ArrowsClockwiseIcon } from "@phosphor-icons/react"
 import { Button, Tooltip } from "antd"
 import { useEffect, useRef, useState } from "react"
 import { useNavigate } from "react-router"
 
 import { DataTable, PageErrorState } from "@/common/components"
 import { ErrorLogsModal } from "@/common/components/modals"
+import { pluralize } from "@/modules/maintenance/common/utils"
 import {
 	useCatalogs,
 	useCatalogsDatabases,
@@ -35,7 +37,7 @@ const EMPTY_TABLES: Table[] = []
 const Tables: React.FC = () => {
 	const navigate = useNavigate()
 
-	// Bulk edit is a mode: checkboxes appear, and a selection can span pages and catalogs.
+	// Bulk configure is a mode: checkboxes appear, and a selection can span pages and catalogs.
 	const [bulkSelecting, setBulkSelecting] = useState(false)
 	const [selectedTables, setSelectedTables] = useState<Table[]>([])
 	const [bulkModalOpen, setBulkModalOpen] = useState(false)
@@ -50,11 +52,14 @@ const Tables: React.FC = () => {
 	} = useCatalogs()
 	// The database filter offers the chosen catalogs' databases, or every catalog's when none is
 	// chosen. Only known catalogs are asked, so an unknown ?catalog= raises no request error.
+	// It is one request per catalog, so nothing is asked until the dropdown is first opened.
+	const [databasesOpened, setDatabasesOpened] = useState(false)
 	const catalogNames = catalogs.map(catalog => catalog.name)
 	const databaseFilter = useCatalogsDatabases(
 		filters.catalogs.length > 0
 			? filters.catalogs.filter(name => catalogNames.includes(name))
 			: catalogNames,
+		databasesOpened,
 	)
 	// A ?catalog= naming no known catalog (an old link, a deleted catalog). Checked only on a
 	// settled list, so a catalog created a moment ago is not reported while the list refetches.
@@ -67,6 +72,7 @@ const Tables: React.FC = () => {
 		data,
 		isPending: isTablesPending,
 		isPlaceholderData,
+		isFetching: isTablesFetching,
 		isError: isTablesError,
 		refetch: refetchTables,
 	} = useTableList(filters.query)
@@ -79,7 +85,8 @@ const Tables: React.FC = () => {
 	const cancellingRunId = isCancelPending ? cancelVariables?.runId : undefined
 
 	const tables = data?.tables ?? EMPTY_TABLES
-	const totalPages = Math.max(1, Math.ceil((data?.total ?? 0) / PAGE_SIZE))
+	const total = data?.total ?? 0
+	const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
 
 	const columns = getTableColumns({
 		sort: filters.sort,
@@ -105,29 +112,33 @@ const Tables: React.FC = () => {
 		onCancelRun: ({ catalog, database, name }, runId) =>
 			cancelRun({ catalog, database, name, runId }),
 		cancellingRunId,
+		bulkSelecting,
 	})
 
 	// The list shrank (or an old URL names a page past the end): go to the last page.
 	const { page, setPage } = filters
-	const total = data?.total ?? 0
 	useEffect(() => {
 		if (!isPlaceholderData && total > 0 && page > totalPages) {
 			setPage(totalPages)
 		}
 	}, [isPlaceholderData, total, page, totalPages, setPage])
 
-	// A refetch of the same page unselects the rows it listed before and no longer does (deleted,
-	// or no longer matching); rows picked on other pages or under other filters stay.
+	// A refetch of the same page that came back with fewer tables unselects the rows it listed
+	// before and no longer does (deleted, or no longer matching). Rows that only moved to another
+	// page keep their place in the selection, as do rows picked on other pages or under other
+	// filters.
 	const queryKey = JSON.stringify(filters.query)
-	const lastPageRef = useRef<{ queryKey: string; ids: Set<string> } | null>(
-		null,
-	)
+	const lastPageRef = useRef<{
+		queryKey: string
+		ids: Set<string>
+		total: number
+	} | null>(null)
 	useEffect(() => {
 		if (!data || isPlaceholderData) return
 		const ids = new Set(data.tables.map(table => table.id))
 		const last = lastPageRef.current
-		lastPageRef.current = { queryKey, ids }
-		if (last?.queryKey !== queryKey) return
+		lastPageRef.current = { queryKey, ids, total: data.total }
+		if (last?.queryKey !== queryKey || data.total >= last.total) return
 		setSelectedTables(previous => {
 			const kept = previous.filter(
 				table => !last.ids.has(table.id) || ids.has(table.id),
@@ -184,7 +195,8 @@ const Tables: React.FC = () => {
 				</div>
 
 				<div className="flex flex-col gap-6 px-6 pt-8">
-					<div className="flex items-center justify-between gap-4">
+					{/* On a narrow window the buttons move to a row of their own, under the filters. */}
+					<div className="flex flex-wrap items-center gap-x-4 gap-y-3">
 						<TableListFilterBar
 							search={filters.searchInput}
 							onSearchChange={filters.setSearchInput}
@@ -193,9 +205,10 @@ const Tables: React.FC = () => {
 							catalogs={filters.catalogs}
 							onCatalogsChange={filters.setCatalogs}
 							databaseOptions={databaseFilter.databases}
-							isDatabasesPending={databaseFilter.isPending}
+							isDatabasesLoading={databaseFilter.isLoading}
 							databases={filters.databases}
 							onDatabasesChange={filters.setDatabases}
+							onDatabasesOpen={() => setDatabasesOpened(true)}
 							statuses={filters.statuses}
 							onStatusesChange={filters.setStatuses}
 							optimization={filters.optimization}
@@ -203,34 +216,43 @@ const Tables: React.FC = () => {
 							source={filters.source}
 							onSourceChange={filters.setSource}
 						/>
-						{bulkSelecting ? (
-							<div className="flex shrink-0 items-center gap-2">
-								<Button onClick={exitBulkSelection}>Cancel</Button>
-								<Tooltip
-									title={
-										selectedTables.length < MIN_BULK_TABLES
-											? "Select 2 or more tables"
-											: undefined
-									}
-								>
-									<Button
-										type="primary"
-										disabled={selectedTables.length < MIN_BULK_TABLES}
-										onClick={() => setBulkModalOpen(true)}
-									>
-										Configure {selectedTables.length} Tables
-									</Button>
-								</Tooltip>
-							</div>
-						) : (
+						<div className="ml-auto flex shrink-0 items-center gap-2">
+							{/* The list does not refetch by itself: this brings running chips and scores up to date. */}
 							<Button
-								type="primary"
-								className="shrink-0"
-								onClick={() => setBulkSelecting(true)}
+								icon={<ArrowsClockwiseIcon size={16} />}
+								loading={isTablesFetching}
+								onClick={() => void refetchTables()}
 							>
-								Bulk Edit
+								Refresh Tables
 							</Button>
-						)}
+							{bulkSelecting ? (
+								<>
+									<Button onClick={exitBulkSelection}>Cancel</Button>
+									<Tooltip
+										title={
+											selectedTables.length < MIN_BULK_TABLES
+												? `Select ${MIN_BULK_TABLES} or more tables`
+												: undefined
+										}
+									>
+										<Button
+											type="primary"
+											disabled={selectedTables.length < MIN_BULK_TABLES}
+											onClick={() => setBulkModalOpen(true)}
+										>
+											Configure {pluralize(selectedTables.length, "Table")}
+										</Button>
+									</Tooltip>
+								</>
+							) : (
+								<Button
+									type="primary"
+									onClick={() => setBulkSelecting(true)}
+								>
+									Bulk Configure
+								</Button>
+							)}
+						</div>
 					</div>
 
 					{isTablesError ? (
@@ -244,7 +266,7 @@ const Tables: React.FC = () => {
 							columns={columns}
 							rows={tables}
 							rowKey={row => row.id}
-							// A row opens its table, except while rows are being picked for a bulk edit.
+							// A row opens its table, except while rows are being picked for a bulk configure.
 							onRowClick={
 								bulkSelecting
 									? undefined
@@ -281,7 +303,7 @@ const Tables: React.FC = () => {
 			<ConfigureOptimizationModalBulk
 				open={bulkModalOpen}
 				// Cancel and Esc only close the modal: the selection stays, so tables can still be
-				// added. A save that went through ends the bulk edit.
+				// added. A save that went through ends the bulk configure.
 				onClose={() => setBulkModalOpen(false)}
 				onSaved={exitBulkSelection}
 				tables={selectedTables}
@@ -295,11 +317,7 @@ const Tables: React.FC = () => {
 			{/* Closing drops the unknown names from the filter; known ones stay. */}
 			<CatalogNotAvailableModal
 				open={unknownCatalogs.length > 0}
-				onClose={() =>
-					filters.setCatalogs(
-						filters.catalogs.filter(name => !unknownCatalogs.includes(name)),
-					)
-				}
+				onClose={() => filters.removeCatalogs(unknownCatalogs)}
 				catalogName={unknownCatalogs.join(", ")}
 			/>
 

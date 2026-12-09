@@ -4,16 +4,12 @@ import {
 	WarningCircleIcon,
 } from "@phosphor-icons/react"
 
-import {
-	bytesToMb,
-	formatDuration,
-	getRelativeTimeString,
-	toSentenceCase,
-} from "@/common/utils"
-import { formatBytes, formatCount } from "@/modules/maintenance/common/utils"
+import { bytesToMb, formatDuration, toSentenceCase } from "@/common/utils"
+import { formatBytes } from "@/modules/maintenance/common/utils"
 
 import { mapTableConfigApiModelToCleanupConfig } from "./cleanupUtils"
 import { mapTriggerIntervalToCronConfigOption } from "./cronUtils"
+import { formatCount } from "./formatUtils"
 import {
 	DEFAULT_TARGET_FILE_SIZE,
 	FULL_CRON_PROPERTY_KEY,
@@ -60,7 +56,6 @@ const DEFAULT_RUN_STATUS_CONFIG = {
 	bgClass: "bg-olake-surface-muted",
 	textClass: "text-olake-text-tertiary",
 	label: "Unknown",
-	iconClass: undefined,
 }
 
 // A run that has started and not ended: queued, being planned, or running its tasks.
@@ -68,6 +63,12 @@ export const isRunInFlight = (status?: string): boolean =>
 	status === RUN_STATUS.PENDING ||
 	status === RUN_STATUS.PLANNING ||
 	status === RUN_STATUS.RUNNING
+
+// Only a RUNNING run can be cancelled, and Fusion cannot cancel a cleanup run.
+export const canCancelRun = (
+	status: string | undefined,
+	isCleanup: boolean,
+): boolean => status === RUN_STATUS.RUNNING && !isCleanup
 
 export const getRunStatusConfig = (status?: string) => {
 	switch (status) {
@@ -77,7 +78,6 @@ export const getRunStatusConfig = (status?: string) => {
 				bgClass: "bg-olake-success-bg",
 				textClass: "text-olake-success",
 				label: "Success",
-				iconClass: undefined,
 			}
 		case RUN_STATUS.SKIPPED:
 			return {
@@ -85,7 +85,6 @@ export const getRunStatusConfig = (status?: string) => {
 				bgClass: "bg-olake-surface-muted",
 				textClass: "text-olake-text-tertiary",
 				label: "Skipped",
-				iconClass: undefined,
 			}
 		case RUN_STATUS.CLOSED:
 			return {
@@ -93,7 +92,6 @@ export const getRunStatusConfig = (status?: string) => {
 				bgClass: "bg-olake-surface-muted",
 				textClass: "text-olake-text-tertiary",
 				label: "Closed",
-				iconClass: undefined,
 			}
 		// A queued or planning run looks like a running one, under its own name.
 		case RUN_STATUS.PENDING:
@@ -104,7 +102,6 @@ export const getRunStatusConfig = (status?: string) => {
 				bgClass: "bg-olake-warning-bg",
 				textClass: "text-olake-warning",
 				label: toSentenceCase(status),
-				iconClass: undefined,
 			}
 		case RUN_STATUS.FAILED:
 			return {
@@ -112,7 +109,6 @@ export const getRunStatusConfig = (status?: string) => {
 				bgClass: "bg-olake-error-bg",
 				textClass: "text-olake-error",
 				label: "Failed",
-				iconClass: undefined,
 			}
 		default:
 			return {
@@ -136,6 +132,12 @@ export const getTableDetailPath = (
 	return search ? `${path}?${search}` : path
 }
 
+// Page number kept in a URL query param: 1 when the param is absent or not a page number.
+export const getPageParam = (params: URLSearchParams, key: string): number => {
+	const page = Number.parseInt(params.get(key) ?? "", 10)
+	return Number.isNaN(page) || page < 1 ? 1 : page
+}
+
 // Latest run per job as the Last Run Status cell shows it.
 const mapLatestRuns = (lastRuns: FusionLastRuns): LatestRunsByKind =>
 	Object.fromEntries(
@@ -144,9 +146,7 @@ const mapLatestRuns = (lastRuns: FusionLastRuns): LatestRunsByKind =>
 			const run: LatestRun = last && {
 				status: last.status,
 				runId: last.processId,
-				lastRun: last.finishTime
-					? getRelativeTimeString(last.finishTime)
-					: undefined,
+				finishTime: last.finishTime ?? undefined,
 			}
 			return [key, run]
 		}),
@@ -261,12 +261,12 @@ const mapExpirySummaryToImpact = (
 	]
 }
 
-// A cleanup run shows whatever snapshot counts it recorded; a compaction run only a commit's totals.
+// What a run changed: a cleanup run the snapshot counts it recorded, a compaction run the table
+// totals around its commit. The Runs tab shows it for a successful run only.
 const mapRunToImpact = (run: FusionRun): RunImpactItem[] => {
 	if (run.optimizingType === RUN_TYPE.EXPIRY) {
 		return mapExpirySummaryToImpact(run.summary)
 	}
-	if (run.status !== RUN_STATUS.SUCCESS) return []
 	return run.before && run.after
 		? mapRunTotalsToImpact(run.before, run.after)
 		: []
@@ -309,32 +309,32 @@ const formatRunSummaryValue = (
 	return key.includes("size") ? formatBytes(number) : formatCount(number)
 }
 
-// What the run read, wrote and reported, whatever its status: input → output files, tasks,
-// then every summary count Fusion recorded.
+// What the run read, wrote and reported: input → output files, tasks, then the summary counts
+// Fusion recorded that the rows before them do not already show.
 const mapRunToDetails = (run: FusionRun): RunImpactItem[] => {
 	const input = run.inputFiles
 	const output = run.outputFiles
 	// A run that rewrote nothing (skipped, cleanup) reports zeros for both.
-	const files: RunImpactItem[] =
-		input?.fileCnt || output?.fileCnt
-			? [
-					{
-						label: "Input → output files",
-						before: formatCount(input?.fileCnt ?? 0),
-						after: formatCount(output?.fileCnt ?? 0),
-					},
-					{
-						label: "Input → output size",
-						before: formatBytes(input?.totalSize ?? 0),
-						after: formatBytes(output?.totalSize ?? 0),
-					},
-					{
-						label: "Average file size",
-						before: formatBytes(input?.averageSize ?? 0),
-						after: formatBytes(output?.averageSize ?? 0),
-					},
-				]
-			: []
+	const hasFiles = !!(input?.fileCnt || output?.fileCnt)
+	const files: RunImpactItem[] = hasFiles
+		? [
+				{
+					label: "Input → output files",
+					before: formatCount(input?.fileCnt ?? 0),
+					after: formatCount(output?.fileCnt ?? 0),
+				},
+				{
+					label: "Input → output size",
+					before: formatBytes(input?.totalSize ?? 0),
+					after: formatBytes(output?.totalSize ?? 0),
+				},
+				{
+					label: "Average file size",
+					before: formatBytes(input?.averageSize ?? 0),
+					after: formatBytes(output?.averageSize ?? 0),
+				},
+			]
+		: []
 	const tasks: RunImpactItem[] = run.totalTasks
 		? [
 				{
@@ -343,10 +343,22 @@ const mapRunToDetails = (run: FusionRun): RunImpactItem[] => {
 				},
 			]
 		: []
+	// Data-file counts of the summary that the input → output rows already show. A run that also
+	// read or wrote delete files counts them in inputFiles and outputFiles, so its data-file
+	// counts differ from those rows and stay.
+	const shownInFiles: Record<string, number> = hasFiles
+		? {
+				"input-data-files(rewrite)": input?.fileCnt ?? 0,
+				"input-data-size(rewrite)": input?.totalSize ?? 0,
+				"output-data-files": output?.fileCnt ?? 0,
+				"output-data-size": output?.totalSize ?? 0,
+			}
+		: {}
 	const summary = Object.entries(run.summary ?? {}).flatMap(([key, value]) => {
-		const formatted = HIDDEN_RUN_SUMMARY_KEYS.has(key)
-			? undefined
-			: formatRunSummaryValue(key, value)
+		const formatted =
+			HIDDEN_RUN_SUMMARY_KEYS.has(key) || Number(value) === shownInFiles[key]
+				? undefined
+				: formatRunSummaryValue(key, value)
 		return formatted === undefined
 			? []
 			: [{ label: toRunSummaryLabel(key), after: formatted }]
@@ -369,7 +381,7 @@ export const mapGetTableRunsResponseToTableRuns = (
 				runType: run.optimizingType,
 				type: runTypeToLabel[run.optimizingType],
 				startTime: run.startTime,
-				duration: formatDuration(run.duration) || "-",
+				duration: formatDuration(run.duration),
 				// Fusion sends a whole stack trace; its first line says what failed.
 				failReason:
 					run.status === RUN_STATUS.FAILED
@@ -408,23 +420,35 @@ const getRunSkipReason = (run: FusionRun): string | undefined => {
 // Expands a TableConfigApiModel into the configure modal's form, one branch per tab.
 export const mapTableConfigApiModelToFormModel = (
 	config: TableConfigApiModel,
-): TableConfigFormModel => ({
-	optimize: {
-		// The switch mirrors the stored flag; Fusion's default (unset) is off.
-		optimizationEnabled: config.enabledForOptimization,
-		minorCron: mapTriggerIntervalToCronConfigOption(
-			config.minorTriggerInterval?.trim() ?? LITE_DEFAULT_TRIGGER_INTERVAL,
-		),
-		majorCron: mapTriggerIntervalToCronConfigOption(
-			config.majorTriggerInterval?.trim() ?? MEDIUM_DEFAULT_TRIGGER_INTERVAL,
-		),
-		fullCron: mapTriggerIntervalToCronConfigOption(
-			config.fullTriggerInterval?.trim() ?? FULL_DEFAULT_TRIGGER_INTERVAL,
-		),
-		targetFileSize: config.targetFileSize ?? DEFAULT_TARGET_FILE_SIZE,
-	},
-	cleanup: mapTableConfigApiModelToCleanupConfig(config),
-})
+): TableConfigFormModel => {
+	// A compaction cron the table has no property for: the default while the table has no cron
+	// at all (a save or the Status toggle then writes it), and "never" once it has one, since
+	// Fusion runs only the crons that are set.
+	const getCron = (interval: string | undefined, fallback: string) =>
+		mapTriggerIntervalToCronConfigOption(
+			interval?.trim() ?? (config.optimizationConfigured ? "" : fallback),
+		)
+	return {
+		optimize: {
+			// The switch mirrors the stored flag; Fusion's default (unset) is off.
+			optimizationEnabled: config.enabledForOptimization,
+			minorCron: getCron(
+				config.minorTriggerInterval,
+				LITE_DEFAULT_TRIGGER_INTERVAL,
+			),
+			majorCron: getCron(
+				config.majorTriggerInterval,
+				MEDIUM_DEFAULT_TRIGGER_INTERVAL,
+			),
+			fullCron: getCron(
+				config.fullTriggerInterval,
+				FULL_DEFAULT_TRIGGER_INTERVAL,
+			),
+			targetFileSize: config.targetFileSize ?? DEFAULT_TARGET_FILE_SIZE,
+		},
+		cleanup: mapTableConfigApiModelToCleanupConfig(config),
+	}
+}
 
 // Integer property value, or undefined when the property is absent or not a number.
 const parseOptionalInt = (raw?: string): number | undefined => {
@@ -449,7 +473,8 @@ export const mapTableDetailsResponseToTableDetailsApiModel = (
 	const baseMetrics = data.result?.baseMetrics ?? {}
 	const properties = data.result?.properties ?? {}
 	// Absent property -> undefined (form falls back to the default); a stored value stays
-	// visible even when it rounds to 0 MB, so Save blocks it instead of silently rewriting it.
+	// visible even when it rounds to 0 MB, and is left as it is until the field is edited: then
+	// Save blocks it.
 	const targetFileSizeBytes = parseOptionalInt(
 		properties[TARGET_FILE_SIZE_PROPERTY_KEY],
 	)

@@ -1,7 +1,6 @@
-import { splitBytes } from "@/modules/maintenance/common/utils"
+import { pluralize, splitBytes } from "@/modules/maintenance/common/utils"
 
 import type { OverviewSummary } from "../types"
-import { pluralize } from "../utils"
 
 type Props = {
 	summary: OverviewSummary

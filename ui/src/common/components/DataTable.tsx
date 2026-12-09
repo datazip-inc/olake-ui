@@ -68,7 +68,7 @@ export type DataTableProps<TRow> = {
 	/** Minimum width of the table in pixels before horizontal scrolling kicks in. Defaults to 720. */
 	minWidth?: number
 
-	/** Makes every row clickable, by pointer or with Enter/Space on the focused row. Controls inside a cell must stop the click from bubbling. */
+	/** Makes every row clickable with the pointer. It is a shortcut: for the keyboard a row needs a control of its own, which an expandable row gets (see expandRowLabel) and any other row must hold itself, e.g. a link. Controls inside a cell must stop the click from bubbling. */
 	onRowClick?: (row: TRow) => void
 
 	/** Limits onRowClick to the rows it returns true for. Defaults to every row. */
@@ -79,6 +79,9 @@ export type DataTableProps<TRow> = {
 
 	/** Full-width panel shown under the row matching expandedRowKey. */
 	renderExpandedRow?: (row: TRow) => React.ReactNode
+
+	/** Accessible name of a row's expand button, e.g. "Details of run 42". Used together with renderExpandedRow. */
+	expandRowLabel?: (row: TRow) => string
 }
 
 const EmptyState: React.FC<EmptyStateConfig> = ({
@@ -216,6 +219,7 @@ function DataTable<TRow>({
 	isRowClickable,
 	expandedRowKey,
 	renderExpandedRow,
+	expandRowLabel,
 }: DataTableProps<TRow>) {
 	const getAlignmentClass = (align: ColumnAlignment = "left") => {
 		switch (align) {
@@ -262,19 +266,6 @@ function DataTable<TRow>({
 			? [...new Set([...selectedRowKeys, ...keys])]
 			: selectedRowKeys.filter(k => !keys.includes(k))
 		onSelectionChange?.(next)
-	}
-
-	// Enter or Space on a focused row does what a click does. A key pressed in a control inside
-	// the row belongs to that control.
-	const handleRowKeyDown = (
-		event: React.KeyboardEvent<HTMLDivElement>,
-		row: TRow,
-	) => {
-		if (event.target !== event.currentTarget) return
-		if (event.key !== "Enter" && event.key !== " ") return
-		// Space would otherwise scroll the page.
-		event.preventDefault()
-		onRowClick?.(row)
 	}
 
 	const gridStyle: React.CSSProperties = { gridTemplateColumns }
@@ -330,6 +321,7 @@ function DataTable<TRow>({
 							const isExpanded = !!renderExpandedRow && expandedRowKey === key
 							const isClickable =
 								!!onRowClick && (isRowClickable?.(row) ?? true)
+							const isExpandable = isClickable && !!renderExpandedRow
 							return (
 								<Fragment key={key}>
 									<div
@@ -338,19 +330,31 @@ function DataTable<TRow>({
 											isExpanded
 												? "bg-olake-surface-subtle"
 												: "hover:bg-olake-surface-subtle/50",
-											isClickable &&
-												"cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-olake-primary/30",
+											isClickable && "cursor-pointer",
+											// Holds the expand button below (it is positioned, and would otherwise
+											// sit outside the page's scroll area) and draws its ring around the row.
+											isExpandable &&
+												"relative has-[>button:focus-visible]:ring-2 has-[>button:focus-visible]:ring-inset has-[>button:focus-visible]:ring-olake-primary/30",
 										)}
 										style={{ ...gridStyle, minWidth }}
-										role={isClickable ? "button" : undefined}
-										tabIndex={isClickable ? 0 : undefined}
+										// No button role and no tab stop on the row itself: it holds buttons,
+										// links and switches of its own.
 										onClick={isClickable ? () => onRowClick?.(row) : undefined}
-										onKeyDown={
-											isClickable
-												? event => handleRowKeyDown(event, row)
-												: undefined
-										}
 									>
+										{/* The row's click as a real control: the keyboard reaches it, and a
+										    screen reader reads the open state from it. */}
+										{isExpandable && (
+											<button
+												type="button"
+												className="sr-only"
+												aria-expanded={isExpanded}
+												aria-label={expandRowLabel?.(row) ?? "Row details"}
+												onClick={event => {
+													event.stopPropagation()
+													onRowClick?.(row)
+												}}
+											/>
+										)}
 										{checkboxSelection && (
 											<div onClick={e => e.stopPropagation()}>
 												<Checkbox

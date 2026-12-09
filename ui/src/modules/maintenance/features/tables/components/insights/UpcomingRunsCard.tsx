@@ -1,12 +1,13 @@
 import { useNow } from "@/common/hooks"
-import {
-	formatTimeUntil,
-	formatUtcDayTime,
-} from "@/modules/maintenance/common/utils"
 
 import { UPCOMING_RUN_SCHEDULES } from "../../constants"
 import type { OptimizeConfigFormModel } from "../../types"
-import { getCronConfigLabel, getNextRunTime } from "../../utils"
+import {
+	formatTimeUntil,
+	formatUtcDayTime,
+	getCronConfigLabel,
+	getNextRunTime,
+} from "../../utils"
 
 type Props = {
 	config: OptimizeConfigFormModel

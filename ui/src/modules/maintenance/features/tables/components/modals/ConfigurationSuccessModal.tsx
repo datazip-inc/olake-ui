@@ -9,10 +9,10 @@ import RunTimeChips from "../RunTimeChips"
 type ConfigurationSuccessModalProps = {
 	open: boolean
 	onClose: () => void
-	// Upcoming optimize runs across Lite/Medium/Full, earliest first; undefined when optimize
-	// was not part of this save (bulk, untouched).
+	// Upcoming optimize runs across the Lite/Medium/Full schedules this save wrote, earliest
+	// first; undefined when it wrote none of them (a bulk edit that left them untouched).
 	optimizeRuns?: string[]
-	// Upcoming cleanup runs; undefined when cleanup was not part of this save (bulk, untouched).
+	// Upcoming cleanup runs; undefined when this save did not write the cleanup schedule.
 	cleanupRuns?: string[]
 }
 

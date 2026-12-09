@@ -15,7 +15,3 @@ export const mapGetOverviewSummaryResponseToSummary = (
 		checkedAt: result.health?.checkedAt ?? null,
 	}
 }
-
-// "16 tables" / "1 table"
-export const pluralize = (count: number, noun: string): string =>
-	`${count.toLocaleString("en-US")} ${noun}${count === 1 ? "" : "s"}`

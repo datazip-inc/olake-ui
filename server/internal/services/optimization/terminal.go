@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"golang.org/x/sync/errgroup"
@@ -25,6 +26,11 @@ const tableRefreshWorkers = 4
 // limit of one refresh call: Fusion itself waits at most 10 s for the health check, so a call
 // that takes longer is stuck and must not hold the save's answer
 const tableRefreshTimeout = 15 * time.Second
+
+// limit of all the refresh calls of one save together: the browser stops waiting for the save's
+// answer after 6 minutes and the SQL poll before the refresh can take 5 of them
+// (constants.OptSessionTimeout), so a large bulk save on a slow Fusion must stop here and answer
+const tableRefreshPhaseTimeout = 30 * time.Second
 
 // escapes backslash and single quote for a Spark SQL string literal
 var sqlStringEscaper = strings.NewReplacer(`\`, `\\`, `'`, `\'`)
@@ -124,7 +130,7 @@ func (s *Service) SetProperties(ctx context.Context, catalog, database string, c
 
 	// The batch is one ALTER per table: when a later one fails, the tables before it are already
 	// changed, so the tables are refreshed whatever the status.
-	s.refreshTables(ctx, catalog, database, tables)
+	s.refreshTables(ctx, tableRefreshPhaseTimeout, catalog, database, tables)
 
 	return &dto.TableProperties{
 		SessionID: sessionResult.SessionID,
@@ -136,23 +142,44 @@ func (s *Service) SetProperties(ctx context.Context, catalog, database string, c
 // refreshTables asks Fusion to reload each table's settings now. Fusion's tables list and its
 // scheduler read the settings from table runtimes it otherwise refreshes about once a minute, so
 // without this a saved change shows late. The properties are already saved at this point, so a
-// failed refresh is only logged: Fusion's periodic refresh still catches up.
-func (s *Service) refreshTables(ctx context.Context, catalog, database string, tables []string) {
+// failed refresh is only logged, and the tables not refreshed within limit (all calls together) are
+// skipped: Fusion's periodic refresh still catches up.
+func (s *Service) refreshTables(ctx context.Context, limit time.Duration, catalog, database string, tables []string) {
+	phaseCtx, cancelPhase := context.WithTimeout(ctx, limit)
+	defer cancelPhase()
+
+	// tables not refreshed because the phase ended: one warning for all of them, not one each
+	var skipped atomic.Int64
+
 	var g errgroup.Group
 	g.SetLimit(tableRefreshWorkers)
-	for _, table := range tables {
+	for i, table := range tables {
+		if phaseCtx.Err() != nil {
+			skipped.Add(int64(len(tables) - i))
+			break
+		}
 		g.Go(func() error {
-			refreshCtx, cancel := context.WithTimeout(ctx, tableRefreshTimeout)
+			refreshCtx, cancel := context.WithTimeout(phaseCtx, tableRefreshTimeout)
 			defer cancel()
 
 			path := fmt.Sprintf(constants.OptPathTableRefresh, url.PathEscape(catalog), url.PathEscape(database), url.PathEscape(table))
 			if err := s.DoExec(refreshCtx, http.MethodPost, path, url.Values{}, nil); err != nil {
+				// the phase ended during the call, or before it: g.Go waits for a free worker
+				if phaseCtx.Err() != nil {
+					skipped.Add(1)
+					return nil
+				}
 				logger.Warnf("failed to refresh table %s.%s.%s after a config change: %s", catalog, database, table, err)
 			}
 			return nil
 		})
 	}
 	_ = g.Wait()
+
+	if n := skipped.Load(); n > 0 {
+		logger.Warnf("stopped the refresh of tables in %s.%s after a config change (%s): %d of %d tables not refreshed, Fusion's periodic refresh picks them up",
+			catalog, database, context.Cause(phaseCtx), n, len(tables))
+	}
 }
 
 // pollForCompletion polls the terminal API for SQL execution completion
@@ -167,7 +194,11 @@ func (s *Service) pollForCompletion(ctx context.Context, sessionID string) (*dto
 			return nil, fmt.Errorf("timeout waiting for SQL execution to complete")
 		case <-time.After(1 * time.Second):
 			var logInfo dto.LogInfo
-			if err := s.DoInto(ctx, http.MethodGet, path, url.Values{}, nil, &logInfo); err != nil {
+			if err := s.DoInto(timeoutCtx, http.MethodGet, path, url.Values{}, nil, &logInfo); err != nil {
+				// the limit was reached during this request: same answer as when it is reached between two
+				if timeoutCtx.Err() != nil {
+					return nil, fmt.Errorf("timeout waiting for SQL execution to complete")
+				}
 				return nil, fmt.Errorf("failed to get logs for session %s: %w", sessionID, err)
 			}
 

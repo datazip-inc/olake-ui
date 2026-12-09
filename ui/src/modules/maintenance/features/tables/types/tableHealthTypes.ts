@@ -1,13 +1,18 @@
 import type {
 	HealthCheckId,
-	HealthCheckStatus,
 	HealthStatus,
 } from "@/modules/maintenance/common/types"
 
-import { HEALTH_METRIC, HISTORY_RANGE_DAYS } from "../constants"
+import {
+	HEALTH_CHECK_STATUS,
+	HEALTH_METRIC,
+	HISTORY_RANGE_DAYS,
+} from "../constants"
 import type { MaintenanceTabKey, RunType } from "./tableTypes"
 
 type ValueOf<T> = T[keyof T]
+
+export type HealthCheckStatus = ValueOf<typeof HEALTH_CHECK_STATUS>
 
 // Backend API Types
 export interface FusionHealthCheck {
@@ -38,6 +43,7 @@ export interface FusionTableHealth {
 	status: HealthStatus
 	snapshotId: string | null
 	checkedAt: number | null
+	// always an array: empty until the table has been checked
 	checks: FusionHealthCheck[]
 	table: FusionHealthTableTotals | null
 }
@@ -59,7 +65,9 @@ export interface FusionHistoryPoint {
 	operation: string
 	producer: string
 	score: number
-	checks: Record<HealthCheckId, number>
+	// A ratio (0–1) per check; a snapshot count for SNAPSHOT_BUILDUP. A check can be missing from
+	// a point: read one with getPointCheckValue.
+	checks: Partial<Record<HealthCheckId, number>>
 	addedFiles: number
 	deletedFiles: number
 	records: number
@@ -128,8 +136,11 @@ export interface HealthHistory {
 }
 
 export interface RefreshTableHealthResult {
-	// true when Fusion's check outlived its wait: the health shown is still the earlier one
+	// true when Fusion's check outlived its wait: the answer still carries the earlier health,
+	// or none yet for a table that was never checked
 	stillChecking: boolean
+	// Check time of the health the answer carried; null when it carried none.
+	checkedAt: number | null
 }
 
 // Colour of one part of a change note: a tier, a plain change, or nothing to notice.
@@ -143,7 +154,7 @@ export interface ChangeNotePart {
 // One card of "What this compaction changed".
 export interface HistoryChangeCard {
 	label: string
-	// Omitted when the value did not change.
+	// Omitted when the value did not change, or reads the same before and after.
 	before?: string
 	after: string
 	// Coloured parts, e.g. "Critical" "→" "Warning", or "Warning · −4.6 pp".

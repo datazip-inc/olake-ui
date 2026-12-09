@@ -78,7 +78,9 @@ const TableDetail: React.FC = () => {
 			...params,
 		})
 
-	if (isError) {
+	// Only when there is nothing to show: a refetch that fails behind a loaded page keeps the
+	// page, so the Configuration tab does not lose its unsaved edits.
+	if (isError && !details) {
 		return (
 			<div className="min-h-full bg-white px-6 pt-6">
 				<PageErrorState

@@ -1,7 +1,6 @@
 import { Tag } from "@/common/components"
-
-import { HEALTH_STATUS_CONFIG } from "../constants"
-import type { HealthStatus } from "../types"
+import { HEALTH_STATUS_CONFIG } from "@/modules/maintenance/common/constants"
+import type { HealthStatus } from "@/modules/maintenance/common/types"
 
 // Pill showing a table's health tier.
 const HealthStatusTag: React.FC<{ status: HealthStatus }> = ({ status }) => {

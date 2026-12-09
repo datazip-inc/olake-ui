@@ -6,9 +6,9 @@ import {
 	HEALTH_STATUS_CONFIG,
 } from "@/modules/maintenance/common/constants"
 import type { HealthStatus } from "@/modules/maintenance/common/types"
+import { pluralize } from "@/modules/maintenance/common/utils"
 
 import type { OverviewSummary } from "../types"
-import { pluralize } from "../utils"
 
 type Props = {
 	summary: OverviewSummary
@@ -19,7 +19,6 @@ type Props = {
 const TIERS: Array<{
 	status: HealthStatus
 	count: (summary: OverviewSummary) => number
-	barClass: string
 	activeTileClass: string
 	activeCountClass: string
 	activeLabelClass: string
@@ -27,7 +26,6 @@ const TIERS: Array<{
 	{
 		status: HEALTH_STATUS.CRITICAL,
 		count: summary => summary.critical,
-		barClass: "bg-olake-error",
 		activeTileClass: "bg-olake-error-bg/50",
 		activeCountClass: "text-olake-error",
 		activeLabelClass: "text-danger-dark",
@@ -35,7 +33,6 @@ const TIERS: Array<{
 	{
 		status: HEALTH_STATUS.WARNING,
 		count: summary => summary.warning,
-		barClass: "bg-olake-warning",
 		activeTileClass: "bg-olake-warning/[0.07]",
 		activeCountClass: "text-olake-warning",
 		activeLabelClass: "text-olake-warning",
@@ -43,7 +40,6 @@ const TIERS: Array<{
 	{
 		status: HEALTH_STATUS.HEALTHY,
 		count: summary => summary.healthy,
-		barClass: "bg-olake-success",
 		activeTileClass: "",
 		activeCountClass: "text-olake-text",
 		activeLabelClass: "text-olake-text",
@@ -74,7 +70,7 @@ const TableHealthCard: React.FC<Props> = ({ summary, onSelectStatus }) => {
 					return count > 0 ? (
 						<div
 							key={tier.status}
-							className={tier.barClass}
+							className={HEALTH_STATUS_CONFIG[tier.status].dotClass}
 							style={{ width: `${(count / scored) * 100}%` }}
 						/>
 					) : null
@@ -91,7 +87,7 @@ const TableHealthCard: React.FC<Props> = ({ summary, onSelectStatus }) => {
 							key={tier.status}
 							type="button"
 							onClick={() => onSelectStatus(tier.status)}
-							aria-label={`${count} ${config.label} tables`}
+							aria-label={pluralize(count, `${config.label} table`)}
 							className={clsx(
 								"group flex flex-col justify-between px-6 pb-5 pt-6 text-left transition-colors hover:bg-olake-surface-subtle",
 								active && tier.activeTileClass,

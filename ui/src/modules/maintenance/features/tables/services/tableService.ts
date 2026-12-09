@@ -24,9 +24,9 @@ import type {
 // Fusion waits up to 10 s for a health check before answering "still checking".
 const HEALTH_REFRESH_TIMEOUT_MS = 20000
 
-// A config write runs SQL through Fusion's terminal: the server waits up to 5 minutes for it and
-// then has Fusion refresh the tables. The limit here is above that total, so a slow save that
-// succeeded is not shown as a network error.
+// A config write runs SQL through Fusion's terminal: the server polls up to 5 minutes for it to
+// finish, then has Fusion refresh the tables for at most 30 seconds. The limit here is above that
+// total (5 min 30 s), so a slow save that succeeded is not shown as a network error.
 const CONFIG_UPDATE_TIMEOUT_MS = 6 * 60 * 1000
 
 export const tableService = {
@@ -70,9 +70,12 @@ export const tableService = {
 		catalog: string,
 		database: string,
 		tableName: string,
+		// For a caller that carries on when the read fails: no error toast is shown for it.
+		disableErrorNotification = false,
 	) => {
 		const response = await api.get<TableDetailsApiResponse>(
 			`${API_CONFIG.ENDPOINTS.OPT.TABLE(catalog, database, tableName)}/details`,
+			{ disableErrorNotification },
 		)
 		return response.data
 	},

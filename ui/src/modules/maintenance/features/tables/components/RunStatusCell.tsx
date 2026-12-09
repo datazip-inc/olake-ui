@@ -72,7 +72,7 @@ const RunStatusCell: React.FC<Props> = ({
 					>
 						<cfg.Icon
 							size={16}
-							className={clsx(cfg.textClass, cfg.iconClass)}
+							className={cfg.textClass}
 						/>
 						<span
 							className={clsx("text-xs font-medium leading-5", cfg.textClass)}

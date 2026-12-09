@@ -1,14 +1,14 @@
-import { Button, Segmented, Spin } from "antd"
+import { Button, Segmented, Spin, Tooltip } from "antd"
 import { useEffect, useRef, useState } from "react"
 import { useSearchParams } from "react-router"
 
-import { PageErrorState } from "@/common/components"
 import { ErrorLogsModal } from "@/common/components/modals"
 
 import {
 	DEFAULT_TABLE_CONFIG_FORM,
 	MAINTENANCE_TAB,
 	MAINTENANCE_TAB_DESCRIPTION,
+	TABLE_CONFIG_FIELDS,
 	TABLE_DETAIL_QUERY_PARAM,
 } from "../../constants"
 import { useTableDetails, useUpdateTableConfig } from "../../hooks"
@@ -18,11 +18,13 @@ import type {
 	TableRef,
 } from "../../types"
 import {
+	getChangedConfigFields,
 	getConfigResultLogs,
 	getNextRunsAfterSave,
-	isTableConfigFormValid,
+	getTableConfigError,
+	getTableConfigFieldsToSave,
 	mapTableConfigFormToApiRequest,
-	type TableConfigHalves,
+	mergeSavedConfigIntoForm,
 	type TableConfigNextRuns,
 } from "../../utils"
 import CleanupTabContent from "../modals/CleanupTabContent"
@@ -67,20 +69,15 @@ const ConfigurationTab: React.FC<Props> = ({ table }) => {
 	const [form, setForm] = useState<TableConfigFormModel>(
 		DEFAULT_TABLE_CONFIG_FORM,
 	)
-	// The saved config the form was last measured against: a half that still equals it holds no
-	// edits. Set to the submitted form after a save, so the refetch replaces the form even when
-	// Fusion stores a value differently from how it was sent.
+	// The saved config the form was last measured against: a field that still equals it holds
+	// no edit. Set to the submitted form after a save, so the refetch replaces every field even
+	// when Fusion stores a value differently from how it was sent.
 	const loadedRef = useRef<TableConfigFormModel | null>(null)
 	const [errorLogs, setErrorLogs] = useState<string[] | null>(null)
 	// Next runs of the saved schedules, shown once a save succeeds.
 	const [savedRuns, setSavedRuns] = useState<TableConfigNextRuns | null>(null)
 
-	const {
-		data: saved,
-		isPending,
-		isError,
-		refetch,
-	} = useTableDetails(catalog, database, name)
+	const { data: saved } = useTableDetails(catalog, database, name)
 	const { mutate: saveConfig, isPending: isSaving } = useUpdateTableConfig(
 		catalog,
 		database,
@@ -91,36 +88,22 @@ const ConfigurationTab: React.FC<Props> = ({ table }) => {
 	const savedCleanup = saved?.cleanup
 
 	// The form follows the saved config: on load, after each save, and on any other refetch
-	// (the header's Maintenance switch). A half with unsaved edits keeps them.
+	// (the header's Maintenance switch). A field with an unsaved edit keeps it; every other
+	// field takes the new saved value, so a later save does not write an old one back.
 	useEffect(() => {
 		if (!savedOptimize || !savedCleanup) return
+		const next = { optimize: savedOptimize, cleanup: savedCleanup }
 		const loaded = loadedRef.current
-		loadedRef.current = { optimize: savedOptimize, cleanup: savedCleanup }
-		setForm(current => ({
-			optimize:
-				!loaded ||
-				JSON.stringify(current.optimize) === JSON.stringify(loaded.optimize)
-					? savedOptimize
-					: current.optimize,
-			cleanup:
-				!loaded ||
-				JSON.stringify(current.cleanup) === JSON.stringify(loaded.cleanup)
-					? savedCleanup
-					: current.cleanup,
-		}))
+		loadedRef.current = next
+		setForm(current =>
+			loaded ? mergeSavedConfigIntoForm(current, loaded, next) : next,
+		)
 	}, [savedOptimize, savedCleanup])
 
-	if (isError) {
-		return (
-			<PageErrorState
-				title="Failed to load configuration"
-				description="Unable to fetch the schedule configuration. Please try again."
-				onRetry={() => void refetch()}
-			/>
-		)
-	}
-
-	if (isPending || !savedOptimize || !savedCleanup) {
+	// Only while there is no config yet. A failed first load never gets here: the page shows its
+	// own error state for the same query. A failed background refetch keeps the form, which may
+	// hold edits.
+	if (!savedOptimize || !savedCleanup) {
 		return (
 			<div className="flex h-56 items-center justify-center">
 				<Spin size="large" />
@@ -132,21 +115,24 @@ const ConfigurationTab: React.FC<Props> = ({ table }) => {
 		optimize: savedOptimize,
 		cleanup: savedCleanup,
 	}
+	// A save writes only the fields that differ from the saved config, and only those are
+	// validated: a field nobody edited is left as the table has it.
+	const changedFields = getChangedConfigFields(savedForm, form)
 	// One save covers both halves, so say which of them hold changes, shown or not.
-	// Only those are validated and written; an unchanged half is left as the table has it.
-	const dirty: TableConfigHalves = {
-		optimize: JSON.stringify(form.optimize) !== JSON.stringify(savedOptimize),
-		cleanup: JSON.stringify(form.cleanup) !== JSON.stringify(savedCleanup),
-	}
-	const dirtySections = SECTION_OPTIONS.filter(({ value }) => dirty[value]).map(
-		option => option.label,
-	)
-	const isDirty = dirtySections.length > 0
-	const canSave = isDirty && isTableConfigFormValid(form, dirty)
+	const dirtySections = SECTION_OPTIONS.filter(({ value }) =>
+		TABLE_CONFIG_FIELDS[value].some(field => changedFields.includes(field)),
+	).map(option => option.label)
+	const isDirty = changedFields.length > 0
+	const fieldsToSave = getTableConfigFieldsToSave(changedFields, saved)
+	// The form can differ from the saved one without anything to save ("Custom" with the saved
+	// cron typed in): Cancel undoes that too.
+	const hasEdits = JSON.stringify(form) !== JSON.stringify(savedForm)
+	const configError = getTableConfigError(form, fieldsToSave)
+	const canSave = isDirty && !configError
 
 	const handleSave = () => {
 		const submitted = form
-		saveConfig(mapTableConfigFormToApiRequest(submitted, dirty), {
+		saveConfig(mapTableConfigFormToApiRequest(submitted, fieldsToSave), {
 			onSuccess: result => {
 				if (result.success) {
 					loadedRef.current = submitted
@@ -175,6 +161,7 @@ const ConfigurationTab: React.FC<Props> = ({ table }) => {
 					<OptimizeTabContent
 						value={form.optimize}
 						savedValue={savedOptimize}
+						errorField={configError?.field}
 						toggleLabel="Compaction"
 						onChange={optimize =>
 							setForm(previous => ({ ...previous, optimize }))
@@ -183,6 +170,8 @@ const ConfigurationTab: React.FC<Props> = ({ table }) => {
 				) : (
 					<CleanupTabContent
 						value={form.cleanup}
+						savedValue={savedCleanup}
+						errorField={configError?.field}
 						onChange={cleanup =>
 							setForm(previous => ({ ...previous, cleanup }))
 						}
@@ -192,17 +181,20 @@ const ConfigurationTab: React.FC<Props> = ({ table }) => {
 
 			{/* Stays in view on a long form; one save for both halves. */}
 			<div className="sticky bottom-0 -mx-6 flex items-center gap-3 border-t border-olake-border bg-white px-6 py-4">
-				<Button
-					type="primary"
-					onClick={handleSave}
-					loading={isSaving}
-					disabled={!canSave}
-				>
-					Save Changes
-				</Button>
+				{/* Says what blocks the save when a changed field cannot be written. */}
+				<Tooltip title={configError?.message}>
+					<Button
+						type="primary"
+						onClick={handleSave}
+						loading={isSaving}
+						disabled={!canSave}
+					>
+						Save Changes
+					</Button>
+				</Tooltip>
 				<Button
 					onClick={() => setForm(savedForm)}
-					disabled={!isDirty || isSaving}
+					disabled={!hasEdits || isSaving}
 				>
 					Cancel
 				</Button>
