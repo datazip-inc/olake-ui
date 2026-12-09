@@ -21,6 +21,9 @@ export const RUNS_RANGE_DAYS = 7
 
 export const RUN_STATUS = {
 	SUCCESS: "SUCCESS",
+	// A run Fusion has queued (PENDING) or is planning (PLANNING), before its tasks start.
+	PENDING: "PENDING",
+	PLANNING: "PLANNING",
 	RUNNING: "RUNNING",
 	FAILED: "FAILED",
 	SKIPPED: "SKIPPED",

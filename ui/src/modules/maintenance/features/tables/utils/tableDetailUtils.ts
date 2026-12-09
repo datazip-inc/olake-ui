@@ -1,9 +1,5 @@
-import { toSentenceCase } from "@/common/utils"
-import {
-	formatBytes,
-	formatCount,
-	formatUtcDayTime,
-} from "@/modules/maintenance/common/utils"
+import { formatTimestampToUtcDateTime, toSentenceCase } from "@/common/utils"
+import { formatBytes, formatCount } from "@/modules/maintenance/common/utils"
 
 import {
 	DEFAULT_FRAGMENT_RATIO,
@@ -130,7 +126,8 @@ export const mapGetTableSnapshotsResponseToTableSnapshots = (
 ): { snapshots: TableSnapshot[]; total: number } => ({
 	snapshots: (response.result?.list ?? []).map(snapshot => ({
 		id: snapshot.snapshotId,
-		committedAt: formatUtcDayTime(snapshot.commitTime),
+		// Snapshots are kept for a long time, so the date carries its year.
+		committedAt: formatTimestampToUtcDateTime(snapshot.commitTime),
 		snapshotId: snapshot.snapshotId,
 		operation: snapshot.operation,
 		committedBy: getCommittedByLabel(snapshot.producer),

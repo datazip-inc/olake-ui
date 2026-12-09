@@ -156,20 +156,12 @@ const mapHealthToMetricCards = (
 		label: string,
 	): TableMetricCard => {
 		const check = checkById.get(id)
-		// A delete check can also trip on its file count while the row share is still in range.
-		const trippedByFileCount =
-			!!check &&
-			check.status !== HEALTH_CHECK_STATUS.OK &&
-			getCheckStatusForValue(check.value, check) === HEALTH_CHECK_STATUS.OK
-		const limitNote = trippedByFileCount
-			? `too many delete files (${CHECK_STATUS_LABEL[check.status].toLowerCase()})`
-			: check && getLimitNote(check)
 		return {
 			key: id,
 			value: formatCount(files),
 			label,
 			note: check
-				? [`${formatRatio(check.value)} of rows`, limitNote]
+				? [`${formatRatio(check.value)} of rows`, getLimitNote(check)]
 						.filter(Boolean)
 						.join(" · ")
 				: undefined,
@@ -264,15 +256,13 @@ export const getHistoryPointTitle = (point: FusionHistoryPoint): string =>
 		? `${getRunTypeLabel(point.run.type)} compaction`
 		: `${toSentenceCase(point.operation)} commit`
 
-// Tier of a history point: the one Fusion sends with it. Fusion also makes a delete check
-// Critical on its delete-file count, which a point does not carry, so only Fusion knows the tier.
-// The rest is the fallback for a Fusion that does not send it: the score's tier, except that a
-// check ratio over its critical limit holds a score of 80+ at Warning. It misses the file counts.
+// Tier of a history point: its score's tier, except that a Critical check holds a score of 80+ at
+// Warning. Fusion sets every check's status from its value and limits alone, and a point carries
+// those values, so this gives the tier Fusion gave the snapshot.
 const getHistoryPointStatus = (
 	point: FusionHistoryPoint,
 	limits: HealthLimits,
 ): HealthStatus => {
-	if (point.status) return point.status
 	const status = getHealthStatusForScore(point.score)
 	if (status !== HEALTH_STATUS.HEALTHY) return status
 	const hasCriticalCheck = Object.entries(point.checks).some(

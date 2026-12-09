@@ -63,6 +63,12 @@ const DEFAULT_RUN_STATUS_CONFIG = {
 	iconClass: undefined,
 }
 
+// A run that has started and not ended: queued, being planned, or running its tasks.
+export const isRunInFlight = (status?: string): boolean =>
+	status === RUN_STATUS.PENDING ||
+	status === RUN_STATUS.PLANNING ||
+	status === RUN_STATUS.RUNNING
+
 export const getRunStatusConfig = (status?: string) => {
 	switch (status) {
 		case RUN_STATUS.SUCCESS:
@@ -89,12 +95,15 @@ export const getRunStatusConfig = (status?: string) => {
 				label: "Closed",
 				iconClass: undefined,
 			}
+		// A queued or planning run looks like a running one, under its own name.
+		case RUN_STATUS.PENDING:
+		case RUN_STATUS.PLANNING:
 		case RUN_STATUS.RUNNING:
 			return {
 				Icon: SpinnerIcon,
 				bgClass: "bg-olake-warning-bg",
 				textClass: "text-olake-warning",
-				label: "Running",
+				label: toSentenceCase(status),
 				iconClass: undefined,
 			}
 		case RUN_STATUS.FAILED:

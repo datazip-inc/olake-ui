@@ -2,7 +2,7 @@ import clsx from "clsx"
 
 import { LATEST_RUN_SLOTS, RUN_STATUS } from "../constants"
 import type { LatestRun, LatestRunsByKind } from "../types"
-import { getRunStatusConfig } from "../utils"
+import { getRunStatusConfig, isRunInFlight } from "../utils"
 
 type Props = {
 	runs: LatestRunsByKind
@@ -17,7 +17,7 @@ type Props = {
 // When the job last ran; a run in flight has no finish time yet.
 const getLatestRunNote = (run: LatestRun): string | undefined => {
 	if (!run) return "never run"
-	if (run.status === RUN_STATUS.RUNNING) return "running"
+	if (isRunInFlight(run.status)) return run.status.toLowerCase()
 	return run.lastRun ? `last run ${run.lastRun}` : undefined
 }
 

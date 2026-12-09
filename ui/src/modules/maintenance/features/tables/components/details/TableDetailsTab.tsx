@@ -52,7 +52,13 @@ const SCHEMA_COLUMNS: ColumnDef<SchemaField>[] = [
 			/>
 		),
 	},
-	{ key: "type", header: "Type", width: 28, render: row => row.type },
+	{
+		key: "type",
+		header: "Type",
+		width: 28,
+		// A nested type (struct, map, list) can run to hundreds of characters.
+		render: row => <TruncatedText text={row.type} />,
+	},
 	{
 		key: "nullability",
 		header: "Nullability",

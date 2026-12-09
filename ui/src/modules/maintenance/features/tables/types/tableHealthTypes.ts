@@ -59,8 +59,6 @@ export interface FusionHistoryPoint {
 	operation: string
 	producer: string
 	score: number
-	// Tier Fusion gave the snapshot (HEALTHY, WARNING or CRITICAL); absent on an older Fusion.
-	status?: HealthStatus
 	checks: Record<HealthCheckId, number>
 	addedFiles: number
 	deletedFiles: number
