@@ -38,7 +38,7 @@ const RunLogSidebar: React.FC<RunLogSidebarProps> = ({
 	)
 
 	return (
-		<div className="h-full w-[360px] overflow-y-auto border-r border-olake-border px-4 pb-6 pt-6">
+		<div className="h-full w-[360px] shrink-0 overflow-y-auto border-r border-olake-border px-4 pb-6 pt-6">
 			<button
 				type="button"
 				onClick={onBack}
