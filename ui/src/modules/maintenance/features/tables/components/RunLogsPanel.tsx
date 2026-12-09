@@ -54,7 +54,7 @@ const RunLogsPanel: React.FC<RunLogsPanelProps> = ({
 	}, [selectedSourceKey])
 
 	return (
-		<div className="flex h-full min-h-0 flex-1 flex-col pt-5">
+		<div className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden pt-5">
 			<div className="px-4">
 				<h2 className="font-sans text-base font-medium leading-7 text-olake-text">
 					{title}
@@ -146,13 +146,13 @@ const RunLogRow: React.FC<{ row: RunLogEntry }> = ({ row }) => {
 			</span>
 			<span
 				className={clsx(
-					"whitespace-normal break-words font-mono text-[10px] font-medium leading-[17px]",
+					"min-w-0 whitespace-normal break-words font-mono text-[10px] font-medium leading-[17px] [overflow-wrap:anywhere]",
 					getLogTextColor(levelKey),
 				)}
 			>
 				{row.message}
 				{normalizedStackTrace && (
-					<pre className="mt-1 overflow-x-auto whitespace-pre-wrap font-mono text-[10px] font-medium leading-[17px] text-olake-body">
+					<pre className="mt-1 overflow-x-auto whitespace-pre-wrap font-mono text-[10px] font-medium leading-[17px] text-olake-body [overflow-wrap:anywhere]">
 						{normalizedStackTrace}
 					</pre>
 				)}

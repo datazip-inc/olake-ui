@@ -44,7 +44,7 @@ const RunLogs: React.FC = () => {
 	const runsPath = `/maintenance/tables/${encodeURIComponent(decodedCatalog)}/${encodeURIComponent(decodedDatabase)}/${encodeURIComponent(decodedTableName)}/runs`
 
 	return (
-		<div className="relative flex h-full min-h-0">
+		<div className="relative flex h-full min-h-0 overflow-hidden">
 			{isLoading && (
 				<div className="absolute inset-0 z-10 flex items-center justify-center bg-white">
 					<Spin size="large" />
