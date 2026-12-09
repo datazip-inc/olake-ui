@@ -12,6 +12,7 @@ import { usePaginatedSearch } from "@/common/hooks"
 
 import {
 	FILE_SIZE_LABEL_HINT,
+	MONO_CLASS,
 	SORT_ORDER,
 	TABLE_DETAILS_PAGE_SIZE,
 	TABLE_DETAILS_VIEW,
@@ -38,8 +39,6 @@ import SortableHeader from "../SortableHeader"
 type Props = {
 	table: TableRef
 }
-
-const MONO_CLASS = "font-mono text-[13px] text-olake-text-secondary"
 
 const SCHEMA_COLUMNS: ColumnDef<SchemaField>[] = [
 	{ key: "fieldId", header: "Field ID", width: 16, render: row => row.fieldId },

@@ -1,5 +1,5 @@
 import { FunnelIcon, MagnifyingGlassIcon } from "@phosphor-icons/react"
-import { Badge, Button, Input, Popover, Select, Spin } from "antd"
+import { Badge, Button, Input, Popover, Select, Spin, theme } from "antd"
 
 import type { HealthStatus } from "@/modules/maintenance/common/types"
 
@@ -71,6 +71,7 @@ const TableListFilterBar: React.FC<Props> = ({
 	source,
 	onSourceChange,
 }) => {
+	const { token } = theme.useToken()
 	const activeMoreFilters =
 		Number(optimization !== undefined) + Number(source !== undefined)
 
@@ -175,7 +176,7 @@ const TableListFilterBar: React.FC<Props> = ({
 				<Badge
 					count={activeMoreFilters}
 					size="small"
-					color="#193AE6"
+					color={token.colorPrimary}
 				>
 					<Button
 						aria-label="More filters"

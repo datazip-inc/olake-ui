@@ -1,5 +1,7 @@
 import { useQueries, useQuery } from "@tanstack/react-query"
 
+import { MAINTENANCE_QUERY_DEFAULTS } from "@/modules/maintenance/common/constants"
+
 import { catalogKeys } from "../../constants"
 import { catalogService } from "../../services"
 import {
@@ -14,7 +16,7 @@ export const useCatalogs = (enabled = true) => {
 		queryFn: () => catalogService.getCatalogs(),
 		select: data => mapGetCatalogsResponseToCatalogs(data),
 		enabled,
-		refetchOnWindowFocus: false,
+		...MAINTENANCE_QUERY_DEFAULTS,
 	})
 }
 
@@ -23,7 +25,7 @@ export const useIcebergDestinations = (enabled = true) => {
 		queryKey: catalogKeys.icebergDestinations(),
 		queryFn: () => catalogService.getIcebergDestinations(),
 		enabled,
-		refetchOnWindowFocus: false,
+		...MAINTENANCE_QUERY_DEFAULTS,
 	})
 }
 
@@ -38,7 +40,7 @@ export const useCatalogsDatabases = (
 			queryKey: catalogKeys.databases(catalogName),
 			queryFn: () => catalogService.getCatalogDatabases(catalogName),
 			enabled,
-			refetchOnWindowFocus: false,
+			...MAINTENANCE_QUERY_DEFAULTS,
 		})),
 		combine: results => ({
 			databases: [
@@ -56,7 +58,7 @@ export const useCatalogDetails = (catalogName: string) => {
 		queryFn: () => catalogService.getCatalog(catalogName),
 		select: mapGetCatalogResponseToFormData,
 		enabled: !!catalogName,
-		refetchOnWindowFocus: false,
+		...MAINTENANCE_QUERY_DEFAULTS,
 	})
 }
 

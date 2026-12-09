@@ -8,7 +8,10 @@ import {
 import { isAxiosError } from "axios"
 import { useCallback } from "react"
 
-import { HEALTH_STATUS } from "@/modules/maintenance/common/constants"
+import {
+	HEALTH_STATUS,
+	MAINTENANCE_QUERY_DEFAULTS,
+} from "@/modules/maintenance/common/constants"
 
 import { DEFAULT_TABLE_SORT, tableKeys } from "../../constants"
 import { tableService } from "../../services"
@@ -43,7 +46,7 @@ export const useTableList = (query: TableListQuery) => {
 		queryFn: () => tableService.getTableList(query),
 		select: mapGetTableListResponseToTables,
 		placeholderData: keepPreviousData,
-		refetchOnWindowFocus: false,
+		...MAINTENANCE_QUERY_DEFAULTS,
 	})
 }
 
@@ -83,7 +86,7 @@ export const useActionRequiredTables = (catalogs: string[], enabled = true) => {
 		},
 		select: selectActionRequiredTables,
 		enabled,
-		refetchOnWindowFocus: false,
+		...MAINTENANCE_QUERY_DEFAULTS,
 	})
 }
 
@@ -97,7 +100,7 @@ const tableDetailsOptions = (
 		queryKey: tableKeys.details(catalog, database, tableName),
 		queryFn: () => tableService.getTableDetails(catalog, database, tableName),
 		enabled: !!catalog && !!database && !!tableName,
-		refetchOnWindowFocus: false,
+		...MAINTENANCE_QUERY_DEFAULTS,
 	})
 
 export const useTableDetails = (
@@ -151,7 +154,7 @@ export const useTableHealthHistory = (
 		select: mapGetHealthHistoryResponseToHealthHistory,
 		enabled: !!catalog && !!database && !!tableName,
 		placeholderData: keepPreviousData,
-		refetchOnWindowFocus: false,
+		...MAINTENANCE_QUERY_DEFAULTS,
 	})
 }
 
@@ -166,7 +169,7 @@ export const useTableRuns = (query: TableRunsQuery) => {
 			!(isAxiosError(error) && error.response?.status === 404) &&
 			failureCount < 3,
 		placeholderData: keepPreviousData,
-		refetchOnWindowFocus: false,
+		...MAINTENANCE_QUERY_DEFAULTS,
 	})
 }
 
@@ -190,7 +193,7 @@ export const useTableFiles = (
 		select,
 		enabled: !!sizeLimits,
 		placeholderData: keepPreviousData,
-		refetchOnWindowFocus: false,
+		...MAINTENANCE_QUERY_DEFAULTS,
 	})
 }
 
@@ -200,7 +203,7 @@ export const useTableSnapshots = (query: TablePageQuery) => {
 		queryFn: () => tableService.getTableSnapshots(query),
 		select: mapGetTableSnapshotsResponseToTableSnapshots,
 		placeholderData: keepPreviousData,
-		refetchOnWindowFocus: false,
+		...MAINTENANCE_QUERY_DEFAULTS,
 	})
 }
 
@@ -213,6 +216,6 @@ export const useProcessLogs = (runId: string) => {
 		// always fetch fresh data
 		staleTime: 0,
 		gcTime: 0,
-		refetchOnWindowFocus: false,
+		...MAINTENANCE_QUERY_DEFAULTS,
 	})
 }

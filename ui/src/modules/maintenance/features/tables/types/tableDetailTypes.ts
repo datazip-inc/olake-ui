@@ -1,7 +1,7 @@
+import type { ValueOf } from "@/modules/maintenance/common/types"
+
 import { FILE_SIZE_LABEL, TABLE_DETAILS_VIEW } from "../constants"
 import type { SortOrder } from "./tableTypes"
-
-type ValueOf<T> = T[keyof T]
 
 // Backend API Types
 export interface FusionSchemaField {

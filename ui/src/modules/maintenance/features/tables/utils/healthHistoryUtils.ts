@@ -33,7 +33,7 @@ import {
 	formatRatio,
 	getHealthStatusForScore,
 } from "./formatUtils"
-import { getRunTypeLabel } from "./tableUtils"
+import { getRunTypeLabel } from "./runUtils"
 
 const NO_LIMITS: FusionHealthLimits = {
 	warningLimit: null,

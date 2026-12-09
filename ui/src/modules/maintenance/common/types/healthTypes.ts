@@ -1,6 +1,5 @@
 import { HEALTH_CHECK, HEALTH_STATUS } from "../constants"
-
-type ValueOf<T> = T[keyof T]
+import type { ValueOf } from "./utilityTypes"
 
 // Table tier Fusion derives from the health score.
 export type HealthStatus = ValueOf<typeof HEALTH_STATUS>

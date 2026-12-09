@@ -1,23 +1,147 @@
+import { bytesToMb } from "@/common/utils"
+
 import {
 	CLEANUP_SCHEDULE,
 	DEFAULT_CLEANUP_CONFIG,
 	DEFAULT_OPTIMIZE_CONFIG,
+	DEFAULT_TARGET_FILE_SIZE,
+	FULL_CRON_PROPERTY_KEY,
+	FULL_DEFAULT_TRIGGER_INTERVAL,
+	LITE_DEFAULT_TRIGGER_INTERVAL,
+	MAJOR_CRON_PROPERTY_KEY,
+	MEDIUM_DEFAULT_TRIGGER_INTERVAL,
+	MINOR_CRON_PROPERTY_KEY,
 	MIN_SNAPSHOTS_TO_KEEP_LOWEST,
+	OLAKE_CREATED_PROPERTY_KEY,
+	OPTIMIZATION_ENABLED_PROPERTY_KEY,
 	OPTIMIZE_SCHEDULES,
+	SNAPSHOT_EXPIRE_CRON_PROPERTY_KEY,
+	SNAPSHOT_EXPIRE_ENABLED_PROPERTY_KEY,
+	SNAPSHOT_KEEP_DURATION_PROPERTY_KEY,
+	SNAPSHOT_KEEP_MIN_COUNT_PROPERTY_KEY,
 	TABLE_CONFIG_FIELDS,
+	TARGET_FILE_SIZE_PROPERTY_KEY,
 } from "../constants"
 import type {
 	CronConfigOption,
 	TableConfigApiModel,
 	TableConfigField,
 	TableConfigFormModel,
+	TableDetailsApiModel,
+	TableDetailsApiResponse,
+	TableDetailsViewModel,
 	TableRef,
 	UpdateTableConfigApiRequest,
 	UpdateTableConfigApiResponse,
 } from "../types"
-import { mapCleanupConfigToApiRequest } from "./cleanupUtils"
-import { getCronConfigError, getNextRunsAcross } from "./cronUtils"
+import {
+	mapCleanupConfigToApiRequest,
+	mapTableConfigApiModelToCleanupConfig,
+} from "./cleanupUtils"
+import {
+	getCronConfigError,
+	getNextRunsAcross,
+	mapTriggerIntervalToCronConfigOption,
+} from "./cronUtils"
 import { mapOptimizeConfigToApiRequest } from "./optimizeUtils"
+
+// Expands a TableConfigApiModel into the configure modal's form, one branch per tab.
+const mapTableConfigApiModelToFormModel = (
+	config: TableConfigApiModel,
+): TableConfigFormModel => {
+	// A compaction cron the table has no property for: the default while the table has no cron
+	// at all (a save or the Status toggle then writes it), and "never" once it has one, since
+	// Fusion runs only the crons that are set.
+	const getCron = (interval: string | undefined, fallback: string) =>
+		mapTriggerIntervalToCronConfigOption(
+			interval?.trim() ?? (config.optimizationConfigured ? "" : fallback),
+		)
+	return {
+		optimize: {
+			// The switch mirrors the stored flag; Fusion's default (unset) is off.
+			optimizationEnabled: config.enabledForOptimization,
+			minorCron: getCron(
+				config.minorTriggerInterval,
+				LITE_DEFAULT_TRIGGER_INTERVAL,
+			),
+			majorCron: getCron(
+				config.majorTriggerInterval,
+				MEDIUM_DEFAULT_TRIGGER_INTERVAL,
+			),
+			fullCron: getCron(
+				config.fullTriggerInterval,
+				FULL_DEFAULT_TRIGGER_INTERVAL,
+			),
+			targetFileSize: config.targetFileSize ?? DEFAULT_TARGET_FILE_SIZE,
+		},
+		cleanup: mapTableConfigApiModelToCleanupConfig(config),
+	}
+}
+
+// Integer property value, or undefined when the property is absent or not a number.
+const parseOptionalInt = (raw?: string): number | undefined => {
+	const parsed = Number.parseInt(raw ?? "", 10)
+	return Number.isNaN(parsed) ? undefined : parsed
+}
+
+// Mirrors Fusion's rule: snapshot-expire.enabled decides when set,
+// otherwise expiry is on exactly when a trigger cron is set.
+const isSnapshotExpiryEnabled = (
+	properties: Record<string, string>,
+): boolean => {
+	const enabled = properties[SNAPSHOT_EXPIRE_ENABLED_PROPERTY_KEY]
+	if (enabled) return enabled === "true"
+	return !!properties[SNAPSHOT_EXPIRE_CRON_PROPERTY_KEY]
+}
+
+// Extracts config fields from the /details payload into TableConfigApiModel.
+export const mapTableDetailsResponseToTableDetailsApiModel = (
+	data: TableDetailsApiResponse,
+): TableDetailsApiModel => {
+	const baseMetrics = data.result?.baseMetrics ?? {}
+	const properties = data.result?.properties ?? {}
+	// Absent property -> undefined (form falls back to the default); a stored value stays
+	// visible even when it rounds to 0 MB, and is left as it is until the field is edited: then
+	// Save blocks it.
+	const targetFileSizeBytes = parseOptionalInt(
+		properties[TARGET_FILE_SIZE_PROPERTY_KEY],
+	)
+
+	return {
+		enabledForOptimization:
+			properties[OPTIMIZATION_ENABLED_PROPERTY_KEY] === "true",
+		minorTriggerInterval: properties[MINOR_CRON_PROPERTY_KEY],
+		majorTriggerInterval: properties[MAJOR_CRON_PROPERTY_KEY],
+		fullTriggerInterval: properties[FULL_CRON_PROPERTY_KEY],
+		targetFileSize:
+			targetFileSizeBytes === undefined
+				? undefined
+				: bytesToMb(targetFileSizeBytes),
+		optimizationConfigured: [
+			MINOR_CRON_PROPERTY_KEY,
+			MAJOR_CRON_PROPERTY_KEY,
+			FULL_CRON_PROPERTY_KEY,
+		].some(key => key in properties),
+		snapshotExpiryEnabled: isSnapshotExpiryEnabled(properties),
+		snapshotExpiryCron: properties[SNAPSHOT_EXPIRE_CRON_PROPERTY_KEY],
+		snapshotKeepDuration: properties[SNAPSHOT_KEEP_DURATION_PROPERTY_KEY],
+		snapshotKeepMinCount: parseOptionalInt(
+			properties[SNAPSHOT_KEEP_MIN_COUNT_PROPERTY_KEY],
+		),
+		olakeCreated: OLAKE_CREATED_PROPERTY_KEY in properties,
+		lastCommitTime: baseMetrics.lastCommitTime ?? 0,
+	}
+}
+
+export const mapTableDetailsResponseToTableDetailsViewModel = (
+	data: TableDetailsApiResponse,
+): TableDetailsViewModel => {
+	const tableDetails = mapTableDetailsResponseToTableDetailsApiModel(data)
+	return {
+		...tableDetails,
+		...mapTableConfigApiModelToFormModel(tableDetails),
+	}
+}
 
 // Every request field of the form, optimize first, in the order the form shows them.
 const ALL_TABLE_CONFIG_FIELDS: TableConfigField[] = [
@@ -26,7 +150,7 @@ const ALL_TABLE_CONFIG_FIELDS: TableConfigField[] = [
 ]
 
 // The whole form as request fields: one table property each.
-export const mapTableConfigFormToApiFields = ({
+const mapTableConfigFormToApiFields = ({
 	optimize,
 	cleanup,
 }: TableConfigFormModel): Required<UpdateTableConfigApiRequest> => ({
@@ -222,7 +346,7 @@ const getConfigFieldError = (
 }
 
 // A problem that blocks a save: the field it sits in and what is wrong, in plain words.
-export type TableConfigError = {
+type TableConfigError = {
 	field: TableConfigField
 	message: string
 }

@@ -21,7 +21,7 @@ import { getPointCheckValue } from "./healthHistoryUtils"
 const DAY_MS = 24 * 60 * 60 * 1000
 const HOUR_MS = 60 * 60 * 1000
 
-export interface ChartSeries {
+interface ChartSeries {
 	key: string
 	label: string
 	// Second series of a view is drawn lighter and dashed, so the two never rely on colour alone.
@@ -29,7 +29,7 @@ export interface ChartSeries {
 	getValue: (point: FusionHistoryPoint) => number
 }
 
-export interface ChartThreshold {
+interface ChartThreshold {
 	value: number
 	label: string
 }
@@ -41,12 +41,12 @@ export interface ChartBand {
 	tier: "healthy" | "warning" | "critical"
 }
 
-export interface ChartAxisTick {
+interface ChartAxisTick {
 	value: number
 	label: string
 }
 
-export interface ChartScale {
+interface ChartScale {
 	min: number
 	max: number
 	ticks: ChartAxisTick[]

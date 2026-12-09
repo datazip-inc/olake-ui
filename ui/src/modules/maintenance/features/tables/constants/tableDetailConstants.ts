@@ -1,5 +1,8 @@
 import type { FileSizeLabel, TableDetailsView } from "../types"
 
+// Ids (run, snapshot) and column names read as code.
+export const MONO_CLASS = "font-mono text-[13px] text-olake-text-secondary"
+
 // Tabs of the table detail page, also its `tab` query param.
 export const TABLE_DETAIL_TAB = {
 	INSIGHTS: "insights",

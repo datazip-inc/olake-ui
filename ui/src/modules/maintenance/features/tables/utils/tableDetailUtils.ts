@@ -1,4 +1,5 @@
 import { formatTimestampToUtcDateTime, toSentenceCase } from "@/common/utils"
+import { NO_VALUE } from "@/modules/maintenance/common/constants"
 import { formatBytes } from "@/modules/maintenance/common/utils"
 
 import {
@@ -76,7 +77,7 @@ export const mapTableDetailsResponseToTableStructure = (
 	return {
 		schema: (data.result?.schema ?? []).map((field, index) => ({
 			id: `${field.fieldId ?? index}-${field.field}`,
-			fieldId: field.fieldId === undefined ? "--" : String(field.fieldId),
+			fieldId: field.fieldId === undefined ? NO_VALUE : String(field.fieldId),
 			name: field.field,
 			type: field.type,
 			nullability: field.required ? "required" : "optional",
@@ -110,16 +111,19 @@ export const mapGetTableFilesResponseToTableFiles = (
 				? getFileSizeLabel(file.fileSize, sizeLimits)
 				: undefined,
 			size: formatBytes(file.fileSize),
-			records: file.records === undefined ? "--" : formatCount(file.records),
+			records:
+				file.records === undefined ? NO_VALUE : formatCount(file.records),
 		}
 	}),
 	total: response.result?.total ?? 0,
 })
 
 // Sum of counts from a snapshot summary, where every value is a string and absent means zero.
-const formatSummaryCount = (...values: Array<string | undefined>): string => {
+const formatSnapshotSummaryCount = (
+	...values: Array<string | undefined>
+): string => {
 	const total = values.reduce((sum, value) => sum + Number(value ?? 0), 0)
-	return Number.isFinite(total) ? formatCount(total) : "--"
+	return Number.isFinite(total) ? formatCount(total) : NO_VALUE
 }
 
 export const mapGetTableSnapshotsResponseToTableSnapshots = (
@@ -133,19 +137,19 @@ export const mapGetTableSnapshotsResponseToTableSnapshots = (
 		operation: snapshot.operation,
 		committedBy: getCommittedByLabel(snapshot.producer),
 		// Data and delete files together, as Fusion counts them for a health history point.
-		addedFiles: formatSummaryCount(
+		addedFiles: formatSnapshotSummaryCount(
 			snapshot.summary?.["added-data-files"],
 			snapshot.summary?.["added-delete-files"],
 		),
-		deletedFiles: formatSummaryCount(
+		deletedFiles: formatSnapshotSummaryCount(
 			snapshot.summary?.["deleted-data-files"],
 			snapshot.summary?.["removed-delete-files"],
 		),
 		// A snapshot without a recorded total has an unknown row count, not zero rows.
 		records:
 			snapshot.summary?.["total-records"] === undefined
-				? "--"
-				: formatSummaryCount(snapshot.summary["total-records"]),
+				? NO_VALUE
+				: formatSnapshotSummaryCount(snapshot.summary["total-records"]),
 	})),
 	total: response.result?.total ?? 0,
 })

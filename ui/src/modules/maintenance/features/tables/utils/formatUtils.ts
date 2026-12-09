@@ -2,6 +2,7 @@ import {
 	HEALTH_SCORE_CRITICAL_BELOW,
 	HEALTH_SCORE_WARNING_BELOW,
 	HEALTH_STATUS,
+	NO_VALUE,
 } from "@/modules/maintenance/common/constants"
 import type { HealthStatus } from "@/modules/maintenance/common/types"
 
@@ -11,7 +12,7 @@ const roundToOneDecimal = (value: number): number => Number(value.toFixed(1))
 // Compact count: 10300000 -> "10.3 M", 365200 -> "365.2 K", 96 -> "96".
 // A unit starts where the one below would round to 1000 of itself: 999950 -> "1.0 M", not "1000.0 K".
 export const formatCount = (count: number): string => {
-	if (!Number.isFinite(count)) return "--"
+	if (!Number.isFinite(count)) return NO_VALUE
 	const abs = Math.abs(count)
 	if (roundToOneDecimal(abs / 1e6) >= 1000) {
 		return `${(count / 1e9).toFixed(1)} B`
@@ -28,7 +29,7 @@ export const formatCount = (count: number): string => {
 // The decimals follow the rounded value: 0.0995 -> "10%", not "10.0%". A share is never negative,
 // so a value below zero reads "0%".
 export const formatRatio = (ratio: number): string => {
-	if (!Number.isFinite(ratio)) return "--"
+	if (!Number.isFinite(ratio)) return NO_VALUE
 	const percent = ratio * 100
 	if (percent <= 0) return "0%"
 	if (percent < 0.05) return "<0.1%"
@@ -38,7 +39,7 @@ export const formatRatio = (ratio: number): string => {
 // Latency a health check adds, as a multiple of a clean table's query time: 0.816 -> "+0.82x".
 // An amount too small for two decimals reads "<0.01x" instead of a misleading "+0.00x".
 export const formatAddedLatency = (added: number): string => {
-	if (!Number.isFinite(added)) return "--"
+	if (!Number.isFinite(added)) return NO_VALUE
 	if (added <= 0) return "0x"
 	if (added < 0.005) return "<0.01x"
 	return `+${added.toFixed(2)}x`
@@ -76,14 +77,14 @@ const getUtcParts = (timestamp: number): Record<string, string> | null => {
 // Epoch milliseconds as a short UTC date and time: "25 Nov, 18:05".
 export const formatUtcDayTime = (timestamp: number): string => {
 	const parts = getUtcParts(timestamp)
-	if (!parts) return "--"
+	if (!parts) return NO_VALUE
 	return `${parts.day} ${parts.month}, ${parts.hour}:${parts.minute}`
 }
 
 // Epoch milliseconds as a UTC date and time to the second: "Wed 25 Nov, 18:05:00".
 export const formatUtcWeekdayTime = (timestamp: number): string => {
 	const parts = getUtcParts(timestamp)
-	if (!parts) return "--"
+	if (!parts) return NO_VALUE
 	return `${parts.weekday} ${parts.day} ${parts.month}, ${parts.hour}:${parts.minute}:${parts.second}`
 }
 

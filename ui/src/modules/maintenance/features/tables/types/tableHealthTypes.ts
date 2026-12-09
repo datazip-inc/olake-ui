@@ -1,6 +1,7 @@
 import type {
 	HealthCheckId,
 	HealthStatus,
+	ValueOf,
 } from "@/modules/maintenance/common/types"
 
 import {
@@ -9,8 +10,6 @@ import {
 	HISTORY_RANGE_DAYS,
 } from "../constants"
 import type { MaintenanceTabKey, RunType } from "./tableTypes"
-
-type ValueOf<T> = T[keyof T]
 
 export type HealthCheckStatus = ValueOf<typeof HEALTH_CHECK_STATUS>
 

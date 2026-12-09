@@ -1,7 +1,10 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react"
+import { useId, useMemo, useRef, useState } from "react"
 
+import { useElementWidth } from "@/common/hooks"
 import { pluralize } from "@/modules/maintenance/common/utils"
 
+import HealthChartMarker from "./HealthChartMarker"
+import HealthChartTooltip from "./HealthChartTooltip"
 import type {
 	FusionHistoryPoint,
 	HealthLimits,
@@ -11,16 +14,12 @@ import type {
 import {
 	buildStepPath,
 	findNearestPointIndex,
-	formatUtcWeekdayTime,
 	getChartBands,
 	getChartScale,
 	getChartSeries,
 	getChartThresholds,
 	getChartTimeDomain,
 	getChartTimeTicks,
-	getHistoryPointRows,
-	getHistoryPointStatusLabel,
-	getHistoryPointTitle,
 	type ChartBand,
 } from "../../utils"
 
@@ -46,22 +45,6 @@ type Props = {
 
 const CHART_HEIGHT = 420
 const MARGIN = { top: 16, right: 20, bottom: 32, left: 48 }
-const TOOLTIP_WIDTH = 272
-
-// Width of the chart's container, tracked so the SVG can be drawn at its real size.
-const useElementWidth = (ref: React.RefObject<HTMLDivElement | null>) => {
-	const [width, setWidth] = useState(0)
-	useEffect(() => {
-		const element = ref.current
-		if (!element) return
-		const observer = new ResizeObserver(([entry]) =>
-			setWidth(Math.floor(entry.contentRect.width)),
-		)
-		observer.observe(element)
-		return () => observer.disconnect()
-	}, [ref])
-	return width
-}
 
 // Step-line chart of the health score, or of one check, at every checked snapshot.
 const HealthHistoryChart: React.FC<Props> = ({
@@ -76,6 +59,7 @@ const HealthHistoryChart: React.FC<Props> = ({
 	onPin,
 }) => {
 	const containerRef = useRef<HTMLDivElement>(null)
+	// The SVG is drawn at the container's real size.
 	const width = useElementWidth(containerRef)
 	// Clip of the lines and markers. While the range changes, the previous range's points are
 	// still drawn and fall left of the plot, over the value labels. Only the plot's left edge
@@ -158,90 +142,9 @@ const HealthHistoryChart: React.FC<Props> = ({
 	const hoverPoint = hoverIndex === null ? undefined : points[hoverIndex]
 	const pinnedPoint = pinnedIndex === null ? undefined : points[pinnedIndex]
 
-	const renderMarker = (
-		point: FusionHistoryPoint,
-		variant: "hover" | "pinned",
-	) => (
-		<g
-			pointerEvents="none"
-			clipPath={`url(#${clipId})`}
-		>
-			<line
-				x1={toX(point.ts)}
-				x2={toX(point.ts)}
-				y1={MARGIN.top}
-				y2={MARGIN.top + innerHeight}
-				className={
-					variant === "pinned"
-						? "stroke-olake-primary"
-						: "stroke-olake-text-tertiary"
-				}
-				strokeWidth={1}
-				strokeDasharray="3 3"
-			/>
-			{series.map(line => (
-				<g key={line.key}>
-					<circle
-						cx={toX(point.ts)}
-						cy={toY(line.getValue(point))}
-						r={variant === "pinned" ? 6.5 : 4.5}
-						className="fill-white stroke-olake-primary"
-						strokeWidth={2}
-					/>
-					{variant === "pinned" && (
-						<circle
-							cx={toX(point.ts)}
-							cy={toY(line.getValue(point))}
-							r={2.5}
-							className="fill-olake-primary"
-						/>
-					)}
-				</g>
-			))}
-		</g>
-	)
-
-	const renderTooltip = (point: FusionHistoryPoint, index: number) => {
-		const x = toX(point.ts)
-		// Flips to the left of the crosshair when it would run off the right edge.
-		const left =
-			x + 16 + TOOLTIP_WIDTH > width ? x - 16 - TOOLTIP_WIDTH : x + 16
-		const previous = points[index - 1]
-
-		return (
-			<div
-				className="pointer-events-none absolute top-2 z-10 flex flex-col gap-1.5 rounded-lg border border-olake-border bg-white p-3 shadow-[0_6px_16px_rgba(0,0,0,0.08)]"
-				style={{ left: Math.max(left, 0), width: TOOLTIP_WIDTH }}
-			>
-				<p className="text-[13px] leading-5 text-olake-text">
-					{formatUtcWeekdayTime(point.ts)}
-					<span className="text-olake-text-tertiary">
-						{" "}
-						· Point {(index + 1).toLocaleString("en-US")}
-					</span>
-				</p>
-				{point.run && previous && (
-					<p className="text-xs leading-[18px] text-olake-primary">
-						{getHistoryPointTitle(point)} · {previous.score} → {point.score} ·{" "}
-						{getHistoryPointStatusLabel(previous, limits)} →{" "}
-						{getHistoryPointStatusLabel(point, limits)}
-					</p>
-				)}
-				{getHistoryPointRows(point, limits).map(row => (
-					<div
-						key={row.label}
-						className="flex items-center justify-between gap-4 text-xs leading-[18px]"
-					>
-						<span className="text-olake-text-tertiary">{row.label}</span>
-						<span className="text-olake-text">{row.value}</span>
-					</div>
-				))}
-				<p className="text-xs leading-[18px] text-olake-text-tertiary">
-					{index === pinnedIndex ? "Pinned below" : "Click to pin"}
-				</p>
-			</div>
-		)
-	}
+	// Y of each series' value at a point, for the point's marker.
+	const getMarkerDots = (point: FusionHistoryPoint) =>
+		series.map(line => ({ key: line.key, y: toY(line.getValue(point)) }))
 
 	return (
 		<div
@@ -378,10 +281,26 @@ const HealthHistoryChart: React.FC<Props> = ({
 						</text>
 					))}
 
-					{pinnedPoint && renderMarker(pinnedPoint, "pinned")}
-					{hoverPoint &&
-						hoverIndex !== pinnedIndex &&
-						renderMarker(hoverPoint, "hover")}
+					{pinnedPoint && (
+						<HealthChartMarker
+							x={toX(pinnedPoint.ts)}
+							dots={getMarkerDots(pinnedPoint)}
+							top={MARGIN.top}
+							height={innerHeight}
+							clipId={clipId}
+							variant="pinned"
+						/>
+					)}
+					{hoverPoint && hoverIndex !== pinnedIndex && (
+						<HealthChartMarker
+							x={toX(hoverPoint.ts)}
+							dots={getMarkerDots(hoverPoint)}
+							top={MARGIN.top}
+							height={innerHeight}
+							clipId={clipId}
+							variant="hover"
+						/>
+					)}
 				</svg>
 			)}
 
@@ -391,9 +310,17 @@ const HealthHistoryChart: React.FC<Props> = ({
 				</div>
 			)}
 
-			{hoverPoint &&
-				hoverIndex !== null &&
-				renderTooltip(hoverPoint, hoverIndex)}
+			{hoverPoint && hoverIndex !== null && (
+				<HealthChartTooltip
+					point={hoverPoint}
+					previous={points[hoverIndex - 1]}
+					index={hoverIndex}
+					limits={limits}
+					isPinned={hoverIndex === pinnedIndex}
+					x={toX(hoverPoint.ts)}
+					chartWidth={width}
+				/>
+			)}
 		</div>
 	)
 }

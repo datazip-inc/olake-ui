@@ -1,6 +1,7 @@
 import type {
 	HealthCheckId,
 	HealthStatus,
+	ValueOf,
 } from "@/modules/maintenance/common/types"
 
 import {
@@ -16,8 +17,6 @@ import {
 } from "../constants"
 import type { FusionSchemaField } from "./tableDetailTypes"
 import type { FusionTableHealth } from "./tableHealthTypes"
-
-type ValueOf<T> = T[keyof T]
 
 // Backend API Types
 export type RunStatus = ValueOf<typeof RUN_STATUS>

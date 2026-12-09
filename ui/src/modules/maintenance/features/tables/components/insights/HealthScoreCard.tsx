@@ -8,7 +8,10 @@ import { Button, Tooltip } from "antd"
 import clsx from "clsx"
 
 import { RelativeTime } from "@/common/components"
-import { HEALTH_STATUS_CONFIG } from "@/modules/maintenance/common/constants"
+import {
+	HEALTH_STATUS_CONFIG,
+	NO_VALUE,
+} from "@/modules/maintenance/common/constants"
 
 import {
 	CHECK_STATUS_HEALTH,
@@ -135,7 +138,7 @@ const HealthScoreCard: React.FC<Props> = ({
 				<div className="flex min-w-0 items-center gap-5">
 					<span className="flex items-baseline gap-1.5 whitespace-nowrap">
 						<span className="text-[40px] font-medium leading-[44px] text-olake-text">
-							{isChecked ? health.score : "—"}
+							{isChecked ? health.score : NO_VALUE}
 						</span>
 						{/* A table not checked yet has no score, so nothing to put over 100. */}
 						{isChecked && (

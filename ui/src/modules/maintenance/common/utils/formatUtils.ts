@@ -1,3 +1,5 @@
+import { NO_VALUE } from "../constants"
+
 const BYTE_UNITS = ["B", "KB", "MB", "GB", "TB", "PB"]
 
 // Splits a byte count into a rounded value and its binary unit, e.g. { value: "2.36", unit: "TB" }.
@@ -34,7 +36,7 @@ export const formatBytes = (bytes: number): string => {
 // Health score as the Tables list and the Overview show it: 54 -> "54/100"; a table not checked
 // yet has none.
 export const formatHealthScore = (score: number | null): string =>
-	score === null ? "—" : `${score}/100`
+	score === null ? NO_VALUE : `${score}/100`
 
 // "16 tables" / "1 table"
 export const pluralize = (count: number, noun: string): string =>
