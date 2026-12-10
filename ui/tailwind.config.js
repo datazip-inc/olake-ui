@@ -32,6 +32,14 @@ export default {
 					error: "#F5222D",
 					"error-alt": "#FF4D4F",
 					"error-bg": "#FFF1F0",
+					// status as text on white: antd's -7 shades, darker than the fills above
+					"success-text": "#389E0D",
+					"warning-text": "#D46B08",
+					"error-text": "#CF1322",
+					// health chart background bands behind each tier, lighter than the -bg fills
+					"healthy-band": "#F1FAF4",
+					"warning-band": "#FDF7EC",
+					"critical-band": "#FDF1F1",
 				},
 				primary: {
 					DEFAULT: "#203FDD",

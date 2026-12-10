@@ -1,88 +1,111 @@
-import { useMutation } from "@tanstack/react-query"
+import { useMutation, useQueryClient } from "@tanstack/react-query"
 
-import {
-	DEFAULT_CLEANUP_CONFIG,
-	DEFAULT_OPTIMIZE_CONFIG,
-	tableKeys,
-} from "../../constants"
+import { overviewKeys } from "@/modules/maintenance/features/overview/constants"
+
+import { tableKeys } from "../../constants"
 import { tableService } from "../../services"
 import type {
+	BulkUpdateTablesConfigRequest,
 	CancelRunRequest,
-	ToggleTableOptimizingRequest,
+	RefreshTableHealthResult,
+	TableDetailsApiResponse,
+	TableRef,
+	ToggleTableMaintenanceRequest,
 	UpdateTableConfigApiRequest,
-	UpdateTablesConfigApiRequest,
+	UpdateTableConfigApiResponse,
 } from "../../types"
 import {
-	mapCleanupConfigToApiRequest,
-	mapOptimizeConfigToApiRequest,
+	getMaintenanceToggleRequest,
+	groupTablesByDatabase,
+	isHealthCheckPending,
 	mapTableDetailsResponseToTableDetailsApiModel,
+	mergeConfigResults,
 } from "../../utils"
 
-export const useToggleTableOptimizing = () => {
+// A config write changes the lists, each written table's /details and the Overview's counts,
+// so those are refetched. The server has Fusion refresh each table before it answers the save:
+// the refetched lists already show the new state, and the refresh can add a point to the
+// table's health history, so that is refetched too. Files and snapshots do not change.
+// The promise settles when the lists, the details and the Overview have landed; the history is
+// a large payload that no spinner waits for.
+const useInvalidateAfterConfigWrite = () => {
+	const queryClient = useQueryClient()
+	return (tables: TableRef[]) => {
+		for (const { catalog, database, name } of tables) {
+			void queryClient.invalidateQueries({
+				queryKey: tableKeys.healthHistories(catalog, database, name),
+			})
+		}
+		return Promise.all([
+			queryClient.invalidateQueries({ queryKey: tableKeys.lists() }),
+			queryClient.invalidateQueries({ queryKey: overviewKeys.all() }),
+			...tables.map(({ catalog, database, name }) =>
+				queryClient.invalidateQueries({
+					queryKey: tableKeys.details(catalog, database, name),
+				}),
+			),
+		])
+	}
+}
+
+// Flips a table's maintenance switch.
+export const useToggleTableMaintenance = () => {
+	const invalidateAfterConfigWrite = useInvalidateAfterConfigWrite()
+
 	return useMutation({
-		mutationKey: tableKeys.all(),
+		// Returned, so the mutation stays pending until the refetches land: the row's switch then
+		// goes from its spinner straight to the new value.
+		onSuccess: (_data, { catalog, database, name }) =>
+			invalidateAfterConfigWrite([{ catalog, database, name }]),
 		mutationFn: async ({
 			catalog,
 			database,
-			tableName,
+			name,
 			enabled,
-		}: ToggleTableOptimizingRequest) => {
-			// Status covers both features: on enables optimization and snapshot expiry,
-			// off disables both. Never-configured tables get the defaults on the way up.
-			let config: UpdateTableConfigApiRequest = {
-				enabled_for_optimization: enabled.toString(),
-				snapshot_expiry_enabled: enabled.toString(),
-			}
-
-			if (enabled) {
-				const details = mapTableDetailsResponseToTableDetailsApiModel(
-					await tableService.getTableDetails(catalog, database, tableName),
-				)
-
-				if (!details.optimizationConfigured) {
-					config = {
-						...mapOptimizeConfigToApiRequest(DEFAULT_OPTIMIZE_CONFIG),
-						...config,
-					}
-				}
-
-				// Cleanup defaults are seeded per property, only where the table has none, so every
-				// saved value survives the toggle, including a cron of "" (the user picked "Never").
-				const cleanupDefaults = mapCleanupConfigToApiRequest(
-					DEFAULT_CLEANUP_CONFIG,
-				)
-				config = {
-					...(details.snapshotExpiryCron === undefined
-						? { snapshot_expiry_cron: cleanupDefaults.snapshot_expiry_cron }
-						: {}),
-					...(details.snapshotKeepDuration === undefined
-						? { snapshot_keep_duration: cleanupDefaults.snapshot_keep_duration }
-						: {}),
-					...(details.snapshotKeepMinCount === undefined
-						? {
-								snapshot_keep_min_count:
-									cleanupDefaults.snapshot_keep_min_count,
-							}
-						: {}),
-					...config,
-				}
-			}
+		}: ToggleTableMaintenanceRequest) => {
+			// Switching on seeds defaults where the table has none, so its current config is read
+			// first; switching off needs nothing from it.
+			const details = enabled
+				? mapTableDetailsResponseToTableDetailsApiModel(
+						await tableService.getTableDetails(catalog, database, name),
+					)
+				: undefined
 
 			return tableService.updateTableConfig(
 				catalog,
 				database,
-				tableName,
-				config,
+				name,
+				getMaintenanceToggleRequest(enabled, details),
 			)
 		},
 	})
 }
 
-export const useBulkUpdateTableConfig = (catalog: string, database: string) => {
+// Writes one config to tables anywhere in the lake: one call per catalog and database.
+export const useBulkUpdateTablesConfig = () => {
+	const invalidateAfterConfigWrite = useInvalidateAfterConfigWrite()
+
 	return useMutation({
-		mutationKey: tableKeys.list(catalog, database),
-		mutationFn: (payload: UpdateTablesConfigApiRequest) =>
-			tableService.bulkUpdateTableConfig(catalog, database, payload),
+		onSuccess: (_data, { tables }) => {
+			void invalidateAfterConfigWrite(tables)
+		},
+		mutationFn: async ({
+			tables,
+			config,
+		}: BulkUpdateTablesConfigRequest): Promise<UpdateTableConfigApiResponse> => {
+			const results = await Promise.all(
+				groupTablesByDatabase(tables).map(async group => {
+					const [{ catalog, database }] = group
+					const result = await tableService.bulkUpdateTableConfig(
+						catalog,
+						database,
+						{ tables: group.map(table => table.name), sql_input: config },
+					)
+					return { catalog, database, result }
+				}),
+			)
+			return mergeConfigResults(results)
+		},
 	})
 }
 
@@ -91,18 +114,80 @@ export const useUpdateTableConfig = (
 	database: string,
 	tableName: string,
 ) => {
+	const invalidateAfterConfigWrite = useInvalidateAfterConfigWrite()
+
 	return useMutation({
-		mutationKey: tableKeys.list(catalog, database),
+		onSuccess: () => {
+			void invalidateAfterConfigWrite([{ catalog, database, name: tableName }])
+		},
 		mutationFn: (payload: UpdateTableConfigApiRequest) =>
 			tableService.updateTableConfig(catalog, database, tableName, payload),
 	})
 }
 
 export const useCancelTableRun = () => {
+	const queryClient = useQueryClient()
+
 	return useMutation({
-		mutationKey: tableKeys.all(),
-		mutationFn: ({ catalog, database, tableName, runId }: CancelRunRequest) =>
-			tableService.cancelTableRun(catalog, database, tableName, runId),
+		// Returned, so the mutation stays pending until the runs are read again: the run's Cancel
+		// stays disabled until the row shows its new state, and cannot be sent a second time.
+		onSuccess: (_data, { catalog, database, name }) =>
+			Promise.all([
+				queryClient.invalidateQueries({
+					queryKey: tableKeys.allRuns(catalog, database, name),
+				}),
+				queryClient.invalidateQueries({ queryKey: tableKeys.lists() }),
+			]),
+		mutationFn: ({ catalog, database, name, runId }: CancelRunRequest) =>
+			tableService.cancelTableRun(catalog, database, name, runId),
+	})
+}
+
+// Refreshes the table now. Fusion answers with the table's /details, which replaces the cached
+// one, so no second /details call is made; the history is fetched again since it gained a point,
+// unless Fusion is still checking: then it gains its point when that check lands.
+export const useRefreshTableHealth = (
+	catalog: string,
+	database: string,
+	tableName: string,
+) => {
+	const queryClient = useQueryClient()
+
+	return useMutation({
+		mutationFn: async (): Promise<RefreshTableHealthResult> => {
+			const detailsKey = tableKeys.details(catalog, database, tableName)
+			// The cached /details can be minutes old while Fusion checks again every minute, so the
+			// baseline is read fresh right before the refresh. It is a plain call, not a fetch of
+			// the shared query: a failure there would put the page into its error state in the
+			// middle of a refresh. If the read fails, the cached value still serves: the refresh
+			// itself must not depend on it.
+			const before = await tableService
+				.getTableDetails(catalog, database, tableName, true)
+				.catch(() =>
+					queryClient.getQueryData<TableDetailsApiResponse>(detailsKey),
+				)
+			const checkedBefore = before?.result?.health?.checkedAt
+			const response = await tableService.refreshTable(
+				catalog,
+				database,
+				tableName,
+			)
+			// A /details read still in flight (the still-checking poll) would write its older
+			// answer over this one.
+			await queryClient.cancelQueries({ queryKey: detailsKey })
+			queryClient.setQueryData<TableDetailsApiResponse>(detailsKey, response)
+
+			const stillChecking = isHealthCheckPending(response, checkedBefore)
+			if (!stillChecking) {
+				void queryClient.invalidateQueries({
+					queryKey: tableKeys.healthHistories(catalog, database, tableName),
+				})
+			}
+			return {
+				stillChecking,
+				checkedAt: response.result?.health?.checkedAt ?? null,
+			}
+		},
 	})
 }
 

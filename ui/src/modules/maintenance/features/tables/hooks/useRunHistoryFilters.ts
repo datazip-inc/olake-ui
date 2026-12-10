@@ -1,17 +1,20 @@
-import { useEffect, useState } from "react"
 import { useSearchParams } from "react-router"
 
 import {
-	PAGE_SIZE,
 	RUN_HISTORY_QUERY_PARAM,
 	RUN_STATUS,
 	RUN_STATUS_FILTER_STATUSES,
 	RUN_TYPE_FILTER,
 	RUN_TYPE_FILTER_PROCESS_TYPES,
+	RUNS_PAGE_SIZE,
 } from "../constants"
 import type { RunHistoryFilter, RunTypeFilter } from "../types"
+import { getPageParam } from "../utils"
 
 const TYPE_FILTER_VALUES = new Set<string>(Object.values(RUN_TYPE_FILTER))
+
+// Links from the old Run History page name every compaction run `optimization`.
+const LEGACY_COMPACTION_TYPE_FILTER = "optimization"
 
 const getStatusFilter = (params: URLSearchParams): RunHistoryFilter =>
 	params.get(RUN_HISTORY_QUERY_PARAM.STATUS) === RUN_STATUS.FAILED
@@ -20,6 +23,7 @@ const getStatusFilter = (params: URLSearchParams): RunHistoryFilter =>
 
 const getTypeFilter = (params: URLSearchParams): RunTypeFilter => {
 	const value = params.get(RUN_HISTORY_QUERY_PARAM.TYPE)
+	if (value === LEGACY_COMPACTION_TYPE_FILTER) return RUN_TYPE_FILTER.COMPACTION
 	return value && TYPE_FILTER_VALUES.has(value)
 		? (value as RunTypeFilter)
 		: RUN_TYPE_FILTER.ALL
@@ -37,30 +41,36 @@ const applyFilterToSearchParams = (
 	params.delete(queryParamKey)
 }
 
-// Manages Run History filters + pagination and syncs the `status` and `type`
-// query params so the view survives a reload.
+// Filters and page of the Runs tab, kept in the `status`, `type` and `page` query params: a
+// link can open a filtered page, and the view survives a reload or a trip to a run's logs.
 export const useRunHistoryFilters = () => {
 	const [searchParams, setSearchParams] = useSearchParams()
 	const activeFilter = getStatusFilter(searchParams)
 	const activeTypeFilter = getTypeFilter(searchParams)
-	const [currentPage, setCurrentPage] = useState(1)
-	const pageSize = PAGE_SIZE
+	const currentPage = getPageParam(searchParams, RUN_HISTORY_QUERY_PARAM.PAGE)
+	const pageSize = RUNS_PAGE_SIZE
 
 	const status = RUN_STATUS_FILTER_STATUSES[activeFilter]
 	const runType = RUN_TYPE_FILTER_PROCESS_TYPES[activeTypeFilter]
 
-	useEffect(() => {
-		setCurrentPage(1)
-	}, [activeFilter, activeTypeFilter])
+	// Replaces the history entry, so Back leaves the tab instead of undoing one click.
+	const setQueryParam = (key: string, value?: string) =>
+		setSearchParams(
+			previous => {
+				const next = new URLSearchParams(previous)
+				// A filter change goes back to page 1; a page change sets its own page next.
+				next.delete(RUN_HISTORY_QUERY_PARAM.PAGE)
+				applyFilterToSearchParams(next, key, value)
+				return next
+			},
+			{ replace: true },
+		)
 
-	const setQueryParam = (key: string, value?: string) => {
-		setCurrentPage(1)
-		setSearchParams(prev => {
-			const next = new URLSearchParams(prev)
-			applyFilterToSearchParams(next, key, value)
-			return next
-		})
-	}
+	const setCurrentPage = (page: number) =>
+		setQueryParam(
+			RUN_HISTORY_QUERY_PARAM.PAGE,
+			page > 1 ? String(page) : undefined,
+		)
 
 	const handleFilterChange = (nextFilter: RunHistoryFilter) =>
 		setQueryParam(

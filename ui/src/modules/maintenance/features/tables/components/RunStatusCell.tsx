@@ -5,17 +5,24 @@ import clsx from "clsx"
 import { Tag } from "@/common/components"
 
 import { LATEST_RUN_SLOTS } from "../constants"
-import type { LatestRunsByKind, Table } from "../types"
+import type { LatestRunsByKind } from "../types"
 import { getRunStatusConfig } from "../utils"
 import LatestRunsPopoverContent from "./LatestRunsPopoverContent"
 
-const RunStatusCell: React.FC<{ row: Table }> = ({ row }) => {
-	const runs: LatestRunsByKind = {
-		minor: row.minor,
-		major: row.major,
-		full: row.full,
-		expiry: row.expiry,
-	}
+type Props = {
+	runs: LatestRunsByKind
+	onOpenRun?: (runId: string) => void
+	onCancelRun?: (runId: string) => void
+	cancellingRunId?: string
+}
+
+// One chip per job, coloured by how its latest run ended; hovering lists the four runs.
+const RunStatusCell: React.FC<Props> = ({
+	runs,
+	onOpenRun,
+	onCancelRun,
+	cancellingRunId,
+}) => {
 	const hasAnyRun = LATEST_RUN_SLOTS.some(slot => runs[slot.key])
 
 	if (!hasAnyRun) {
@@ -65,7 +72,7 @@ const RunStatusCell: React.FC<{ row: Table }> = ({ row }) => {
 					>
 						<cfg.Icon
 							size={16}
-							className={clsx(cfg.textClass, cfg.iconClass)}
+							className={cfg.textClass}
 						/>
 						<span
 							className={clsx("text-xs font-medium leading-5", cfg.textClass)}
@@ -80,7 +87,17 @@ const RunStatusCell: React.FC<{ row: Table }> = ({ row }) => {
 
 	return (
 		<Popover
-			content={<LatestRunsPopoverContent runs={runs} />}
+			content={
+				// The popover is a React child of the row: its clicks must not open the table.
+				<div onClick={event => event.stopPropagation()}>
+					<LatestRunsPopoverContent
+						runs={runs}
+						onOpenRun={onOpenRun}
+						onCancelRun={onCancelRun}
+						cancellingRunId={cancellingRunId}
+					/>
+				</div>
+			}
 			trigger="hover"
 			placement="bottomLeft"
 			arrow={false}

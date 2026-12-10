@@ -5,14 +5,51 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"sort"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
+
+	"golang.org/x/sync/errgroup"
 
 	"github.com/datazip-inc/olake-ui/server/internal/constants"
 	"github.com/datazip-inc/olake-ui/server/internal/models/dto"
 	"github.com/datazip-inc/olake-ui/server/internal/utils"
+	"github.com/datazip-inc/olake-ui/server/internal/utils/logger"
 )
+
+// refreshes sent to Fusion at once after a config change: each one also runs a health check, so a
+// large bulk edit is spread out
+const tableRefreshWorkers = 4
+
+// limit of one refresh call: Fusion itself waits at most 10 s for the health check, so a call
+// that takes longer is stuck and must not hold the save's answer
+const tableRefreshTimeout = 15 * time.Second
+
+// limit of all the refresh calls of one save together: the browser stops waiting for the save's
+// answer after 6 minutes and the SQL poll before the refresh can take 5 of them
+// (constants.OptSessionTimeout), so a large bulk save on a slow Fusion must stop here and answer
+const tableRefreshPhaseTimeout = 30 * time.Second
+
+// escapes backslash and single quote for a Spark SQL string literal
+var sqlStringEscaper = strings.NewReplacer(`\`, `\\`, `'`, `\'`)
+
+// quoteIdentifier quotes a Spark SQL identifier with backticks, so a name with '-' or a reserved
+// word is valid; a backtick inside the name is doubled
+func quoteIdentifier(name string) string {
+	return "`" + strings.ReplaceAll(name, "`", "``") + "`"
+}
+
+// quoteNamespace quotes each level of a database on its own: a nested namespace is written with
+// dots ("a.b")
+func quoteNamespace(database string) string {
+	levels := strings.Split(database, ".")
+	for i, level := range levels {
+		levels[i] = quoteIdentifier(level)
+	}
+	return strings.Join(levels, ".")
+}
 
 func convertConfigToMap(config *dto.OptimizationTableConfig) map[string]string {
 	properties := make(map[string]string)
@@ -47,13 +84,20 @@ func convertConfigToMap(config *dto.OptimizationTableConfig) map[string]string {
 }
 
 func createAlterQuery(database, table string, properties map[string]string) string {
-	props := make([]string, 0, len(properties))
-	for k, value := range properties {
-		props = append(props, fmt.Sprintf("'%s'='%s'", k, value))
+	// sorted, so the same input always gives the same SQL
+	keys := make([]string, 0, len(properties))
+	for k := range properties {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+
+	props := make([]string, 0, len(keys))
+	for _, k := range keys {
+		props = append(props, fmt.Sprintf("'%s'='%s'", sqlStringEscaper.Replace(k), sqlStringEscaper.Replace(properties[k])))
 	}
 	propsJoined := strings.Join(props, ", ")
 
-	return fmt.Sprintf(constants.OptSQLCommand, database, table, propsJoined) + ";"
+	return fmt.Sprintf(constants.OptSQLCommand, quoteNamespace(database), quoteIdentifier(table), propsJoined) + ";"
 }
 
 // set properties for multiple tables using sql query
@@ -71,7 +115,7 @@ func (s *Service) SetProperties(ctx context.Context, catalog, database string, c
 		SQL: strings.Join(alterTableQuery, "\n"),
 	}
 
-	if err := s.DoInto(ctx, http.MethodPost, fmt.Sprintf(constants.OptPathTerminalExecute, catalog), url.Values{}, requestBody, &sessionResult); err != nil {
+	if err := s.DoInto(ctx, http.MethodPost, fmt.Sprintf(constants.OptPathTerminalExecute, url.PathEscape(catalog)), url.Values{}, requestBody, &sessionResult); err != nil {
 		return nil, fmt.Errorf("failed to execute bulk ALTER TABLE for catalog %s, database %s: %w", catalog, database, err)
 	}
 
@@ -82,11 +126,60 @@ func (s *Service) SetProperties(ctx context.Context, catalog, database string, c
 	}
 
 	// TODO: Fusion may return "Finished" even if the query fails, but query logs will contain error message
+	success := logInfo.LogStatus == "Finished"
+
+	// The batch is one ALTER per table: when a later one fails, the tables before it are already
+	// changed, so the tables are refreshed whatever the status.
+	s.refreshTables(ctx, tableRefreshPhaseTimeout, catalog, database, tables)
+
 	return &dto.TableProperties{
 		SessionID: sessionResult.SessionID,
-		Success:   logInfo.LogStatus == "Finished",
+		Success:   success,
 		Logs:      logInfo.Logs,
 	}, nil
+}
+
+// refreshTables asks Fusion to reload each table's settings now. Fusion's tables list and its
+// scheduler read the settings from table runtimes it otherwise refreshes about once a minute, so
+// without this a saved change shows late. The properties are already saved at this point, so a
+// failed refresh is only logged, and the tables not refreshed within limit (all calls together) are
+// skipped: Fusion's periodic refresh still catches up.
+func (s *Service) refreshTables(ctx context.Context, limit time.Duration, catalog, database string, tables []string) {
+	phaseCtx, cancelPhase := context.WithTimeout(ctx, limit)
+	defer cancelPhase()
+
+	// tables not refreshed because the phase ended: one warning for all of them, not one each
+	var skipped atomic.Int64
+
+	var g errgroup.Group
+	g.SetLimit(tableRefreshWorkers)
+	for i, table := range tables {
+		if phaseCtx.Err() != nil {
+			skipped.Add(int64(len(tables) - i))
+			break
+		}
+		g.Go(func() error {
+			refreshCtx, cancel := context.WithTimeout(phaseCtx, tableRefreshTimeout)
+			defer cancel()
+
+			path := fmt.Sprintf(constants.OptPathTableRefresh, url.PathEscape(catalog), url.PathEscape(database), url.PathEscape(table))
+			if err := s.DoExec(refreshCtx, http.MethodPost, path, url.Values{}, nil); err != nil {
+				// the phase ended during the call, or before it: g.Go waits for a free worker
+				if phaseCtx.Err() != nil {
+					skipped.Add(1)
+					return nil
+				}
+				logger.Warnf("failed to refresh table %s.%s.%s after a config change: %s", catalog, database, table, err)
+			}
+			return nil
+		})
+	}
+	_ = g.Wait()
+
+	if n := skipped.Load(); n > 0 {
+		logger.Warnf("stopped the refresh of tables in %s.%s after a config change (%s): %d of %d tables not refreshed, Fusion's periodic refresh picks them up",
+			catalog, database, context.Cause(phaseCtx), n, len(tables))
+	}
 }
 
 // pollForCompletion polls the terminal API for SQL execution completion
@@ -101,7 +194,11 @@ func (s *Service) pollForCompletion(ctx context.Context, sessionID string) (*dto
 			return nil, fmt.Errorf("timeout waiting for SQL execution to complete")
 		case <-time.After(1 * time.Second):
 			var logInfo dto.LogInfo
-			if err := s.DoInto(ctx, http.MethodGet, path, url.Values{}, nil, &logInfo); err != nil {
+			if err := s.DoInto(timeoutCtx, http.MethodGet, path, url.Values{}, nil, &logInfo); err != nil {
+				// the limit was reached during this request: same answer as when it is reached between two
+				if timeoutCtx.Err() != nil {
+					return nil, fmt.Errorf("timeout waiting for SQL execution to complete")
+				}
 				return nil, fmt.Errorf("failed to get logs for session %s: %w", sessionID, err)
 			}
 

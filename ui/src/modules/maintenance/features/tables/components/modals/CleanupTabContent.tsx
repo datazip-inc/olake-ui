@@ -3,12 +3,17 @@ import { InputNumber, Select } from "antd"
 import { restrictNumericInput } from "@/common/utils"
 
 import {
+	CLEANUP_SCHEDULE,
 	DEFAULT_KEEP_DURATION_VALUE,
 	DEFAULT_MIN_SNAPSHOTS_TO_KEEP,
 	KEEP_DURATION_UNIT_OPTIONS,
 	MIN_SNAPSHOTS_TO_KEEP_LOWEST,
 } from "../../constants"
-import type { CleanupConfigFormModel, KeepDurationUnit } from "../../types"
+import type {
+	CleanupConfigFormModel,
+	KeepDurationUnit,
+	TableConfigField,
+} from "../../types"
 import AdvancedConfigRow from "../AdvancedConfigRow"
 import AdvancedConfigSection from "../AdvancedConfigSection"
 import FeatureToggleRow from "../FeatureToggleRow"
@@ -17,19 +22,19 @@ import ScheduleSection from "../ScheduleSection"
 type CleanupTabContentProps = {
 	value: CleanupConfigFormModel
 	onChange: (next: CleanupConfigFormModel) => void
+	// Saved config; when given, the schedule shows whether it has unsaved changes.
+	savedValue?: CleanupConfigFormModel
+	// The field that blocks the save, when there is one; its input is marked.
+	errorField?: TableConfigField
 }
 
 const CleanupTabContent: React.FC<CleanupTabContentProps> = ({
 	value,
 	onChange,
+	savedValue,
+	errorField,
 }) => (
 	<>
-		{/* Description banner spans the full modal width, so it cancels the body padding. */}
-		<div className="-mx-8 bg-olake-surface-muted px-8 py-2 text-sm leading-6 text-olake-text-secondary">
-			Removes old snapshots from table history. Data files are not deleted in
-			this version.
-		</div>
-
 		<div className="pt-6">
 			<FeatureToggleRow
 				label="Expire Snapshots"
@@ -55,6 +60,7 @@ const CleanupTabContent: React.FC<CleanupTabContentProps> = ({
 					}
 					onKeyDown={restrictNumericInput}
 					placeholder={String(DEFAULT_KEEP_DURATION_VALUE)}
+					status={errorField === "snapshot_keep_duration" ? "error" : undefined}
 					addonAfter={
 						<Select<KeepDurationUnit>
 							value={value.keepDuration.unit}
@@ -85,17 +91,21 @@ const CleanupTabContent: React.FC<CleanupTabContentProps> = ({
 					}
 					onKeyDown={restrictNumericInput}
 					placeholder={String(DEFAULT_MIN_SNAPSHOTS_TO_KEEP)}
+					status={
+						errorField === "snapshot_keep_min_count" ? "error" : undefined
+					}
 					className="w-20"
 				/>
 			</AdvancedConfigRow>
 		</AdvancedConfigSection>
 
 		<ScheduleSection
-			title="Cleanup Cron"
-			subtitle="(only expire snapshots)"
-			tooltip="How often expired snapshots are removed."
+			title={CLEANUP_SCHEDULE.title}
+			subtitle={CLEANUP_SCHEDULE.subtitle}
+			tooltip={CLEANUP_SCHEDULE.tooltip}
 			value={value.cron}
 			onChange={cron => onChange({ ...value, cron })}
+			savedValue={savedValue?.cron}
 		/>
 	</>
 )

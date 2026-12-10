@@ -3,6 +3,7 @@ import type {
 	CronConfigOption,
 	KeepDurationUnit,
 	OptimizeConfigFormModel,
+	TableConfigField,
 	TableConfigFormModel,
 } from "../types"
 import {
@@ -60,4 +61,24 @@ export const DEFAULT_CLEANUP_CONFIG: CleanupConfigFormModel = {
 export const DEFAULT_TABLE_CONFIG_FORM: TableConfigFormModel = {
 	optimize: DEFAULT_OPTIMIZE_CONFIG,
 	cleanup: DEFAULT_CLEANUP_CONFIG,
+}
+
+// The request fields each half of the form writes, in the order the form shows them.
+export const TABLE_CONFIG_FIELDS: Record<
+	keyof TableConfigFormModel,
+	TableConfigField[]
+> = {
+	optimize: [
+		"enabled_for_optimization",
+		"minor_cron",
+		"major_cron",
+		"full_cron",
+		"target_file_size",
+	],
+	cleanup: [
+		"snapshot_expiry_enabled",
+		"snapshot_keep_duration",
+		"snapshot_keep_min_count",
+		"snapshot_expiry_cron",
+	],
 }

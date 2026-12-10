@@ -1,13 +1,22 @@
+import type {
+	HealthCheckId,
+	HealthStatus,
+	ValueOf,
+} from "@/modules/maintenance/common/types"
+
 import {
-	CONFIGURE_MODE,
 	MAINTENANCE_TAB,
 	RUN_STATUS,
 	RUN_TYPE,
 	RUN_TYPE_FILTER,
 	RUN_TYPE_LABEL,
+	SORT_ORDER,
+	TABLE_DETAIL_TAB,
+	TABLE_SORT_KEY,
+	TABLE_SOURCE,
 } from "../constants"
-
-type ValueOf<T> = T[keyof T]
+import type { FusionSchemaField } from "./tableDetailTypes"
+import type { FusionTableHealth } from "./tableHealthTypes"
 
 // Backend API Types
 export type RunStatus = ValueOf<typeof RUN_STATUS>
@@ -18,45 +27,44 @@ export interface RunMetrics {
 	[key: string]: string | number | null | undefined
 }
 
-export interface RunMetricRow {
-	label: string
-	value: string
-}
-
-export interface FusionLatestRun {
-	finish_time: number
+// Latest run of one job, whatever its status.
+export interface FusionLastRun {
 	status: RunStatus
-	runID?: string
+	// null while the run is in flight
+	finishTime: number | null
+	processId: string
 }
 
-export interface FusionTable {
-	name: string
-	totalSize: string
-	healthScore: number
-	olake_created: boolean
-	major: FusionLatestRun | null
-	minor: FusionLatestRun | null
-	full: FusionLatestRun | null
-	expiry: FusionLatestRun | null
-	enabled: boolean
-	snapshot_expiry_enabled: boolean
+// Latest run per job; null when that job never ran.
+export interface FusionLastRuns {
+	minor: FusionLastRun | null
+	major: FusionLastRun | null
+	full: FusionLastRun | null
+	expiry: FusionLastRun | null
 }
 
-export interface GetTablesApiResponse {
+// One row of Fusion's table list (GET /tables), across every catalog.
+export interface FusionTableListItem {
 	catalog: string
-	database: string
-	tables: FusionTable[]
+	db: string
+	table: string
+	// null until the table's health has been checked
+	healthScore: number | null
+	healthStatus: HealthStatus
+	dataSize: number
+	olakeCreated: boolean
+	optimizingEnabled: boolean
+	// Snapshot expiry on/off.
+	cleanupEnabled: boolean
+	lastRuns: FusionLastRuns
+	// Only present when the list is requested with include=problems.
+	problems?: HealthCheckId[]
 }
 
-export interface TableMetrics {
-	"table-metrics": {
-		"file-count": {
-			total: number
-			"data-files": number
-			"delete-files": number
-		}
-		"average-file-size": string
-		"last-commit-time": number
+export interface GetTableListApiResponse {
+	result?: {
+		list?: FusionTableListItem[]
+		total?: number
 	}
 }
 
@@ -69,19 +77,9 @@ export interface TableDetailsApiResponse {
 			totalSize?: string
 		}
 		properties?: Record<string, string>
-	}
-}
-
-export interface TableMetricsApiResponse {
-	result: {
-		list: Array<{
-			commitTime?: number
-			filesSummaryForChart?: {
-				"data-files"?: string
-				"delete-files"?: string
-			}
-		}>
-		total: number
+		schema?: FusionSchemaField[]
+		// Absent on a Fusion that predates the health contract.
+		health?: FusionTableHealth
 	}
 }
 
@@ -93,6 +91,32 @@ export interface FusionRun {
 	duration: number
 	failReason?: string | null
 	summary?: RunMetrics | null
+	// Health and table totals around the run; null for runs that committed nothing.
+	before?: FusionRunTotals | null
+	after?: FusionRunTotals | null
+	// Files the run read and wrote; all zero for runs that rewrote nothing.
+	inputFiles?: FusionRunFiles | null
+	outputFiles?: FusionRunFiles | null
+	successTasks?: number
+	totalTasks?: number
+}
+
+export interface FusionRunFiles {
+	fileCnt: number
+	// Bytes
+	totalSize: number
+	averageSize: number
+}
+
+export interface FusionRunTotals {
+	score: number | null
+	snapshotId: string
+	dataFiles: number
+	smallFiles: number
+	dataSize: number
+	equalityDeleteFiles: number
+	positionDeleteFiles: number
+	records: number
 }
 
 // Page of Fusion optimizing processes (compaction and snapshot expiry together).
@@ -117,45 +141,86 @@ export interface UpdateTableConfigApiRequest {
 	snapshot_keep_min_count?: number
 }
 
+// One field of a config write: one table property.
+export type TableConfigField = keyof UpdateTableConfigApiRequest
+
 export interface UpdateTablesConfigApiRequest {
 	tables: string[]
 	sql_input: UpdateTableConfigApiRequest
 }
 
 // Frontend Domain Types
-export type FilterKey = "all" | "olake" | "external"
-
 export type RunHistoryFilter = "all" | "failed"
 
 export type RunTypeFilter = ValueOf<typeof RUN_TYPE_FILTER>
 
-export type LatestRun = {
-	lastRun: string
-	status: RunStatus
-	runID?: string
-} | null
 export type RunTypeLabel = ValueOf<typeof RUN_TYPE_LABEL>
 
-export interface Table {
-	id: string
+export type TableSource = ValueOf<typeof TABLE_SOURCE>
+
+export type TableSortKey = ValueOf<typeof TABLE_SORT_KEY>
+
+export type SortOrder = ValueOf<typeof SORT_ORDER>
+
+export type TableDetailTabKey = ValueOf<typeof TABLE_DETAIL_TAB>
+
+// Identifies one table across catalogs.
+export interface TableRef {
+	catalog: string
+	database: string
 	name: string
-	totalSize: string
-	healthScore: number
-	olakeCreated: boolean
-	minor: LatestRun
-	major: LatestRun
-	full: LatestRun
-	expiry: LatestRun
-	// Status column: on when optimization or snapshot expiry is enabled.
-	maintenanceEnabled: boolean
 }
 
-export type LatestRunsByKind = Pick<
-	Table,
-	"minor" | "major" | "full" | "expiry"
->
+// Latest run of one job; null when it never ran.
+export type LatestRun = {
+	status: RunStatus
+	runId: string
+	// When the run ended, epoch milliseconds; absent while the run is in flight.
+	finishTime?: number
+} | null
 
-export type LatestRunSlotKey = keyof LatestRunsByKind
+export type LatestRunSlotKey = keyof FusionLastRuns
+
+export type LatestRunsByKind = Record<LatestRunSlotKey, LatestRun>
+
+export interface Table extends TableRef {
+	// catalog/database/name, unique across the lake
+	id: string
+	healthScore: number | null
+	healthStatus: HealthStatus
+	dataSize: number
+	olakeCreated: boolean
+	// Status column: on when optimization or snapshot expiry is enabled.
+	maintenanceEnabled: boolean
+	lastRuns: LatestRunsByKind
+	problems: HealthCheckId[]
+}
+
+// Filters, sort and page of the table list; every part is applied by Fusion.
+export interface TableListQuery {
+	search?: string
+	catalogs?: string[]
+	// Exact database (namespace) names; they apply across the chosen catalogs.
+	databases?: string[]
+	statuses?: HealthStatus[]
+	// Compaction on or off; undefined means both.
+	optimizing?: boolean
+	source?: TableSource
+	sort: TableSortKey
+	order: SortOrder
+	page: number
+	pageSize: number
+	// Adds each row's problem tags (Overview only).
+	includeProblems?: boolean
+}
+
+// One figure of a run: a value before and after it (a table total, or input → output),
+// or a single value.
+export interface RunImpactItem {
+	label: string
+	before?: string
+	after: string
+}
 
 export interface TableRun {
 	id: string
@@ -163,9 +228,19 @@ export interface TableRun {
 	status: RunStatus
 	runType: RunType
 	type: RunTypeLabel
-	startTime: string
+	startTime: number
+	// Empty when Fusion reports none.
 	duration: string
-	metrics: RunMetricRow[]
+	// First line of a failed run's reason, for the status tooltip.
+	failReason?: string
+	skipReason?: string
+	scoreBefore: number | null
+	scoreAfter: number | null
+	// Snapshot the run committed; undefined when it committed nothing.
+	snapshotId?: string
+	impact: RunImpactItem[]
+	// What the run itself read, wrote and reported: files, tasks and Fusion's summary.
+	details: RunImpactItem[]
 }
 
 export interface TableConfigApiModel {
@@ -185,28 +260,12 @@ export interface TableConfigApiModel {
 }
 
 export interface TableDetailsApiModel extends TableConfigApiModel {
-	averageFileSize: string
-	fileCount: number
+	// Table written by OLake ingestion.
+	olakeCreated: boolean
 	lastCommitTime: number
-	totalSize: string
 }
 
 export type TableDetailsViewModel = TableDetailsApiModel & TableConfigFormModel
-
-export interface TableMetricsFileSummary {
-	"data-files": number
-	"delete-files": number
-	commitTime?: number
-}
-
-export interface TableMetricsModalData {
-	fileCount?: number
-	averageFileSize?: string
-	lastCommitTime?: number
-	dataFiles?: number
-	deleteFiles?: number
-	totalSize?: string
-}
 
 export interface CronConfigOption {
 	frequency: string
@@ -256,22 +315,26 @@ export interface TableRunsQuery {
 	page: number
 	pageSize: number
 	status?: string
-	// Fusion `type` filter: one process type or a comma-separated list; undefined means all.
+	// Fusion `type` filter: one process type or a comma-separated list; undefined means every run.
 	runType?: string
+	// Only runs started in the last N days.
+	days?: number
+	// Only this run (opened from the health chart or the table list).
+	processId?: string
 }
 
-export interface ToggleTableOptimizingRequest {
-	catalog: string
-	database: string
-	tableName: string
+export interface ToggleTableMaintenanceRequest extends TableRef {
 	enabled: boolean
 }
 
-export interface CancelRunRequest {
-	catalog: string
-	database: string
-	tableName: string
+export interface CancelRunRequest extends TableRef {
 	runId: string
+}
+
+// One PUT per catalog and database when a bulk edit spans several.
+export interface BulkUpdateTablesConfigRequest {
+	tables: TableRef[]
+	config: UpdateTableConfigApiRequest
 }
 
 export interface UpdateTableConfigApiResponse {
@@ -282,5 +345,3 @@ export interface UpdateTableConfigApiResponse {
 }
 
 export type MaintenanceTabKey = ValueOf<typeof MAINTENANCE_TAB>
-
-export type ConfigureMode = ValueOf<typeof CONFIGURE_MODE>

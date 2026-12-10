@@ -1,108 +1,80 @@
-import {
-	ClockCounterClockwiseIcon,
-	DotsThreeIcon,
-	QuestionIcon,
-	SpinnerIcon,
-	TrashIcon,
-} from "@phosphor-icons/react"
-import { Button, Dropdown, Spin, Tooltip } from "antd"
-import type { MenuProps } from "antd/es/menu"
-import clsx from "clsx"
+import { QuestionIcon } from "@phosphor-icons/react"
+import { Button, Spin, Tooltip } from "antd"
+import { Link } from "react-router"
 
 import { Tag, TruncatedText, type ColumnDef } from "@/common/components"
+import {
+	formatBytes,
+	formatHealthScore,
+} from "@/modules/maintenance/common/utils"
 
-import { RunStatusCell, StatusSwitch } from "../components"
-import type { Table } from "../types"
-import { getCancelRunID } from "./tableUtils"
-
-const getHealthScoreColor = (score: number) =>
-	score > 70 ? "text-olake-success" : "text-olake-warning"
-
-export interface TableActions {
-	onViewLogs: (row: Table) => void
-	onCancelRun: (row: Table) => void
-	onToggleOptimizingStatus: (row: Table, enabled: boolean) => void
-	onViewMetrics: (row: Table) => void
-	onConfigure: (row: Table) => void
-}
+import {
+	HealthStatusTag,
+	RunStatusCell,
+	SortableHeader,
+	StatusSwitch,
+} from "../components"
+import { TABLE_SORT_KEY } from "../constants"
+import type { SortOrder, Table, TableSortKey } from "../types"
+import { getTableDetailPath } from "./tableUtils"
 
 export interface TableColumnOptions {
-	openActionRow: string | null
-	setOpenActionRow: (id: string | null) => void
-	isTogglePendingFor: (tableName: string) => boolean
-	isCancelPendingFor: (tableName: string) => boolean
-	actions: TableActions
+	sort: TableSortKey
+	order: SortOrder
+	onSort: (key: TableSortKey) => void
+	isTogglePendingFor: (table: Table) => boolean
+	// Some row's toggle is saving: the other rows' switches wait for it.
+	isTogglePending: boolean
+	onToggleStatus: (table: Table, enabled: boolean) => void
+	onConfigure: (table: Table) => void
+	onOpenRun: (table: Table, runId: string) => void
+	onCancelRun: (table: Table, runId: string) => void
+	// Run whose cancel is on its way to Fusion.
+	cancellingRunId?: string
+	// Rows are being picked for a bulk configure. The selection is page state, so nothing in a
+	// row may leave the page: no table link, no Configure, no opening a run.
+	bulkSelecting: boolean
 }
 
 export function getTableColumns(opts: TableColumnOptions): ColumnDef<Table>[] {
 	const {
-		openActionRow,
-		setOpenActionRow,
+		sort,
+		order,
+		onSort,
 		isTogglePendingFor,
-		isCancelPendingFor,
-		actions,
+		isTogglePending,
+		onToggleStatus,
+		onConfigure,
+		onOpenRun,
+		onCancelRun,
+		cancellingRunId,
+		bulkSelecting,
 	} = opts
-
-	const getActionMenuItems = (row: Table): MenuProps["items"] => [
-		{
-			key: `logs-${row.id}`,
-			icon: <ClockCounterClockwiseIcon size={20} />,
-			label: (
-				<span className="text-sm leading-[22px]">View Logs &amp; Runs</span>
-			),
-			onClick: () => {
-				setOpenActionRow(null)
-				actions.onViewLogs(row)
-			},
-		},
-		{
-			key: `cancel-${row.id}`,
-			icon: isCancelPendingFor(row.name) ? (
-				<SpinnerIcon
-					size={20}
-					className="animate-spin text-olake-text-secondary"
-				/>
-			) : (
-				<TrashIcon size={20} />
-			),
-			label: <span className="text-sm leading-[22px]">Cancel Run</span>,
-			disabled: isCancelPendingFor(row.name) || !getCancelRunID(row),
-			onClick: () => {
-				if (!getCancelRunID(row)) return
-				setOpenActionRow(null)
-				actions.onCancelRun(row)
-			},
-		},
-	]
 
 	return [
 		{
-			key: "actions",
-			header: "Actions",
-			width: 6,
-			render: row => (
-				<Dropdown
-					menu={{ items: getActionMenuItems(row) }}
-					trigger={["click"]}
-					open={openActionRow === row.id}
-					onOpenChange={isOpen => setOpenActionRow(isOpen ? row.id : null)}
-				>
-					<Button className="size-8 border-0 p-0">
-						<DotsThreeIcon size={16} />
-					</Button>
-				</Dropdown>
-			),
-		},
-		{
 			key: "name",
 			header: "Table",
-			width: 20,
 			render: row => (
 				<div className="flex min-w-0 items-center gap-2">
-					<TruncatedText
-						text={row.name}
-						className="text-sm leading-6 text-olake-text"
-					/>
+					{bulkSelecting ? (
+						<TruncatedText
+							text={row.name}
+							className="text-sm leading-6 text-olake-text"
+						/>
+					) : (
+						// A real link: keyboard, Cmd/middle-click and copy-link work; the row's own click is skipped.
+						<Link
+							to={getTableDetailPath(row)}
+							onClick={event => event.stopPropagation()}
+							className="min-w-0 text-olake-text hover:text-olake-primary"
+						>
+							<TruncatedText
+								text={row.name}
+								className="text-sm leading-6"
+							/>
+						</Link>
+					)}
 					{row.olakeCreated && (
 						<span className="shrink-0">
 							<Tag>OLake</Tag>
@@ -112,68 +84,85 @@ export function getTableColumns(opts: TableColumnOptions): ColumnDef<Table>[] {
 			),
 		},
 		{
+			key: "health",
+			header: "Health",
+			width: 11,
+			render: row => <HealthStatusTag status={row.healthStatus} />,
+		},
+		{
 			key: "healthScore",
 			header: (
-				<div className="flex items-center gap-1">
-					<span>Health Score</span>
-					<Tooltip title="Overall table efficiency based on small files and deletes. Higher is better.">
-						<QuestionIcon
-							size={14}
-							className="cursor-help text-olake-text-secondary"
-						/>
-					</Tooltip>
-				</div>
+				<SortableHeader
+					label="Health Score"
+					active={sort === TABLE_SORT_KEY.HEALTH_SCORE}
+					order={order}
+					onClick={() => onSort(TABLE_SORT_KEY.HEALTH_SCORE)}
+				/>
 			),
-			width: 12,
+			width: 11,
+			align: "center",
 			render: row =>
-				row.healthScore < 0 ? (
-					<Tag
-						color="muted"
-						className="text-xs"
-					>
-						Not determined
-					</Tag>
-				) : (
-					<span
-						className={clsx(
-							"text-sm leading-6",
-							getHealthScoreColor(row.healthScore),
-						)}
-					>
-						{row.healthScore}%
+				row.healthScore === null ? (
+					<span className="text-olake-text-tertiary">
+						{formatHealthScore(null)}
 					</span>
+				) : (
+					formatHealthScore(row.healthScore)
 				),
+		},
+		{
+			key: "namespace",
+			header: "Namespace",
+			width: 14,
+			align: "center",
+			render: row => (
+				<Tooltip title={`${row.catalog} · ${row.database}`}>
+					<span className="block min-w-0 truncate">{row.database}</span>
+				</Tooltip>
+			),
+		},
+		{
+			key: "size",
+			header: (
+				<SortableHeader
+					label="Size"
+					active={sort === TABLE_SORT_KEY.DATA_SIZE}
+					order={order}
+					onClick={() => onSort(TABLE_SORT_KEY.DATA_SIZE)}
+				/>
+			),
+			width: 9,
+			render: row => formatBytes(row.dataSize),
 		},
 		{
 			key: "lastRunStatus",
 			header: "Last Run Status",
-			width: 14,
-			align: "center",
-			render: row => <RunStatusCell row={row} />,
-		},
-		{
-			key: "metrics",
-			header: "Metrics",
-			width: 12,
+			width: 16,
 			align: "center",
 			render: row => (
-				<Button
-					size="small"
-					onClick={() => actions.onViewMetrics(row)}
-				>
-					View Metrics
-				</Button>
+				<RunStatusCell
+					runs={row.lastRuns}
+					onOpenRun={bulkSelecting ? undefined : runId => onOpenRun(row, runId)}
+					onCancelRun={runId => onCancelRun(row, runId)}
+					cancellingRunId={cancellingRunId}
+				/>
 			),
 		},
 		{
 			key: "maintenance",
 			header: "Maintenance",
-			width: 12,
+			width: 10,
 			align: "center",
 			render: row => (
 				<Button
 					size="small"
-					onClick={() => actions.onConfigure(row)}
+					disabled={bulkSelecting}
+					aria-label={`Configure ${row.name}`}
+					// The row itself opens the table; this button opens its Configuration tab.
+					onClick={event => {
+						event.stopPropagation()
+						onConfigure(row)
+					}}
 				>
 					Configure
 				</Button>
@@ -192,25 +181,27 @@ export function getTableColumns(opts: TableColumnOptions): ColumnDef<Table>[] {
 					</Tooltip>
 				</div>
 			),
-			width: 10,
+			width: 8,
 			align: "center",
-			render: row => {
-				if (isTogglePendingFor(row.name)) {
-					return (
-						<div className="flex h-6 items-center justify-center">
-							<Spin size="small" />
-						</div>
-					)
-				}
-
-				return (
-					<StatusSwitch
-						size="small"
-						checked={row.maintenanceEnabled}
-						onChange={checked => actions.onToggleOptimizingStatus(row, checked)}
-					/>
-				)
-			},
+			render: row => (
+				// A switch never opens the table: its click stops at the cell.
+				<div
+					className="flex h-6 items-center justify-center"
+					onClick={event => event.stopPropagation()}
+				>
+					{isTogglePendingFor(row) ? (
+						<Spin size="small" />
+					) : (
+						<StatusSwitch
+							size="small"
+							checked={row.maintenanceEnabled}
+							disabled={isTogglePending}
+							onChange={enabled => onToggleStatus(row, enabled)}
+							aria-label={`Maintenance for ${row.name}`}
+						/>
+					)}
+				</div>
+			),
 		},
 	]
 }

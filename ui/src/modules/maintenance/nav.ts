@@ -1,5 +1,6 @@
 import {
 	ArrowsInCardinalIcon,
+	ChartBarIcon,
 	FolderIcon,
 	TableIcon,
 } from "@phosphor-icons/react"
@@ -18,15 +19,12 @@ const breadcrumbRoutes: BreadcrumbRoute[] = [
 		crumbs: match => {
 			const tableName = decodeURIComponent(match[3] ?? "")
 			const runId = decodeURIComponent(match[4] ?? "")
-			return ["Tables", "Run Logs", tableName, `Logs: Run ID ${runId}`]
+			return ["Tables", tableName, `Logs: Run ID ${runId}`]
 		},
 	},
 	{
-		pattern: /^\/maintenance\/tables\/([^/]+)\/([^/]+)\/([^/]+)\/runs$/,
-		crumbs: match => {
-			const tableName = decodeURIComponent(match[3] ?? "")
-			return ["Tables", "Run Logs", tableName]
-		},
+		pattern: /^\/maintenance\/tables\/([^/]+)\/([^/]+)\/([^/]+)$/,
+		crumbs: match => ["Tables", decodeURIComponent(match[3] ?? "")],
 	},
 ]
 
@@ -45,6 +43,7 @@ export const maintenanceNavModule: NavModule = {
 	icon: ArrowsInCardinalIcon,
 	badge: "New",
 	items: [
+		{ path: "/maintenance/overview", label: "Overview", icon: ChartBarIcon },
 		{ path: "/maintenance/tables", label: "Tables", icon: TableIcon },
 		{ path: "/maintenance/catalogs", label: "Catalogs", icon: FolderIcon },
 	],

@@ -16,6 +16,7 @@ const FilterChips = <K extends string>({
 			<button
 				key={option.key}
 				type="button"
+				aria-pressed={value === option.key}
 				onClick={() => onChange(option.key)}
 				className={clsx(
 					"h-8 whitespace-nowrap rounded-md border border-olake-border px-3 text-sm leading-5 text-olake-text-secondary",

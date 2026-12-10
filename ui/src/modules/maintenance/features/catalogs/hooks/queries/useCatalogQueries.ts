@@ -1,4 +1,6 @@
-import { useQuery } from "@tanstack/react-query"
+import { useQueries, useQuery } from "@tanstack/react-query"
+
+import { MAINTENANCE_QUERY_DEFAULTS } from "@/modules/maintenance/common/constants"
 
 import { catalogKeys } from "../../constants"
 import { catalogService } from "../../services"
@@ -14,7 +16,7 @@ export const useCatalogs = (enabled = true) => {
 		queryFn: () => catalogService.getCatalogs(),
 		select: data => mapGetCatalogsResponseToCatalogs(data),
 		enabled,
-		refetchOnWindowFocus: false,
+		...MAINTENANCE_QUERY_DEFAULTS,
 	})
 }
 
@@ -23,18 +25,30 @@ export const useIcebergDestinations = (enabled = true) => {
 		queryKey: catalogKeys.icebergDestinations(),
 		queryFn: () => catalogService.getIcebergDestinations(),
 		enabled,
-		refetchOnWindowFocus: false,
+		...MAINTENANCE_QUERY_DEFAULTS,
 	})
 }
 
-export const useCatalogDatabases = (catalogName: string) => {
-	return useQuery({
-		queryKey: catalogKeys.databases(catalogName),
-		queryFn: () => catalogService.getCatalogDatabases(catalogName),
-		enabled: !!catalogName,
-		refetchOnWindowFocus: false,
-		select: data =>
-			(data.result ?? []).slice().sort((a, b) => a.localeCompare(b)),
+// Databases of several catalogs as one sorted list without duplicates. Each catalog is its own
+// cached query, so a catalog already asked for is not fetched again when the choice changes.
+export const useCatalogsDatabases = (
+	catalogNames: string[],
+	enabled = true,
+) => {
+	return useQueries({
+		queries: catalogNames.map(catalogName => ({
+			queryKey: catalogKeys.databases(catalogName),
+			queryFn: () => catalogService.getCatalogDatabases(catalogName),
+			enabled,
+			...MAINTENANCE_QUERY_DEFAULTS,
+		})),
+		combine: results => ({
+			databases: [
+				...new Set(results.flatMap(result => result.data?.result ?? [])),
+			].sort((a, b) => a.localeCompare(b)),
+			// isLoading, not isPending: a query that is not enabled yet is pending but loads nothing.
+			isLoading: results.some(result => result.isLoading),
+		}),
 	})
 }
 
@@ -44,7 +58,7 @@ export const useCatalogDetails = (catalogName: string) => {
 		queryFn: () => catalogService.getCatalog(catalogName),
 		select: mapGetCatalogResponseToFormData,
 		enabled: !!catalogName,
-		refetchOnWindowFocus: false,
+		...MAINTENANCE_QUERY_DEFAULTS,
 	})
 }
 
