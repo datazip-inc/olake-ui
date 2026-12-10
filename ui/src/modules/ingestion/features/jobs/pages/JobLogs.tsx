@@ -391,8 +391,13 @@ const JobLogs: React.FC = () => {
 			<div className="flex justify-end gap-x-2 border-t border-gray-200 bg-white p-4">
 				<Button
 					type="default"
-					className="!border-warning font-extralight !text-warning hover:!border-warning hover:!bg-warning-light hover:!text-warning"
-					icon={<MegaphoneIcon size={16} />}
+					className="!border-warning !bg-warning-light font-medium !text-warning-dark hover:!border-warning-dark hover:!text-warning-dark"
+					icon={
+						<MegaphoneIcon
+							size={16}
+							weight="fill"
+						/>
+					}
 					onClick={() => {
 						trackEvent(AnalyticsEvent.ReportClicked, { group: "sync" })
 						setShowReport(true)
