@@ -3,7 +3,6 @@ import {
 	ArrowRightIcon,
 	ArrowsClockwiseIcon,
 	EyeIcon,
-	MegaphoneIcon,
 } from "@phosphor-icons/react"
 import { Table, Button, Input, Spin, Pagination, Tooltip } from "antd"
 import clsx from "clsx"
@@ -11,13 +10,11 @@ import { useState, useRef, useEffect } from "react"
 import { useParams, useNavigate, useLocation, Link } from "react-router"
 
 import { CommunityHelpBanner } from "@/common/components"
-import { ReportIssueModal } from "@/common/components/modals"
 import {
 	getStatusClass,
 	getStatusLabel,
 	parseDateToTimestamp,
 } from "@/common/utils"
-import { AnalyticsEvent, trackEvent } from "@/core/analytics"
 import { getStatusIcon } from "@/modules/ingestion/common/components/statusIcons"
 import { getConnectorImage } from "@/modules/ingestion/common/utils"
 
@@ -34,12 +31,6 @@ interface JobHistoryNavState {
 const POLL_INTERVAL = 500
 const MAX_RETRIES = 4
 const TOLERANCE_MS = 2000
-
-// Runs that ended in an error can be reported to the OLake team. Statuses are
-// Temporal's, such as Failed or TimedOut.
-const REPORTABLE_RUN_STATUSES = ["failed", "timedout", "terminated"]
-const isReportableRun = (status: string) =>
-	REPORTABLE_RUN_STATUSES.includes(status.toLowerCase())
 
 const JobHistory: React.FC = () => {
 	const { jobId } = useParams<{ jobId: string }>()
@@ -106,14 +97,6 @@ const JobHistory: React.FC = () => {
 	const hasFailedLastRun =
 		(jobTasks[0]?.status ?? "").toLowerCase() === JOB_STATUS.FAILED
 
-	// The failed run the user is reporting, by workflow ID.
-	const [reportRunId, setReportRunId] = useState<string>()
-
-	const handleReport = (runId: string) => {
-		trackEvent(AnalyticsEvent.ReportClicked, { group: "sync" })
-		setReportRunId(runId)
-	}
-
 	const handleViewLogs = (filePath: string) => {
 		if (jobId) {
 			navigate(
@@ -173,25 +156,13 @@ const JobHistory: React.FC = () => {
 			title: "Actions",
 			key: "actions",
 			render: (_: any, record: any) => (
-				<div className="flex gap-2">
-					<Button
-						type="default"
-						icon={<EyeIcon size={16} />}
-						onClick={() => handleViewLogs(record.file_path)}
-					>
-						View logs
-					</Button>
-					{isReportableRun(record.status) && (
-						<Button
-							type="default"
-							className="!border-warning !text-warning hover:!border-warning hover:!bg-warning-light hover:!text-warning"
-							icon={<MegaphoneIcon size={16} />}
-							onClick={() => handleReport(record.file_path)}
-						>
-							Report
-						</Button>
-					)}
-				</div>
+				<Button
+					type="default"
+					icon={<EyeIcon size={16} />}
+					onClick={() => handleViewLogs(record.file_path)}
+				>
+					View logs
+				</Button>
 			),
 		},
 	]
@@ -333,18 +304,6 @@ const JobHistory: React.FC = () => {
 					<ArrowRightIcon size={16} />
 				</Button>
 			</div>
-
-			{reportRunId && (
-				<ReportIssueModal
-					onClose={() => setReportRunId(undefined)}
-					context={{
-						group: "sync",
-						ui_flow: "job_history",
-						job_id: Number(jobId),
-					}}
-					runId={reportRunId}
-				/>
-			)}
 		</div>
 	)
 }
