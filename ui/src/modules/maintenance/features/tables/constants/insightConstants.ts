@@ -21,10 +21,14 @@ import { RUN_TYPE_LABEL } from "./tableConstants"
 // What the health chart can plot.
 export const HEALTH_METRIC = {
 	SCORE: "score",
-	SMALL_FILES: "smallFiles",
+	FRAGMENT_FILES: "fragmentFiles",
+	UNDERSIZED_FILES: "undersizedFiles",
 	EQUALITY_DELETES: "equalityDeletes",
 	POSITION_DELETES: "positionDeletes",
 } as const
+
+// Key of the score's own tier limits among the health history's rules, next to the check ids.
+export const SCORE_RULE = "SCORE"
 
 // Ranges Fusion keeps health history for.
 export const HISTORY_RANGE_DAYS = [1, 3, 7] as const
@@ -75,68 +79,78 @@ export const HEALTH_SCORE_HELP = [
 export const STILL_CHECKING_REFETCH_MS = 15_000
 export const STILL_CHECKING_MAX_MS = 5 * 60 * 1000
 
-// Rows of the score breakdown, in display order: the checks each row adds up and the half of
-// the Configuration tab that fixes it. Fragments and undersized files read as one row.
+// The two file-size checks by name, as a row of the score breakdown and as a chart view. Their
+// values go by HEALTH_CHECK_LABEL ("Fragment ratio").
+const FRAGMENT_FILES_TITLE = "Fragment files"
+const UNDERSIZED_FILES_TITLE = "Undersized files"
+
+// Rows of the score breakdown, in display order: one per check, with the half of the
+// Configuration tab that fixes it.
 export const HEALTH_BREAKDOWN_ROWS: Array<{
-	key: string
+	check: HealthCheckId
 	title: string
-	checks: HealthCheckId[]
 	configSection: MaintenanceTabKey
 }> = [
 	{
-		key: "smallFiles",
-		title: "Small files",
-		checks: [HEALTH_CHECK.FRAGMENTS, HEALTH_CHECK.UNDERSIZED_FILES],
+		check: HEALTH_CHECK.FRAGMENTS,
+		title: FRAGMENT_FILES_TITLE,
 		configSection: MAINTENANCE_TAB.OPTIMIZE,
 	},
 	{
-		key: "equalityDeletes",
+		check: HEALTH_CHECK.UNDERSIZED_FILES,
+		title: UNDERSIZED_FILES_TITLE,
+		configSection: MAINTENANCE_TAB.OPTIMIZE,
+	},
+	{
+		check: HEALTH_CHECK.EQUALITY_DELETES,
 		title: HEALTH_CHECK_LABEL[HEALTH_CHECK.EQUALITY_DELETES],
-		checks: [HEALTH_CHECK.EQUALITY_DELETES],
 		configSection: MAINTENANCE_TAB.OPTIMIZE,
 	},
 	{
-		key: "positionDeletes",
+		check: HEALTH_CHECK.POSITION_DELETES,
 		title: HEALTH_CHECK_LABEL[HEALTH_CHECK.POSITION_DELETES],
-		checks: [HEALTH_CHECK.POSITION_DELETES],
 		configSection: MAINTENANCE_TAB.OPTIMIZE,
 	},
 	{
-		key: "snapshotBuildup",
+		check: HEALTH_CHECK.SNAPSHOT_BUILDUP,
 		title: HEALTH_CHECK_LABEL[HEALTH_CHECK.SNAPSHOT_BUILDUP],
-		checks: [HEALTH_CHECK.SNAPSHOT_BUILDUP],
 		configSection: MAINTENANCE_TAB.CLEANUP,
 	},
 ]
 
-// Chart views in dropdown order: the checks each one plots and its one-line description.
+// Chart views in dropdown order, each with its one-line description: the score, or one check.
 export const HEALTH_METRIC_CONFIG: Record<
 	HealthMetric,
-	{ label: string; description: string; checks: HealthCheckId[] }
+	{ label: string; description: string; check?: HealthCheckId }
 > = {
 	[HEALTH_METRIC.SCORE]: {
 		label: "Health score",
 		description:
 			"Health score at every committed snapshot. Hover any point to inspect it; click to pin it below.",
-		checks: [],
 	},
-	[HEALTH_METRIC.SMALL_FILES]: {
-		label: "Small files",
+	[HEALTH_METRIC.FRAGMENT_FILES]: {
+		label: FRAGMENT_FILES_TITLE,
 		description:
-			"Share of data files under the target size. Lite merges fragments; Medium rewrites segments.",
-		checks: [HEALTH_CHECK.FRAGMENTS, HEALTH_CHECK.UNDERSIZED_FILES],
+			"Share of data files small enough to count as fragments. Lite runs merge them.",
+		check: HEALTH_CHECK.FRAGMENTS,
+	},
+	[HEALTH_METRIC.UNDERSIZED_FILES]: {
+		label: UNDERSIZED_FILES_TITLE,
+		description:
+			"Share of data files larger than a fragment but under the target size. Medium runs rewrite them.",
+		check: HEALTH_CHECK.UNDERSIZED_FILES,
 	},
 	[HEALTH_METRIC.EQUALITY_DELETES]: {
 		label: "Equality deletes",
 		description:
 			"Share of rows covered by equality deletes. Every query has to match rows against them.",
-		checks: [HEALTH_CHECK.EQUALITY_DELETES],
+		check: HEALTH_CHECK.EQUALITY_DELETES,
 	},
 	[HEALTH_METRIC.POSITION_DELETES]: {
 		label: "Position deletes",
 		description:
 			"Share of rows covered by position deletes. Medium and Full runs apply them.",
-		checks: [HEALTH_CHECK.POSITION_DELETES],
+		check: HEALTH_CHECK.POSITION_DELETES,
 	},
 }
 

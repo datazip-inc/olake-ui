@@ -101,28 +101,20 @@ const TableHealthCard: React.FC<Props> = ({ summary, onSelectStatus }) => {
 							>
 								{count.toLocaleString("en-US")}
 							</span>
-							<span className="flex w-full items-end justify-between">
-								<span className="flex flex-col gap-[3px]">
-									<span className="flex items-center gap-1">
-										{active && (
-											<span
-												className={clsx(
-													"size-2.5 rounded-full",
-													config.dotClass,
-												)}
-											/>
-										)}
+							<span className="flex w-full items-center justify-between">
+								<span className="flex items-center gap-1">
+									{active && (
 										<span
-											className={clsx(
-												"text-base leading-[22px]",
-												active ? tier.activeLabelClass : "text-olake-text",
-											)}
-										>
-											{config.label}
-										</span>
-									</span>
-									<span className="text-xs leading-[15px] text-olake-text-tertiary">
-										{config.scoreRange}
+											className={clsx("size-2.5 rounded-full", config.dotClass)}
+										/>
+									)}
+									<span
+										className={clsx(
+											"text-base leading-[22px]",
+											active ? tier.activeLabelClass : "text-olake-text",
+										)}
+									>
+										{config.label}
 									</span>
 								</span>
 								<ArrowRightIcon

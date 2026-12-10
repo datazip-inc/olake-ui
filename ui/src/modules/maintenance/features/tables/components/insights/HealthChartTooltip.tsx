@@ -1,8 +1,7 @@
-import type { FusionHistoryPoint, HealthLimits } from "../../types"
+import type { FusionHistoryPoint } from "../../types"
 import {
 	formatUtcWeekdayTime,
 	getHistoryPointRows,
-	getHistoryPointStatusLabel,
 	getHistoryPointTitle,
 } from "../../utils"
 
@@ -13,7 +12,6 @@ type Props = {
 	// The point before it, to say what a compaction changed; undefined for the first point.
 	previous?: FusionHistoryPoint
 	index: number
-	limits: HealthLimits
 	isPinned: boolean
 	// X of the point's crosshair and the chart's width, in px.
 	x: number
@@ -25,7 +23,6 @@ const HealthChartTooltip: React.FC<Props> = ({
 	point,
 	previous,
 	index,
-	limits,
 	isPinned,
 	x,
 	chartWidth,
@@ -48,12 +45,10 @@ const HealthChartTooltip: React.FC<Props> = ({
 			</p>
 			{point.run && previous && (
 				<p className="text-xs leading-[18px] text-olake-primary">
-					{getHistoryPointTitle(point)} · {previous.score} → {point.score} ·{" "}
-					{getHistoryPointStatusLabel(previous, limits)} →{" "}
-					{getHistoryPointStatusLabel(point, limits)}
+					{getHistoryPointTitle(point)} · {previous.score} → {point.score}
 				</p>
 			)}
-			{getHistoryPointRows(point, limits).map(row => (
+			{getHistoryPointRows(point).map(row => (
 				<div
 					key={row.label}
 					className="flex items-center justify-between gap-4 text-xs leading-[18px]"

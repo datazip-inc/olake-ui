@@ -1,8 +1,7 @@
 type Props = {
-	// X of the point's crosshair.
+	// X of the point's crosshair, and y of its value.
 	x: number
-	// Y of each series' value at the point.
-	dots: Array<{ key: string; y: number }>
+	y: number
 	// Top and height of the plot area, which the crosshair spans.
 	top: number
 	height: number
@@ -11,10 +10,10 @@ type Props = {
 	variant: "hover" | "pinned"
 }
 
-// Crosshair and value dots of the hovered or the pinned point of the health chart.
+// Crosshair and value dot of the hovered or the pinned point of the health chart.
 const HealthChartMarker: React.FC<Props> = ({
 	x,
-	dots,
+	y,
 	top,
 	height,
 	clipId,
@@ -37,25 +36,21 @@ const HealthChartMarker: React.FC<Props> = ({
 			strokeWidth={1}
 			strokeDasharray="3 3"
 		/>
-		{dots.map(dot => (
-			<g key={dot.key}>
-				<circle
-					cx={x}
-					cy={dot.y}
-					r={variant === "pinned" ? 6.5 : 4.5}
-					className="fill-white stroke-olake-primary"
-					strokeWidth={2}
-				/>
-				{variant === "pinned" && (
-					<circle
-						cx={x}
-						cy={dot.y}
-						r={2.5}
-						className="fill-olake-primary"
-					/>
-				)}
-			</g>
-		))}
+		<circle
+			cx={x}
+			cy={y}
+			r={variant === "pinned" ? 6.5 : 4.5}
+			className="fill-white stroke-olake-primary"
+			strokeWidth={2}
+		/>
+		{variant === "pinned" && (
+			<circle
+				cx={x}
+				cy={y}
+				r={2.5}
+				className="fill-olake-primary"
+			/>
+		)}
 	</g>
 )
 

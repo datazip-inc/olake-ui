@@ -8,6 +8,7 @@ import {
 	HEALTH_CHECK_STATUS,
 	HEALTH_METRIC,
 	HISTORY_RANGE_DAYS,
+	SCORE_RULE,
 } from "../constants"
 import type { MaintenanceTabKey, RunType } from "./tableTypes"
 
@@ -40,6 +41,8 @@ export interface FusionTableHealth {
 	// null until the table has been checked
 	score: number | null
 	status: HealthStatus
+	// Why the table has its status, in one sentence. Absent on a Fusion that predates it.
+	reason?: string | null
 	snapshotId: string | null
 	checkedAt: number | null
 	// always an array: empty until the table has been checked
@@ -81,7 +84,8 @@ export interface FusionHistoryPoint {
 
 export interface GetHealthHistoryApiResponse {
 	result?: {
-		rules?: Partial<Record<HealthCheckId, FusionHealthLimits>>
+		// The score's tier limits under SCORE (lower is worse), then each check's limits.
+		rules?: Partial<HealthLimits>
 		failedRuns?: number
 		points?: FusionHistoryPoint[]
 	}
@@ -93,15 +97,16 @@ export type HistoryRangeDays = (typeof HISTORY_RANGE_DAYS)[number]
 // What the health chart plots.
 export type HealthMetric = ValueOf<typeof HEALTH_METRIC>
 
-// One row of the score breakdown. "Small files" merges the fragment and undersized checks.
+// One row of the score breakdown: one health check.
 export interface HealthCheckRow {
-	key: string
+	key: HealthCheckId
 	title: string
 	// Half of the Configuration tab that fixes this row.
 	configSection: MaintenanceTabKey
 	status: HealthCheckStatus
 	addedLatency: number
-	reasons: string[]
+	// Fusion's sentence on where the check stands; empty when it sent none.
+	reason: string
 	// Tooltip of the latency: what it means for a 10-second query.
 	latencyHelp: string
 }
@@ -118,13 +123,19 @@ export interface TableMetricCard {
 export interface TableHealth {
 	score: number | null
 	status: HealthStatus
+	// Fusion's sentence on why the table has its status; null when it sent none.
+	reason: string | null
 	snapshotId: string | null
 	checkedAt: number | null
 	checks: HealthCheckRow[]
 	metrics: TableMetricCard[]
 }
 
-export type HealthLimits = Record<HealthCheckId, FusionHealthLimits>
+// Limits of every check, and of the score itself under SCORE.
+export type HealthLimits = Record<
+	HealthCheckId | typeof SCORE_RULE,
+	FusionHealthLimits
+>
 
 export interface HealthHistory {
 	points: FusionHistoryPoint[]

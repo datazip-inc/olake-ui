@@ -12,11 +12,7 @@ import {
 } from "../../constants"
 import { useTableHealthHistory } from "../../hooks"
 import type { HealthMetric, HistoryRangeDays } from "../../types"
-import {
-	findAdjacentRunIndex,
-	getChartSeries,
-	getPinnedPointIndex,
-} from "../../utils"
+import { findAdjacentRunIndex, getPinnedPointIndex } from "../../utils"
 import FilterChips from "../FilterChips"
 
 type Props = {
@@ -27,10 +23,7 @@ type Props = {
 	onViewRuns: () => void
 }
 
-const LegendLine: React.FC<{ label: string; dashed: boolean }> = ({
-	label,
-	dashed,
-}) => (
+const LegendLine: React.FC<{ label: string }> = ({ label }) => (
 	<span className="inline-flex items-center gap-2">
 		<svg
 			width={18}
@@ -43,8 +36,7 @@ const LegendLine: React.FC<{ label: string; dashed: boolean }> = ({
 				y1={1}
 				y2={1}
 				strokeWidth={2}
-				strokeDasharray={dashed ? "5 3" : undefined}
-				className={dashed ? "stroke-olake-icon-muted" : "stroke-olake-body"}
+				className="stroke-olake-body"
 			/>
 		</svg>
 		{label}
@@ -231,13 +223,7 @@ const HealthHistoryCard: React.FC<Props> = ({
 
 						<div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 border-t border-olake-border-secondary pt-3 text-xs leading-5 text-olake-text-secondary">
 							<div className="flex flex-wrap items-center gap-x-5 gap-y-1">
-								{getChartSeries(metric).map(line => (
-									<LegendLine
-										key={line.key}
-										label={line.label}
-										dashed={line.secondary}
-									/>
-								))}
+								<LegendLine label={HEALTH_METRIC_CONFIG[metric].label} />
 								<span className="inline-flex items-center gap-2">
 									<span className="size-2 rounded-full bg-olake-primary" />
 									Compaction run

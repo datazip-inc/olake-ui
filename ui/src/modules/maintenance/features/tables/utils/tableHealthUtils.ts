@@ -14,18 +14,11 @@ import type {
 	FusionHealthCheck,
 	FusionTableHealth,
 	HealthCheckRow,
-	HealthCheckStatus,
 	TableDetailsApiResponse,
 	TableHealth,
 	TableMetricCard,
 } from "../types"
 import { formatCount, formatRatio } from "./formatUtils"
-
-const CHECK_STATUS_RANK: Record<HealthCheckStatus, number> = {
-	[HEALTH_CHECK_STATUS.OK]: 0,
-	[HEALTH_CHECK_STATUS.WARNING]: 1,
-	[HEALTH_CHECK_STATUS.CRITICAL]: 2,
-}
 
 // "over warning 20%" / "under critical 50%": the limit Fusion's status puts the value over, or
 // the first limit above an OK value. The words follow the status, as the note's colour does,
@@ -63,29 +56,17 @@ const mapChecksToBreakdownRows = (
 	checks: FusionHealthCheck[],
 ): HealthCheckRow[] =>
 	HEALTH_BREAKDOWN_ROWS.flatMap(row => {
-		const parts = checks.filter(check => row.checks.includes(check.check))
-		if (parts.length === 0) return []
-		// A merged row adds both checks' latency.
-		const addedLatency = parts.reduce(
-			(sum, check) => sum + check.addedLatency,
-			0,
-		)
+		const check = checks.find(item => item.check === row.check)
+		if (!check) return []
 		return [
 			{
-				key: row.key,
+				key: row.check,
 				title: row.title,
 				configSection: row.configSection,
-				// A merged row is as bad as its worse check.
-				status: parts.reduce<HealthCheckStatus>(
-					(worst, check) =>
-						CHECK_STATUS_RANK[check.status] > CHECK_STATUS_RANK[worst]
-							? check.status
-							: worst,
-					HEALTH_CHECK_STATUS.OK,
-				),
-				addedLatency,
-				latencyHelp: getLatencyHelp(addedLatency),
-				reasons: parts.map(check => check.reason).filter(Boolean),
+				status: check.status,
+				addedLatency: check.addedLatency,
+				latencyHelp: getLatencyHelp(check.addedLatency),
+				reason: check.reason,
 			},
 		]
 	})
@@ -165,6 +146,7 @@ export const mapTableDetailsResponseToTableHealth = (
 		return {
 			score: null,
 			status: HEALTH_STATUS.NOT_DETERMINED,
+			reason: null,
 			snapshotId: null,
 			checkedAt: null,
 			checks: [],
@@ -174,6 +156,7 @@ export const mapTableDetailsResponseToTableHealth = (
 	return {
 		score: health.score,
 		status: health.status,
+		reason: health.reason || null,
 		snapshotId: health.snapshotId,
 		checkedAt: health.checkedAt,
 		checks: mapChecksToBreakdownRows(health.checks),

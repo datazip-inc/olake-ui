@@ -1,6 +1,8 @@
 import { toSentenceCase } from "@/common/utils"
 import {
 	HEALTH_CHECK,
+	HEALTH_SCORE_CRITICAL_BELOW,
+	HEALTH_SCORE_WARNING_BELOW,
 	HEALTH_STATUS,
 	HEALTH_STATUS_CONFIG,
 } from "@/modules/maintenance/common/constants"
@@ -15,6 +17,7 @@ import {
 	HEALTH_CHECK_LABEL,
 	HEALTH_CHECK_STATUS,
 	RUN_TYPE,
+	SCORE_RULE,
 	SNAPSHOT_PRODUCER_LABEL,
 } from "../constants"
 import type {
@@ -28,11 +31,7 @@ import type {
 	HealthLimits,
 	HistoryChangeCard,
 } from "../types"
-import {
-	formatCount,
-	formatRatio,
-	getHealthStatusForScore,
-} from "./formatUtils"
+import { formatCount, formatRatio } from "./formatUtils"
 import { getRunTypeLabel } from "./runUtils"
 
 const NO_LIMITS: FusionHealthLimits = {
@@ -66,12 +65,19 @@ export const mapGetHealthHistoryResponseToHealthHistory = (
 ): HealthHistory => {
 	const points = response.result?.points ?? []
 	const rules = response.result?.rules ?? {}
-	const limits = Object.fromEntries(
-		Object.values(HEALTH_CHECK).map(check => [
-			check,
-			rules[check] ?? NO_LIMITS,
-		]),
-	) as HealthLimits
+	const limits = {
+		...Object.fromEntries(
+			Object.values(HEALTH_CHECK).map(check => [
+				check,
+				rules[check] ?? NO_LIMITS,
+			]),
+		),
+		// A Fusion that does not send the score's limits yet gets the tiers the UI knows.
+		[SCORE_RULE]: rules[SCORE_RULE] ?? {
+			warningLimit: HEALTH_SCORE_WARNING_BELOW,
+			criticalLimit: HEALTH_SCORE_CRITICAL_BELOW,
+		},
+	} as HealthLimits
 
 	return {
 		points,
@@ -114,14 +120,28 @@ export const getHistoryPointTitle = (point: FusionHistoryPoint): string =>
 		? `${getRunTypeLabel(point.run.type)} compaction`
 		: `${toSentenceCase(point.operation)} commit`
 
-// Tier of a history point: its score's tier, except that a Critical check holds a score of 80+ at
-// Warning. Fusion sets every check's status from its value and limits alone, and a point carries
-// those values, so this gives the tier Fusion gave the snapshot.
+// Tier of a score against the score's limits: lower is worse.
+const getHealthStatusForScore = (
+	score: number,
+	{ warningLimit, criticalLimit }: FusionHealthLimits,
+): HealthStatus => {
+	if (criticalLimit !== null && score < criticalLimit) {
+		return HEALTH_STATUS.CRITICAL
+	}
+	if (warningLimit !== null && score < warningLimit) {
+		return HEALTH_STATUS.WARNING
+	}
+	return HEALTH_STATUS.HEALTHY
+}
+
+// Tier of a history point: its score's tier, except that a Critical check holds a Healthy score
+// at Warning. Fusion sets every check's status from its value and limits alone, and a point
+// carries those values, so this gives the tier Fusion gave the snapshot.
 const getHistoryPointStatus = (
 	point: FusionHistoryPoint,
 	limits: HealthLimits,
 ): HealthStatus => {
-	const status = getHealthStatusForScore(point.score)
+	const status = getHealthStatusForScore(point.score, limits[SCORE_RULE])
 	if (status !== HEALTH_STATUS.HEALTHY) return status
 	const hasCriticalCheck = Object.values(HEALTH_CHECK).some(
 		check =>
@@ -132,12 +152,6 @@ const getHistoryPointStatus = (
 	)
 	return hasCriticalCheck ? HEALTH_STATUS.WARNING : status
 }
-
-// Tier name of a history point, e.g. "Warning".
-export const getHistoryPointStatusLabel = (
-	point: FusionHistoryPoint,
-	limits: HealthLimits,
-): string => HEALTH_STATUS_CONFIG[getHistoryPointStatus(point, limits)].label
 
 const HEALTH_STATUS_TONE: Partial<Record<HealthStatus, ChangeTone>> = {
 	[HEALTH_STATUS.HEALTHY]: "healthy",
@@ -356,10 +370,8 @@ export const buildHistoryChangeCards = (
 // Tooltip rows of one history point, in the order the chart lists them.
 export const getHistoryPointRows = (
 	point: FusionHistoryPoint,
-	limits: HealthLimits,
 ): Array<{ label: string; value: string }> => [
 	{ label: "Health score", value: String(point.score) },
-	{ label: "State", value: getHistoryPointStatusLabel(point, limits) },
 	{
 		label: HEALTH_CHECK_LABEL[HEALTH_CHECK.FRAGMENTS],
 		value: formatRatio(getPointCheckValue(point, HEALTH_CHECK.FRAGMENTS)),
@@ -378,7 +390,7 @@ export const getHistoryPointRows = (
 		label: HEALTH_CHECK_LABEL[HEALTH_CHECK.POSITION_DELETES],
 		value: `${formatRatio(getPointCheckValue(point, HEALTH_CHECK.POSITION_DELETES))} of rows`,
 	},
-	// A count of old snapshots, not a ratio. It counts in the State above, so it is listed.
+	// A count of old snapshots, not a ratio.
 	{
 		label: HEALTH_CHECK_LABEL[HEALTH_CHECK.SNAPSHOT_BUILDUP],
 		value: formatCount(

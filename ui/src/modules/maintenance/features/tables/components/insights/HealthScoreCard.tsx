@@ -80,14 +80,11 @@ const CheckRow: React.FC<{
 						{row.title}
 					</span>
 				</div>
-				{row.reasons.map(reason => (
-					<p
-						key={reason}
-						className="text-xs leading-5 text-olake-text-secondary"
-					>
-						{reason}
+				{row.reason && (
+					<p className="text-xs leading-5 text-olake-text-secondary">
+						{row.reason}
 					</p>
-				))}
+				)}
 				{!isOk && (
 					<Button
 						size="small"
@@ -132,6 +129,23 @@ const HealthScoreCard: React.FC<Props> = ({
 	const config = HEALTH_STATUS_CONFIG[health.status]
 	const isChecked = health.score !== null
 
+	const statusPill = (
+		<span
+			// Takes focus only when it has a reason to show.
+			tabIndex={health.reason ? 0 : undefined}
+			className={clsx(
+				"inline-flex h-[22px] w-fit items-center gap-1.5 rounded-full px-2 text-xs leading-5",
+				config.bgClass,
+				config.textClass,
+				health.reason && "cursor-help",
+				health.reason && HELP_TRIGGER_FOCUS_CLASS,
+			)}
+		>
+			<span className={clsx("size-2 rounded-full", config.dotClass)} />
+			{config.label}
+		</span>
+	)
+
 	return (
 		<div className="flex flex-col rounded-lg border border-olake-border bg-white">
 			<div className="flex items-center justify-between gap-4 px-5 py-4">
@@ -148,16 +162,13 @@ const HealthScoreCard: React.FC<Props> = ({
 						)}
 					</span>
 					<div className="flex min-w-0 flex-col gap-1">
-						<span
-							className={clsx(
-								"inline-flex h-[22px] w-fit items-center gap-1.5 rounded-full px-2 text-xs leading-5",
-								config.bgClass,
-								config.textClass,
-							)}
-						>
-							<span className={clsx("size-2 rounded-full", config.dotClass)} />
-							{config.label}
-						</span>
+						{/* Fusion's reason for the tier, when it sends one: a score of 80+ can still read
+						    Warning, because a Critical check holds it there. */}
+						{health.reason ? (
+							<HelpTooltip lines={[health.reason]}>{statusPill}</HelpTooltip>
+						) : (
+							statusPill
+						)}
 						<span className="flex items-center gap-1 text-xs leading-5 text-olake-text-tertiary">
 							<HelpTooltip lines={HEALTH_SCORE_HELP}>
 								<span

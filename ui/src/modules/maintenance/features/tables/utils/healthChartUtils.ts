@@ -1,14 +1,4 @@
-import {
-	HEALTH_SCORE_CRITICAL_BELOW,
-	HEALTH_SCORE_WARNING_BELOW,
-} from "@/modules/maintenance/common/constants"
-import type { HealthCheckId } from "@/modules/maintenance/common/types"
-
-import {
-	HEALTH_CHECK_LABEL,
-	HEALTH_METRIC,
-	HEALTH_METRIC_CONFIG,
-} from "../constants"
+import { HEALTH_METRIC_CONFIG, SCORE_RULE } from "../constants"
 import type {
 	FusionHistoryPoint,
 	HealthLimits,
@@ -22,10 +12,7 @@ const DAY_MS = 24 * 60 * 60 * 1000
 const HOUR_MS = 60 * 60 * 1000
 
 interface ChartSeries {
-	key: string
 	label: string
-	// Second series of a view is drawn lighter and dashed, so the two never rely on colour alone.
-	secondary: boolean
 	getValue: (point: FusionHistoryPoint) => number
 }
 
@@ -52,100 +39,59 @@ interface ChartScale {
 	ticks: ChartAxisTick[]
 }
 
-// True for the chart view that plots the score rather than check ratios.
-const isScoreMetric = (metric: HealthMetric): boolean =>
-	metric === HEALTH_METRIC.SCORE
-
-// Lines a chart view draws: the score, or one line per check of the view.
-export const getChartSeries = (metric: HealthMetric): ChartSeries[] => {
-	const config = HEALTH_METRIC_CONFIG[metric]
-	if (isScoreMetric(metric)) {
-		return [
-			{
-				key: metric,
-				label: config.label,
-				secondary: false,
-				getValue: point => point.score,
-			},
-		]
+// The line a chart view draws: the score, or the view's check.
+export const getChartSeries = (metric: HealthMetric): ChartSeries => {
+	const { label, check } = HEALTH_METRIC_CONFIG[metric]
+	return {
+		label,
+		getValue: point => (check ? getPointCheckValue(point, check) : point.score),
 	}
-	return config.checks.map((check: HealthCheckId, index) => ({
-		key: check,
-		label: HEALTH_CHECK_LABEL[check],
-		secondary: index > 0,
-		getValue: point => getPointCheckValue(point, check),
-	}))
 }
 
-// Limit lines of a view: the score tiers, or one line per distinct limit of the view's checks.
-// A line names the checks it applies to ("Fragment ratio: warning at or above 20%") unless every
-// check of the view shares it ("Critical at or above 50%"). A check reaches a tier at its limit,
-// not only past it, and the label says so.
+// Limit lines of a view, from the limits Fusion sends: the score's tiers, or the limits of the
+// view's check. A check reaches a tier at its limit, not only past it, and the label says so.
 export const getChartThresholds = (
 	metric: HealthMetric,
 	limits: HealthLimits,
 ): ChartThreshold[] => {
-	if (isScoreMetric(metric)) {
-		return [
-			{
-				value: HEALTH_SCORE_WARNING_BELOW,
-				label: `Warning below ${HEALTH_SCORE_WARNING_BELOW}`,
-			},
-			{
-				value: HEALTH_SCORE_CRITICAL_BELOW,
-				label: `Critical below ${HEALTH_SCORE_CRITICAL_BELOW}`,
-			},
-		]
-	}
-	const { checks } = HEALTH_METRIC_CONFIG[metric]
-	const thresholds: ChartThreshold[] = []
-	for (const [tier, key] of [
-		["Critical", "criticalLimit"],
-		["Warning", "warningLimit"],
-	] as const) {
-		const checksByLimit = new Map<number, HealthCheckId[]>()
-		for (const check of checks) {
-			const value = limits[check][key]
-			if (value !== null) {
-				checksByLimit.set(value, [...(checksByLimit.get(value) ?? []), check])
-			}
-		}
-		for (const [value, limitChecks] of checksByLimit) {
-			const label = `${tier} at or above ${formatRatio(value)}`
-			thresholds.push({
-				value,
-				label:
-					limitChecks.length === checks.length
-						? label
-						: `${limitChecks.map(check => HEALTH_CHECK_LABEL[check]).join(" and ")}: ${label.toLowerCase()}`,
-			})
-		}
-	}
-	return thresholds
+	const { check } = HEALTH_METRIC_CONFIG[metric]
+	const { criticalLimit, warningLimit } = limits[check ?? SCORE_RULE]
+	return [
+		{ tier: "Critical", value: criticalLimit },
+		{ tier: "Warning", value: warningLimit },
+	].flatMap(({ tier, value }) =>
+		value === null
+			? []
+			: [
+					{
+						value,
+						// The score is worse the lower it is; a check the higher it is.
+						label: check
+							? `${tier} at or above ${formatRatio(value)}`
+							: `${tier} below ${value}`,
+					},
+				],
+	)
 }
 
 // Tier bands of a view, clipped to the scale: for the score, high is healthy; for a check, low is.
-// A view of several checks draws none, since its checks' limits can differ.
 export const getChartBands = (
 	metric: HealthMetric,
 	limits: HealthLimits,
 	scale: ChartScale,
 ): ChartBand[] => {
+	const { check } = HEALTH_METRIC_CONFIG[metric]
+	const { warningLimit, criticalLimit } = limits[check ?? SCORE_RULE]
 	let bands: ChartBand[]
-	if (isScoreMetric(metric)) {
+	if (!check) {
+		const critical = criticalLimit ?? scale.min
+		const warning = warningLimit ?? critical
 		bands = [
-			{ from: HEALTH_SCORE_WARNING_BELOW, to: scale.max, tier: "healthy" },
-			{
-				from: HEALTH_SCORE_CRITICAL_BELOW,
-				to: HEALTH_SCORE_WARNING_BELOW,
-				tier: "warning",
-			},
-			{ from: scale.min, to: HEALTH_SCORE_CRITICAL_BELOW, tier: "critical" },
+			{ from: warning, to: scale.max, tier: "healthy" },
+			{ from: critical, to: warning, tier: "warning" },
+			{ from: scale.min, to: critical, tier: "critical" },
 		]
 	} else {
-		const { checks } = HEALTH_METRIC_CONFIG[metric]
-		if (checks.length !== 1) return []
-		const { warningLimit, criticalLimit } = limits[checks[0]]
 		const critical = criticalLimit ?? scale.max
 		const warning = warningLimit ?? critical
 		bands = [
@@ -185,10 +131,10 @@ const getNiceStep = (range: number, count: number): number => {
 export const getChartScale = (
 	metric: HealthMetric,
 	points: FusionHistoryPoint[],
-	series: ChartSeries[],
+	series: ChartSeries,
 	thresholds: ChartThreshold[],
 ): ChartScale => {
-	if (isScoreMetric(metric)) {
+	if (!HEALTH_METRIC_CONFIG[metric].check) {
 		return {
 			min: 0,
 			max: 100,
@@ -201,9 +147,7 @@ export const getChartScale = (
 
 	let highest = 0
 	for (const point of points) {
-		for (const line of series) {
-			highest = Math.max(highest, line.getValue(point))
-		}
+		highest = Math.max(highest, series.getValue(point))
 	}
 	for (const threshold of thresholds) {
 		highest = Math.max(highest, threshold.value)

@@ -100,9 +100,7 @@ const HealthHistoryChart: React.FC<Props> = ({
 			toX,
 			toY,
 			timeTicks: getChartTimeTicks(domain, days),
-			paths: series.map(line =>
-				buildStepPath(points, line.getValue, toX, toY, end),
-			),
+			path: buildStepPath(points, series.getValue, toX, toY, end),
 		}
 	}, [metric, limits, points, days, fetchedAt, innerWidth, innerHeight])
 
@@ -116,7 +114,7 @@ const HealthHistoryChart: React.FC<Props> = ({
 		toX,
 		toY,
 		timeTicks,
-		paths,
+		path,
 	} = geometry
 
 	// Index of the drawn point nearest to the pointer; null when the plot shows none.
@@ -142,10 +140,6 @@ const HealthHistoryChart: React.FC<Props> = ({
 	const hoverPoint = hoverIndex === null ? undefined : points[hoverIndex]
 	const pinnedPoint = pinnedIndex === null ? undefined : points[pinnedIndex]
 
-	// Y of each series' value at a point, for the point's marker.
-	const getMarkerDots = (point: FusionHistoryPoint) =>
-		series.map(line => ({ key: line.key, y: toY(line.getValue(point)) }))
-
 	return (
 		<div
 			ref={containerRef}
@@ -157,7 +151,7 @@ const HealthHistoryChart: React.FC<Props> = ({
 					width={width}
 					height={CHART_HEIGHT}
 					role="img"
-					aria-label={`${series.map(line => line.label).join(" and ")} over the last ${pluralize(days, "day")}`}
+					aria-label={`${series.label} over the last ${pluralize(days, "day")}`}
 					className={points.length > 0 ? "cursor-crosshair" : undefined}
 					onMouseMove={event => setHoverIndex(getPointIndexAt(event))}
 					onMouseLeave={() => setHoverIndex(null)}
@@ -234,22 +228,13 @@ const HealthHistoryChart: React.FC<Props> = ({
 					))}
 
 					<g clipPath={`url(#${clipId})`}>
-						{/* One step line per series; the second one is lighter and dashed */}
-						{series.map((line, index) => (
-							<path
-								key={line.key}
-								d={paths[index]}
-								fill="none"
-								strokeWidth={1.5}
-								strokeLinejoin="round"
-								strokeDasharray={line.secondary ? "5 3" : undefined}
-								className={
-									line.secondary
-										? "stroke-olake-icon-muted"
-										: "stroke-olake-body"
-								}
-							/>
-						))}
+						<path
+							d={path}
+							fill="none"
+							strokeWidth={1.5}
+							strokeLinejoin="round"
+							className="stroke-olake-body"
+						/>
 
 						{/* Snapshots committed by a compaction run */}
 						{showRuns &&
@@ -257,7 +242,7 @@ const HealthHistoryChart: React.FC<Props> = ({
 								<circle
 									key={points[index].snapshotId}
 									cx={toX(points[index].ts)}
-									cy={toY(series[0].getValue(points[index]))}
+									cy={toY(series.getValue(points[index]))}
 									r={4}
 									className="fill-olake-primary stroke-white"
 									strokeWidth={1.5}
@@ -284,7 +269,7 @@ const HealthHistoryChart: React.FC<Props> = ({
 					{pinnedPoint && (
 						<HealthChartMarker
 							x={toX(pinnedPoint.ts)}
-							dots={getMarkerDots(pinnedPoint)}
+							y={toY(series.getValue(pinnedPoint))}
 							top={MARGIN.top}
 							height={innerHeight}
 							clipId={clipId}
@@ -294,7 +279,7 @@ const HealthHistoryChart: React.FC<Props> = ({
 					{hoverPoint && hoverIndex !== pinnedIndex && (
 						<HealthChartMarker
 							x={toX(hoverPoint.ts)}
-							dots={getMarkerDots(hoverPoint)}
+							y={toY(series.getValue(hoverPoint))}
 							top={MARGIN.top}
 							height={innerHeight}
 							clipId={clipId}
@@ -315,7 +300,6 @@ const HealthHistoryChart: React.FC<Props> = ({
 					point={hoverPoint}
 					previous={points[hoverIndex - 1]}
 					index={hoverIndex}
-					limits={limits}
 					isPinned={hoverIndex === pinnedIndex}
 					x={toX(hoverPoint.ts)}
 					chartWidth={width}

@@ -1,10 +1,4 @@
-import {
-	HEALTH_SCORE_CRITICAL_BELOW,
-	HEALTH_SCORE_WARNING_BELOW,
-	HEALTH_STATUS,
-	NO_VALUE,
-} from "@/modules/maintenance/common/constants"
-import type { HealthStatus } from "@/modules/maintenance/common/types"
+import { NO_VALUE } from "@/modules/maintenance/common/constants"
 
 // A value rounded to one decimal, as formatCount prints it.
 const roundToOneDecimal = (value: number): number => Number(value.toFixed(1))
@@ -43,14 +37,6 @@ export const formatAddedLatency = (added: number): string => {
 	if (added <= 0) return "0x"
 	if (added < 0.005) return "<0.01x"
 	return `+${added.toFixed(2)}x`
-}
-
-// Tier of a score, for points that carry a score but no status (history points, run rows).
-export const getHealthStatusForScore = (score: number | null): HealthStatus => {
-	if (score === null || score < 0) return HEALTH_STATUS.NOT_DETERMINED
-	if (score < HEALTH_SCORE_CRITICAL_BELOW) return HEALTH_STATUS.CRITICAL
-	if (score < HEALTH_SCORE_WARNING_BELOW) return HEALTH_STATUS.WARNING
-	return HEALTH_STATUS.HEALTHY
 }
 
 const UTC_PARTS_FORMAT = new Intl.DateTimeFormat("en-GB", {
