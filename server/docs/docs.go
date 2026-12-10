@@ -3679,6 +3679,11 @@ const docTemplate = `{
                     "type": "integer",
                     "example": 1
                 },
+                "last_run_id": {
+                    "description": "workflow ID; opens the run's logs",
+                    "type": "string",
+                    "example": "sync-123-1-2024-01-09T12:00:00Z"
+                },
                 "last_run_state": {
                     "type": "string",
                     "example": "completed"

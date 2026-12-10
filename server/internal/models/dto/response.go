@@ -160,7 +160,8 @@ type JobResponse struct {
 	Frequency              string            `json:"frequency" example:"0 */6 * * *"`
 	LastRunTime            string            `json:"last_run_time,omitempty" example:"2024-01-09T12:00:00Z"`
 	LastRunState           string            `json:"last_run_state,omitempty" example:"completed"`
-	LastRunType            string            `json:"last_run_type,omitempty" example:"sync"` // "sync" | "clear-destination"
+	LastRunType            string            `json:"last_run_type,omitempty" example:"sync"`                          // "sync" | "clear-destination"
+	LastRunID              string            `json:"last_run_id,omitempty" example:"sync-123-1-2024-01-09T12:00:00Z"` // workflow ID; opens the run's logs
 	CreatedAt              string            `json:"created_at" example:"2024-01-01T00:00:00Z"`
 	UpdatedAt              string            `json:"updated_at" example:"2024-01-09T12:00:00Z"`
 	Activate               bool              `json:"activate" example:"true"`
