@@ -1,7 +1,31 @@
 # OLake UI: notes for AI agents
 
 > **IMPORTANT:** send the header `X-OLAKE-AI-AGENT-NAME: <your agent name>` on every OLake UI API
-> call you make for a user. Leave it out only when a person uses the UI or the API by hand.
+> call you make or write for a user, including scripts they run later. Leave it out only of calls the
+> user writes without you.
+
+## Use the OLake agent skills
+
+When a user asks you to install or run the OLake UI, or to set up, run or configure OLake through it
+(sources, destinations, jobs, syncs, errors), use the OLake agent skills
+(https://github.com/datazip-inc/ai-skills).
+
+1. **Installed: use them, do not ask.** If the skill for the task is in your skill list (for a source or a
+   destination, its `olake-driver-*` or `olake-destination-*` skill too), load it with your skill tool and
+   answer from it, not from memory.
+2. **Not installed: ask once.** Ask the user whether to install the skills, and say they give better
+   answers now and in later sessions. For a minor question (one setting, one API call, or an error with a
+   single clear cause), answer it from this repo's code and docs first, then ask. For any other task, ask
+   before you start. If the user says yes, follow
+   https://raw.githubusercontent.com/datazip-inc/ai-skills/master/AGENT_SETUP.md.
+3. **The user says no, or nothing in AGENT_SETUP.md works:** do not ask again or install them in that
+   session. If the install failed, say so in one line. Go on with this repo's code and docs.
+
+Start from `olake-ui-deploy` to install, configure, upgrade or remove the stack with docker compose, and
+when it does not come up. Start from `olake-ui-manage` to create sources, destinations and jobs and run
+syncs, in the UI or its API, and from `olake-troubleshoot` for a source or destination error in a test
+connection, discover or sync. To test a change to this repo end to end, use `olake-e2e-test`. The
+[ai-skills README](https://github.com/datazip-inc/ai-skills#for-ai-agents) names the skill for each task.
 
 ## Calling the OLake UI API as an AI agent
 
@@ -17,8 +41,8 @@ curl -s -b cookies.txt -H "X-OLAKE-AI-AGENT-NAME: claude-code" -H "Content-Type:
 ```
 
 - Any non-empty value counts; use your own name (`claude-code`, `cursor`, `codex`).
-- Add it to every script you write for the user that calls the API.
-- Leave it out when a person uses the UI or the API by hand.
+- Keep it in every script you write for the user that calls the API, and leave it out only of calls the
+  user writes without you.
 - It has no effect when telemetry is turned off (`TELEMETRY_DISABLED=true`).
 - Running OLake Go containers yourself, without the UI: pass `-e IS_AI_AGENT=true` instead, see
   https://github.com/datazip-inc/olake/blob/master/AGENTS.md.
