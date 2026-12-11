@@ -58,6 +58,9 @@ type ReportRequest struct {
 // OLake builds the Slack message from it, and it goes in the report's one attachment, a gzipped tar,
 // with the run's configs and logs.
 type Report struct {
+	// ReportID names this report. The user sees it after sending, so the OLake team can find the
+	// report from it.
+	ReportID  string `json:"report_id" example:"01KCAXJ3V8Q4N7E2T5W9Y6Z0BM"`
 	CreatedAt string `json:"created_at" example:"2026-11-27T10:00:00Z"`
 	Group     string `json:"group" example:"check"`
 	Operation string `json:"operation" example:"destination_check"`
@@ -108,4 +111,9 @@ type ReportSync struct {
 	StartTime        string            `json:"start_time,omitempty" example:"2026-11-27T10:00:00Z"`
 	CloseTime        string            `json:"close_time,omitempty" example:"2026-11-27T10:05:00Z"`
 	Runtime          string            `json:"runtime,omitempty" example:"5m0s"`
+}
+
+// ReportResponse is the answer to a report that arrived.
+type ReportResponse struct {
+	ReportID string `json:"report_id" example:"01KCAXJ3V8Q4N7E2T5W9Y6Z0BM"`
 }

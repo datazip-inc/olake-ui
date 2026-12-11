@@ -100,58 +100,59 @@ type reportFile struct {
 }
 
 // SendReport sends a report on a failed run. It returns once the report, with the run's files, is
-// posted, so the user knows it arrived whole.
-func (s Service) SendReport(ctx context.Context, projectID string, req *dto.ReportRequest) error {
+// posted, so the user knows it arrived whole, and gives the report's ID.
+func (s Service) SendReport(ctx context.Context, projectID string, req *dto.ReportRequest) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, constants.ReportSendTimeout)
 	defer cancel()
 	return s.reports.send(ctx, projectID, req)
 }
 
-func (r *reporter) send(ctx context.Context, projectID string, req *dto.ReportRequest) error {
+func (r *reporter) send(ctx context.Context, projectID string, req *dto.ReportRequest) (string, error) {
 	run, err := r.collect(ctx, projectID, req)
 	if err != nil {
-		return err
+		return "", err
 	}
+	run.report.ReportID = utils.ULID()
 	run.report.CreatedAt = time.Now().UTC().Format(time.RFC3339)
 
 	// Indented, so it reads well when the archive is opened.
 	reportJSON, err := json.MarshalIndent(run.report, "", "  ")
 	if err != nil {
-		return fmt.Errorf("failed to encode report: %s", err)
+		return "", fmt.Errorf("failed to encode report: %s", err)
 	}
 
 	archive, err := os.CreateTemp("", "olake-report-*.tar.gz")
 	if err != nil {
-		return fmt.Errorf("failed to create the archive: %s", err)
+		return "", fmt.Errorf("failed to create the archive: %s", err)
 	}
 	defer func() {
 		_ = archive.Close()
 		_ = os.Remove(archive.Name())
 	}()
 	if err := writeArchive(ctx, run, reportJSON, archive); err != nil {
-		return fmt.Errorf("failed to build the archive of the run's files: %s", err)
+		return "", fmt.Errorf("failed to build the archive of the run's files: %s", err)
 	}
 	archiveSize, err := archive.Seek(0, io.SeekCurrent)
 	if err != nil {
-		return fmt.Errorf("failed to size the archive: %s", err)
+		return "", fmt.Errorf("failed to size the archive: %s", err)
 	}
 
 	parts := archiveParts(archive, archiveSize)
 	ticket, uploadURLs, err := r.startReport(ctx, parts)
 	if err != nil {
-		return err
+		return "", err
 	}
 	for i, file := range parts {
 		if err := r.uploadFile(ctx, uploadURLs[i], file); err != nil {
-			return err
+			return "", err
 		}
 	}
 	if err := r.callRelay(ctx, "/finish", map[string]any{"ticket": ticket, "report": run.report}, nil); err != nil {
-		return err
+		return "", err
 	}
 
-	logger.Infof("report on %s run %s: sent with %d bytes of run files in %d parts", run.report.Group, run.report.RunID, archiveSize, len(parts))
-	return nil
+	logger.Infof("report %s on %s run %s: sent with %d bytes of run files in %d parts", run.report.ReportID, run.report.Group, run.report.RunID, archiveSize, len(parts))
+	return run.report.ReportID, nil
 }
 
 // archiveParts splits the archive into files Slack accepts. An archive within the limit is one

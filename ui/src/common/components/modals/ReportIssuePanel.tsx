@@ -1,18 +1,20 @@
-import { CheckCircleIcon, ShieldCheckIcon, XIcon } from "@phosphor-icons/react"
+import {
+	CheckCircleIcon,
+	CopySimpleIcon,
+	ShieldCheckIcon,
+	XIcon,
+} from "@phosphor-icons/react"
 import { useMutation } from "@tanstack/react-query"
 import { Alert, Button, Input } from "antd"
 import { AxiosError } from "axios"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useState } from "react"
 
 import { reportService } from "@/common/services/reportService"
 import { ReportContext } from "@/common/types"
-import { reportedConnector } from "@/common/utils"
+import { copyToClipboard, reportedConnector } from "@/common/utils"
 import { AnalyticsEvent, trackEvent } from "@/core/analytics"
 
 const CONTACT_MAX_LENGTH = 200
-// How long "Report sent" shows before the dialog closes itself, like the test
-// connection success dialog.
-const SENT_CLOSE_DELAY_MS = 1500
 // A light check before sending; the server validates the email too.
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -25,6 +27,25 @@ const describeError = (error: unknown): string => {
 	}
 	return error instanceof Error ? error.message : "Unknown error"
 }
+
+// The report's ID with a button that copies it.
+const ReportID = ({ reportId }: { reportId: string }) => (
+	<div className="flex items-center gap-1 rounded-md border border-olake-border bg-olake-surface-muted py-1 pl-3 pr-1">
+		<span className="text-sm text-olake-text-secondary">Report ID</span>
+		<code className="ml-1 font-mono text-sm text-olake-text">{reportId}</code>
+		<button
+			type="button"
+			aria-label="Copy report ID"
+			onClick={() => copyToClipboard(reportId, "Report ID")}
+			className="group p-1 text-olake-text-secondary hover:text-olake-text"
+		>
+			<CopySimpleIcon
+				className="group-hover:scale-105 group-active:scale-95"
+				size={16}
+			/>
+		</button>
+	</div>
+)
 
 const ReportIssuePanel = ({
 	context,
@@ -54,17 +75,6 @@ const ReportIssuePanel = ({
 			})
 		},
 	})
-
-	const onCloseRef = useRef(onClose)
-	onCloseRef.current = onClose
-	useEffect(() => {
-		if (!send.isSuccess) return
-		const timeoutId = window.setTimeout(
-			() => onCloseRef.current(),
-			SENT_CLOSE_DELAY_MS,
-		)
-		return () => window.clearTimeout(timeoutId)
-	}, [send.isSuccess])
 
 	useEffect(() => {
 		onSendingChange?.(send.isPending)
@@ -96,7 +106,8 @@ const ReportIssuePanel = ({
 
 	if (send.isSuccess) {
 		return (
-			<div className="flex w-full flex-1 flex-col items-center justify-center gap-3 pb-16 text-center">
+			<div className="relative flex w-full flex-1 flex-col items-center justify-center gap-3 pb-16 text-center">
+				{closeButton}
 				<CheckCircleIcon
 					size={32}
 					weight="fill"
@@ -108,6 +119,14 @@ const ReportIssuePanel = ({
 				<p className="text-sm leading-[22px] text-olake-text-secondary">
 					Thank you. The OLake team uses these reports to fix what goes wrong.
 				</p>
+				{send.data.report_id && (
+					<>
+						<ReportID reportId={send.data.report_id} />
+						<p className="text-xs text-olake-text-secondary">
+							Share this ID if you contact the OLake team about this issue.
+						</p>
+					</>
+				)}
 			</div>
 		)
 	}

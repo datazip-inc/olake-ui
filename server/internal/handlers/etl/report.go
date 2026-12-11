@@ -18,7 +18,7 @@ import (
 // @Description Report a failed check, discover or sync run to the OLake maintainers. The server reads the run's error, configs and logs, masks credentials, and sends report.json with the run's files as a gzipped tar. It answers once the report is delivered, which can take minutes for large logs.
 // @Param   projectid     path    string  true    "project id (default is 123)"
 // @Param   body          body    dto.ReportRequest true "report data"
-// @Success 200 {object} dto.JSONResponse
+// @Success 200 {object} dto.JSONResponse{data=dto.ReportResponse}
 // @Failure 400 {object} dto.Error400Response "failed to validate request"
 // @Failure 401 {object} dto.Error401Response "unauthorized"
 // @Failure 404 {object} dto.Error404Response "run not found"
@@ -43,7 +43,7 @@ func (h *Handler) SendReport(c *gin.Context) {
 		logger.Warnf("report: failed to extend the write deadline: %s", err)
 	}
 
-	err = h.etl.SendReport(c.Request.Context(), projectID, &req)
+	reportID, err := h.etl.SendReport(c.Request.Context(), projectID, &req)
 	switch {
 	case errors.Is(err, constants.ErrInvalidReport):
 		utils.ErrorResponse(c, http.StatusBadRequest, fmt.Sprintf("failed to validate request: %s", err), err)
@@ -56,6 +56,6 @@ func (h *Handler) SendReport(c *gin.Context) {
 		return
 	}
 
-	logger.Infof("Report sent group[%s] run_id[%s]", req.Group, req.RunID)
-	utils.SuccessResponse(c, "report sent successfully", nil)
+	logger.Infof("Report sent report_id[%s] group[%s] run_id[%s]", reportID, req.Group, req.RunID)
+	utils.SuccessResponse(c, "report sent successfully", dto.ReportResponse{ReportID: reportID})
 }

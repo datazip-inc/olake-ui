@@ -1250,7 +1250,10 @@ POST, before any operation starts.
   ```json
   {
     "success": "boolean",
-    "message": "string"
+    "message": "string",
+    "data": {
+      "report_id": "string, names the report for the OLake team, for example 01KCAXJ3V8Q4N7E2T5W9Y6Z0BM"
+    }
   }
   ```
 

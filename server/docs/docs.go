@@ -1828,7 +1828,19 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/dto.JSONResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/dto.JSONResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/dto.ReportResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     },
                     "400": {
@@ -4018,6 +4030,15 @@ const docTemplate = `{
                         "job_history"
                     ],
                     "example": "create"
+                }
+            }
+        },
+        "dto.ReportResponse": {
+            "type": "object",
+            "properties": {
+                "report_id": {
+                    "type": "string",
+                    "example": "01KCAXJ3V8Q4N7E2T5W9Y6Z0BM"
                 }
             }
         },

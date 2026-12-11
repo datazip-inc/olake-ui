@@ -35,3 +35,9 @@ export interface ReportRequest extends ReportContext {
 	error_message?: string
 	contact?: string
 }
+
+// The answer once a report arrived.
+export interface ReportResponse {
+	// Names the report for the OLake team.
+	report_id: string
+}
