@@ -1799,6 +1799,83 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/project/{projectid}/reports": {
+            "post": {
+                "description": "Report a failed check, discover or sync run to the OLake maintainers. The server reads the run's error, configs and logs, masks credentials, and sends report.json with the run's files as a gzipped tar. It answers once the report is delivered, which can take minutes for large logs.",
+                "tags": [
+                    "Reports"
+                ],
+                "summary": "Send an issue report",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "project id (default is 123)",
+                        "name": "projectid",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "report data",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.ReportRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/dto.JSONResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/dto.ReportResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "failed to validate request",
+                        "schema": {
+                            "$ref": "#/definitions/dto.Error400Response"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/dto.Error401Response"
+                        }
+                    },
+                    "404": {
+                        "description": "run not found",
+                        "schema": {
+                            "$ref": "#/definitions/dto.Error404Response"
+                        }
+                    },
+                    "413": {
+                        "description": "payload too large",
+                        "schema": {
+                            "$ref": "#/definitions/dto.Error413Response"
+                        }
+                    },
+                    "502": {
+                        "description": "failed to send report",
+                        "schema": {
+                            "$ref": "#/definitions/dto.Error502Response"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/project/{projectid}/settings": {
             "get": {
                 "description": "Retrieve the settings for a specific project.",
@@ -3514,6 +3591,19 @@ const docTemplate = `{
                 }
             }
         },
+        "dto.Error502Response": {
+            "type": "object",
+            "properties": {
+                "message": {
+                    "type": "string",
+                    "example": "failed to send report"
+                },
+                "success": {
+                    "type": "boolean",
+                    "example": false
+                }
+            }
+        },
         "dto.JSONResponse": {
             "type": "object",
             "properties": {
@@ -3600,6 +3690,11 @@ const docTemplate = `{
                 "id": {
                     "type": "integer",
                     "example": 1
+                },
+                "last_run_id": {
+                    "description": "workflow ID; opens the run's logs",
+                    "type": "string",
+                    "example": "sync-123-1-2024-01-09T12:00:00Z"
                 },
                 "last_run_state": {
                     "type": "string",
@@ -3829,6 +3924,121 @@ const docTemplate = `{
                 },
                 "olake_ui_worker": {
                     "$ref": "#/definitions/dto.ReleaseTypeData"
+                }
+            }
+        },
+        "dto.ReportRequest": {
+            "type": "object",
+            "required": [
+                "group",
+                "run_id",
+                "ui_flow"
+            ],
+            "properties": {
+                "contact": {
+                    "description": "Contact is the email the user gives for a follow-up.",
+                    "type": "string",
+                    "maxLength": 200,
+                    "example": "jane@example.com"
+                },
+                "destination_type": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "example": "iceberg"
+                },
+                "destination_version": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "example": "v0.2.7"
+                },
+                "error_message": {
+                    "description": "ErrorMessage is what the page showed. It is used only when the server cannot read the\nfailure from the run, for example after Temporal dropped the run's history.",
+                    "type": "string",
+                    "maxLength": 20000,
+                    "example": "failed to load catalog: AccessDenied"
+                },
+                "group": {
+                    "type": "string",
+                    "enum": [
+                        "check",
+                        "discover",
+                        "sync"
+                    ],
+                    "example": "check"
+                },
+                "job_id": {
+                    "description": "JobID is required for a sync report, and set for a discover on an existing job.",
+                    "type": "integer",
+                    "minimum": 0,
+                    "example": 42
+                },
+                "job_name": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "example": "orders_to_lake"
+                },
+                "max_discover_threads": {
+                    "description": "Discover settings the page used.",
+                    "type": "integer",
+                    "minimum": 0,
+                    "example": 50
+                },
+                "operation": {
+                    "description": "Operation is source_check or destination_check for a check. Discover and sync reports read\nit from the run.",
+                    "type": "string",
+                    "enum": [
+                        "source_check",
+                        "destination_check"
+                    ],
+                    "example": "destination_check"
+                },
+                "run_id": {
+                    "description": "RunID is the operation ID of a check or discover, or the workflow ID of a sync run.",
+                    "type": "string",
+                    "maxLength": 256,
+                    "example": "test-connection-123-0f1e2d3c4b5a69788796a5b4c3d2e1f0"
+                },
+                "source_type": {
+                    "description": "Connector details the page knows, for check and discover. A sync report reads them from\nthe job. For a destination check, SourceType is the driver whose image ran the test.",
+                    "type": "string",
+                    "maxLength": 100,
+                    "example": "postgres"
+                },
+                "source_version": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "example": "v0.2.7"
+                },
+                "target_query_engines": {
+                    "type": "array",
+                    "maxItems": 20,
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "trino"
+                    ]
+                },
+                "ui_flow": {
+                    "description": "UIFlow is the UI page the failure happened on.",
+                    "type": "string",
+                    "enum": [
+                        "create",
+                        "edit",
+                        "job_create",
+                        "job_edit",
+                        "job_history"
+                    ],
+                    "example": "create"
+                }
+            }
+        },
+        "dto.ReportResponse": {
+            "type": "object",
+            "properties": {
+                "report_id": {
+                    "type": "string",
+                    "example": "01KCAXJ3V8Q4N7E2T5W9Y6Z0BM"
                 }
             }
         },
@@ -4079,11 +4289,11 @@ const docTemplate = `{
                 },
                 "frequency": {
                     "type": "string",
-                    "example": "0 */12 * * *"
+                    "example": "0 */6 * * *"
                 },
                 "name": {
                     "type": "string",
-                    "example": "my-sync-job-updated"
+                    "example": "my-sync-job"
                 },
                 "selected_streams_config": {
                     "type": "string"

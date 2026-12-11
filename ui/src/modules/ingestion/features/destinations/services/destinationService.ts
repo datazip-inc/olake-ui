@@ -108,6 +108,8 @@ export const destinationService = {
 		source_type: string = "",
 		source_version: string = "",
 	) => {
+		// The check's operation ID names the run if the user reports a failure.
+		let operation_id: string | undefined
 		try {
 			// The POST only starts the check; the verdict arrives by polling, so the
 			// request is not held open for the connector container.
@@ -123,6 +125,7 @@ export const destinationService = {
 					},
 					{ timeout: SUBMIT_TIMEOUT_MS, disableErrorNotification: true },
 				)
+				operation_id = response.data.operation_id
 				return response.data
 			})
 			trackTestConnection(false, destination, data, existing)
@@ -131,6 +134,7 @@ export const destinationService = {
 				success: true,
 				message: "success",
 				data,
+				operation_id,
 			}
 		} catch (error) {
 			console.error("Error testing destination connection:", error)
@@ -138,6 +142,7 @@ export const destinationService = {
 			return {
 				success: false,
 				message: errorMessage,
+				operation_id,
 				data: {
 					connection_result: {
 						message: errorMessage,

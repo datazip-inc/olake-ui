@@ -12,6 +12,7 @@ type Service struct {
 	db       *database.Database
 	temporal *temporal.Temporal
 	metrics  *metricsCollector
+	reports  *reporter
 }
 
 // InitAppService constructs a unified AppService with singletons.
@@ -25,6 +26,7 @@ func InitService(db *database.Database) (*Service, error) {
 		db:       db,
 		temporal: client,
 		metrics:  newMetricsCollector(db, client, constants.DefaultConfigDir),
+		reports:  newReporter(db, client),
 	}, nil
 }
 

@@ -24,6 +24,8 @@ export interface Job {
 	last_run_type: JobType
 	last_run_state: string
 	last_run_time: string
+	// The last run's workflow ID, which opens that run's logs.
+	last_run_id?: string
 	created_at: string
 	updated_at: string
 	created_by: string

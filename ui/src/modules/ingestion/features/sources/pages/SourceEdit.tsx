@@ -50,6 +50,7 @@ import {
 	SOURCE_INTERNAL_TYPES,
 	SOURCE_SECTION_DOC_ANCHORS,
 } from "@/modules/ingestion/common/constants"
+import { useCheckReport } from "@/modules/ingestion/common/hooks"
 import {
 	getConnectorImage,
 	getConnectorInLowerCase,
@@ -121,6 +122,7 @@ const SourceEdit: React.FC = () => {
 	const updateSourceMutation = useUpdateSource(sourceId ?? "")
 	const deleteSourceMutation = useDeleteSource()
 	const sourceConnectionTest = useSourceConnectionTest()
+	const checkReport = useCheckReport("edit")
 	const [docAnchor, setDocAnchor] = useState<string>()
 	const { mutate: activateJob } = useActivateJob()
 
@@ -220,11 +222,13 @@ const SourceEdit: React.FC = () => {
 	}
 
 	const testAndSave = async () => {
-		const result = await sourceConnectionTest.run(getSourceData(), true)
+		const sourceData = getSourceData()
+		const result = await sourceConnectionTest.run(sourceData, true)
 		if (result.outcome === "passed") {
 			saveSource()
 		} else if (result.outcome === "connection_failed") {
 			setTestConnectionError(result.error)
+			checkReport.recordFailure("source", sourceData)
 			setShowFailureModal(true)
 		}
 	}
@@ -644,9 +648,9 @@ const SourceEdit: React.FC = () => {
 			<TestConnectionFailureModal
 				open={showFailureModal}
 				onClose={() => setShowFailureModal(false)}
-				onEdit={() => setShowFailureModal(false)}
 				connectionType="source"
 				testConnectionError={testConnectionError}
+				report={checkReport.report}
 			/>
 			<DeleteModal
 				open={showDeleteModal}

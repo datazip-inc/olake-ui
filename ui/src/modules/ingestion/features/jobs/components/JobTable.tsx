@@ -2,6 +2,7 @@ import {
 	ArrowsClockwiseIcon,
 	ClockCounterClockwiseIcon,
 	DotsThreeIcon,
+	EyeIcon,
 	GearIcon,
 	PauseIcon,
 	PencilSimpleIcon,
@@ -53,6 +54,11 @@ const JobTable: React.FC<JobTableProps> = ({
 
 	const handleViewHistory = (jobId: string) => {
 		navigate(`/jobs/${jobId}/history`)
+	}
+
+	// Opens the logs of the job's last run, whatever its status.
+	const handleViewLastRunLogs = (jobId: string, runId: string) => {
+		navigate(`/jobs/${jobId}/history/1/logs?file=${encodeURIComponent(runId)}`)
 	}
 
 	const handleViewSettings = (jobId: string) => {
@@ -257,6 +263,24 @@ const JobTable: React.FC<JobTableProps> = ({
 				)
 			},
 		},
+		{
+			title: "Run Logs",
+			key: "run_logs",
+			width: 140,
+			render: (_: unknown, record: Job | SavedJobDraft) => {
+				const runId = "last_run_id" in record ? record.last_run_id : undefined
+				if (!runId) return <div className="pl-4">-</div>
+				return (
+					<Button
+						type="default"
+						icon={<EyeIcon size={16} />}
+						onClick={() => handleViewLastRunLogs(record.id.toString(), runId)}
+					>
+						View Logs
+					</Button>
+				)
+			},
+		},
 	]
 
 	const filteredJobs = jobs.filter(job =>
@@ -297,7 +321,7 @@ const JobTable: React.FC<JobTableProps> = ({
 						loading={loading}
 						pagination={false}
 						tableLayout="fixed"
-						scroll={{ x: 1200 }}
+						scroll={{ x: 1340 }}
 						rowClassName="no-hover"
 					/>
 				</div>
