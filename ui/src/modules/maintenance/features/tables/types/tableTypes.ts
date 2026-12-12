@@ -166,6 +166,7 @@ export interface TableRun {
 	startTime: string
 	duration: string
 	metrics: RunMetricRow[]
+	skipReason?: string
 }
 
 export interface TableConfigApiModel {
