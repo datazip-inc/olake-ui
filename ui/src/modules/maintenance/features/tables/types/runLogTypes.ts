@@ -46,6 +46,8 @@ export interface ProcessTaskLog {
 export interface GetProcessLogsApiResponse {
 	result?: {
 		processId: string
+		// MINOR, MAJOR or FULL for a compaction run, EXPIRY for a cleanup run; null if unknown.
+		processType: string | null
 		exists: boolean
 		driverLog: ProcessDriverLog
 		taskLogs: ProcessTaskLog[]
