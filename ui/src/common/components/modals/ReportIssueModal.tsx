@@ -35,7 +35,7 @@ const ReportIssueModal = ({
 				body: { padding: 0 },
 			}}
 		>
-			<div className="flex h-[560px] flex-col bg-white">
+			<div className="flex flex-col bg-white">
 				<ReportIssuePanel
 					context={context}
 					runId={runId}

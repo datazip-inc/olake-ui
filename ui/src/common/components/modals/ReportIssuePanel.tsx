@@ -9,12 +9,16 @@ import { Alert, Button, Input } from "antd"
 import { AxiosError } from "axios"
 import { useEffect, useState } from "react"
 
+import { OLAKE_COMMUNITY_SLACK_URL } from "@/common/constants"
 import { reportService } from "@/common/services/reportService"
 import { ReportContext } from "@/common/types"
 import { copyToClipboard, reportedConnector } from "@/common/utils"
 import { AnalyticsEvent, trackEvent } from "@/core/analytics"
 
 const CONTACT_MAX_LENGTH = 200
+// The form and the sent view share one height, so the dialog keeps its size
+// once the report is sent. A long error scrolls inside the form.
+const PANEL_HEIGHT = "h-[380px]"
 // A light check before sending; the server validates the email too.
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -106,7 +110,9 @@ const ReportIssuePanel = ({
 
 	if (send.isSuccess) {
 		return (
-			<div className="relative flex w-full flex-1 flex-col items-center justify-center gap-3 pb-16 text-center">
+			<div
+				className={`relative flex w-full flex-col items-center justify-center gap-3 px-8 text-center ${PANEL_HEIGHT}`}
+			>
 				{closeButton}
 				<CheckCircleIcon
 					size={32}
@@ -123,7 +129,16 @@ const ReportIssuePanel = ({
 					<>
 						<ReportID reportId={send.data.report_id} />
 						<p className="text-xs text-olake-text-secondary">
-							Share this ID if you contact the OLake team about this issue.
+							Track the status of this issue in the{" "}
+							<a
+								href={OLAKE_COMMUNITY_SLACK_URL}
+								target="_blank"
+								rel="noopener noreferrer"
+								className="text-olake-primary hover:underline"
+							>
+								OLake community
+							</a>{" "}
+							using the report ID above.
 						</p>
 					</>
 				)}
@@ -132,7 +147,7 @@ const ReportIssuePanel = ({
 	}
 
 	return (
-		<div className="relative flex min-h-0 flex-1 flex-col">
+		<div className={`relative flex flex-col ${PANEL_HEIGHT}`}>
 			{closeButton}
 			<div className="mt-10 flex flex-col items-center gap-1 self-center text-center">
 				<p className="text-xl font-medium leading-7 text-olake-text">
@@ -151,8 +166,7 @@ const ReportIssuePanel = ({
 						className="shrink-0 text-olake-primary"
 					/>
 					<p className="text-sm font-medium leading-[22px] text-olake-text">
-						No sensitive info is shared. Passwords, keys and tokens are removed
-						on your OLake server before the report is sent.
+						Passwords, keys and tokens are removed before the report is sent.
 					</p>
 				</div>
 

@@ -93,7 +93,13 @@ const ErrorLogsModal = ({
 				},
 			}}
 		>
-			<div className="flex h-[560px] flex-col bg-white">
+			{/* The report form is short, so it sizes to its content. */}
+			<div
+				className={clsx(
+					"flex flex-col bg-white",
+					!(reporting && report && runId) && "h-[560px]",
+				)}
+			>
 				{reporting && report && runId ? (
 					<ReportIssuePanel
 						context={report}
