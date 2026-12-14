@@ -21,16 +21,21 @@ x-encryption:
 x-images:
   curl: &curlImage ${CONTAINER_REGISTRY_BASE:-docker.io}/curlimages/curl:8.21.0
 
+# Components run by profile. Pass none to run both, or pick one:
+#   --profile ingestion: sources, destinations, jobs (Temporal + worker)
+#   --profile fusion:    Iceberg compaction (Fusion + Spark optimizer on Kind)
+# Services outside the chosen profile are neither started nor pulled. The second entry of each
+# profiles list is empty when no profile is passed, which Compose treats as active. Ingestion is
+# also in the debug profile, because temporal-ui needs Temporal.
+x-profiles:
+  ingestion: &ingestionProfiles [ingestion, debug, "${COMPOSE_PROFILES:+ingestion}"]
+  fusion: &fusionProfiles [fusion, "${COMPOSE_PROFILES:+fusion}"]
+
 x-envs:
   shared: &sharedEnvs
     CONTAINER_REGISTRY_BASE: ${CONTAINER_REGISTRY_BASE:-docker.io}
     OLAKE_SECRET_KEY: *encryptionKey
     PERSISTENT_DIR: *hostPersistencePath
-    # Component switches, 1 = on, 0 = off. They also set how many containers each service runs.
-    #   ENABLE_INGESTION: sources, destinations, jobs (Temporal + worker). Default 1.
-    #   ENABLE_FUSION:    Iceberg compaction (Fusion + Spark optimizer on Kind). Default 0.
-    ENABLE_INGESTION: ${ENABLE_INGESTION:-1}
-    ENABLE_OPTIMIZATION: ${ENABLE_FUSION:-0}
     # S3 log file storage — uncomment and fill values below to enable
     # OLAKE_STORAGE_MODE: s3
     # OLAKE_S3_BUCKET: ""
@@ -56,6 +61,9 @@ services:
       HTTP_IDLE_TIMEOUT: 600s
       USERNAME: *defaultUsername
       PASSWORD: *defaultPassword
+      # auto: a module is on when a container labelled olake.module=<module> exists (temporal, fusion)
+      ENABLE_INGESTION: auto
+      ENABLE_OPTIMIZATION: auto
       OPTIMIZATION_BASE_URL: http://fusion.olake.internal:1630
       OPTIMIZATION_GROUP: spark-container
     ports:
@@ -74,13 +82,13 @@ services:
         condition: service_healthy # Wait for postgres to be healthy
       temporal:
         condition: service_healthy
-        required: false # not started when ENABLE_INGESTION=0
+        required: false # not started with --profile fusion
       temporal-create-namespace:
         condition: service_completed_successfully
-        required: false # not started when ENABLE_INGESTION=0
+        required: false # not started with --profile fusion
       fusion-init:
         condition: service_completed_successfully # Wait for initial Fusion setup to complete
-        required: false
+        required: false # not started with --profile ingestion
     restart: unless-stopped
     healthcheck: # Updated healthcheck for olake-ui
       test: ["CMD-SHELL", "nc -z localhost 8000"] # Check if port 8000 is listening
@@ -135,7 +143,7 @@ services:
     image: ${CONTAINER_REGISTRY_BASE:-docker.io}/olakego/ui-worker:latest
     pull_policy: always
     container_name: olake-temporal-worker
-    scale: ${ENABLE_INGESTION:-1}
+    profiles: *ingestionProfiles
     networks:
       - olake-network
     volumes:
@@ -182,7 +190,9 @@ services:
 
   temporal:
     container_name: temporal
-    scale: ${ENABLE_INGESTION:-1}
+    profiles: *ingestionProfiles
+    labels:
+      olake.module: ingestion # tells olake-ui that ingestion runs
     image: ${CONTAINER_REGISTRY_BASE:-docker.io}/temporalio/server:1.32.0
     depends_on:
       temporal-schema-migrate:
@@ -210,7 +220,7 @@ services:
 
   temporal-schema-migrate:
     container_name: temporal-schema-migrate
-    scale: ${ENABLE_INGESTION:-1}
+    profiles: *ingestionProfiles
     image: ${CONTAINER_REGISTRY_BASE:-docker.io}/temporalio/admin-tools:1.32.0
     depends_on:
       postgresql:
@@ -234,7 +244,7 @@ services:
 
   temporal-create-namespace:
     container_name: temporal-create-namespace
-    scale: ${ENABLE_INGESTION:-1}
+    profiles: *ingestionProfiles
     image: ${CONTAINER_REGISTRY_BASE:-docker.io}/temporalio/admin-tools:1.32.0
     depends_on:
       temporal:
@@ -268,7 +278,7 @@ services:
   fusion-db-init:
     image: ${CONTAINER_REGISTRY_BASE:-docker.io}/library/postgres:13
     container_name: fusion-db-init
-    scale: ${ENABLE_FUSION:-0}
+    profiles: *fusionProfiles
     depends_on:
       postgresql:
         condition: service_healthy
@@ -340,7 +350,9 @@ services:
     image: olakego/fusion:latest
     pull_policy: always
     container_name: olake-fusion
-    scale: ${ENABLE_FUSION:-0}
+    profiles: *fusionProfiles
+    labels:
+      olake.module: optimization # tells olake-ui that Maintenance runs
     restart: unless-stopped
     depends_on:
       fusion-db-init:
@@ -381,7 +393,7 @@ services:
   fusion-init:
     image: *curlImage
     container_name: fusion-init
-    scale: ${ENABLE_FUSION:-0}
+    profiles: *fusionProfiles
     depends_on:
       fusion:
         condition: service_started
@@ -429,7 +441,7 @@ services:
   kind-setup:
     image: docker:27-cli
     container_name: fusion-kind-setup
-    scale: ${ENABLE_FUSION:-0}
+    profiles: *fusionProfiles
     depends_on:
       fusion-db-init:
         condition: service_completed_successfully
@@ -521,7 +533,7 @@ services:
   kind-load-image:
     image: docker:27-cli
     container_name: fusion-kind-load-image
-    scale: ${ENABLE_FUSION:-0}
+    profiles: *fusionProfiles
     depends_on:
       kind-setup:
         condition: service_completed_successfully
@@ -593,7 +605,7 @@ services:
     image: olakego/fusion-spark:latest
     pull_policy: always
     container_name: fusion-spark-copy
-    scale: ${ENABLE_FUSION:-0}
+    profiles: *fusionProfiles
     entrypoint:
       - /bin/sh
       - -c

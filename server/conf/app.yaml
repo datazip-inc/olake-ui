@@ -49,6 +49,8 @@ METRICS_ENABLED: false
 
 # Ingestion module (sources, destinations, jobs). false = Fusion-only install: OLake-UI does not
 # connect to Temporal and does not serve the ingestion APIs.
+# ENABLE_INGESTION and ENABLE_OPTIMIZATION also take "auto": the module is on when a Docker
+# container labelled olake.module=ingestion / optimization exists. docker-compose-v1.yml uses it.
 ENABLE_INGESTION: true
 
 # Optimization module configuration

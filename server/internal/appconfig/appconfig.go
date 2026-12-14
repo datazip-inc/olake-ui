@@ -1,11 +1,13 @@
 package appconfig
 
 import (
+	"context"
 	"os"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/moby/moby/client"
 	"github.com/spf13/viper"
 )
 
@@ -148,8 +150,8 @@ func loadConfig() Config {
 
 		MetricsEnabled: v.GetBool("METRICS_ENABLED"),
 
-		EnableIngestion:            v.GetBool("ENABLE_INGESTION"),
-		EnableOptimization:         v.GetBool("ENABLE_OPTIMIZATION"),
+		EnableIngestion:            moduleEnabled(v, "ENABLE_INGESTION", "ingestion"),
+		EnableOptimization:         moduleEnabled(v, "ENABLE_OPTIMIZATION", "optimization"),
 		OptimizationGroup:          strings.TrimSpace(v.GetString("OPTIMIZATION_GROUP")),
 		OptimizationBaseURL:        strings.TrimSpace(v.GetString("OPTIMIZATION_BASE_URL")),
 		OptimizationUsername:       strings.TrimSpace(v.GetString("USERNAME")),
@@ -177,4 +179,29 @@ func loadConfig() Config {
 		GitOpsSecretsAzureClientID:     strings.TrimSpace(v.GetString("OLAKE_GITOPS_SECRETS_AZURE_CLIENT_ID")),
 		GitOpsSecretsAzureClientSecret: strings.TrimSpace(v.GetString("OLAKE_GITOPS_SECRETS_AZURE_CLIENT_SECRET")),
 	}
+}
+
+// how long the "auto" module check waits for Docker
+const moduleLookupTimeout = 10 * time.Second
+
+// moduleEnabled reads a module switch. "auto" turns the module on when a Docker container labelled
+// olake.module=<module> exists, running or not: docker compose only creates the services of the
+// profiles that run, and after a reboot Docker may start olake-ui before them.
+func moduleEnabled(v *viper.Viper, key, module string) bool {
+	if !strings.EqualFold(strings.TrimSpace(v.GetString(key)), "auto") {
+		return v.GetBool(key)
+	}
+	cli, err := client.New(client.FromEnv)
+	if err != nil {
+		return false
+	}
+	defer cli.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), moduleLookupTimeout)
+	defer cancel()
+	res, err := cli.ContainerList(ctx, client.ContainerListOptions{
+		All:     true,
+		Limit:   1,
+		Filters: make(client.Filters).Add("label", "olake.module="+module),
+	})
+	return err == nil && len(res.Items) > 0
 }

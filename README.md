@@ -47,27 +47,26 @@ This Docker Compose setup provides a comprehensive environment (OLake UI, Tempor
 
 1. **One-Command Setup:**
 
-   Choose the setup that matches your use case. Two switches decide what runs, each `1` (on) or `0` (off):
-   `ENABLE_INGESTION` (sources, destinations, jobs; default `1`) and `ENABLE_FUSION` (Maintenance: Iceberg
-   compaction with Fusion; default `0`). Use `1`/`0`, not `true`/`false`: Docker Compose stops with
-   `strconv.Atoi: parsing "true"` otherwise.
+   Choose the setup that matches your use case. Without a profile, both Ingestion (sources, destinations,
+   jobs) and Maintenance (Iceberg compaction with Fusion) run. Pass `--profile ingestion` or
+   `--profile fusion` to run only one of them. Images of the part you leave out are not pulled.
 
    **Ingestion and Maintenance (recommended)**
-
-   ```sh
-   curl -sSL https://raw.githubusercontent.com/datazip-inc/olake-ui/master/docker-compose-v1.yml | ENABLE_FUSION=1 docker compose -f - up -d
-   ```
-
-   **Ingestion only**
 
    ```sh
    curl -sSL https://raw.githubusercontent.com/datazip-inc/olake-ui/master/docker-compose-v1.yml | docker compose -f - up -d
    ```
 
+   **Ingestion only**
+
+   ```sh
+   curl -sSL https://raw.githubusercontent.com/datazip-inc/olake-ui/master/docker-compose-v1.yml | docker compose -f - --profile ingestion up -d
+   ```
+
    **Maintenance only** (no Temporal or worker containers; add your Iceberg catalogs in OLake UI)
 
    ```sh
-   curl -sSL https://raw.githubusercontent.com/datazip-inc/olake-ui/master/docker-compose-v1.yml | ENABLE_FUSION=1 ENABLE_INGESTION=0 docker compose -f - up -d
+   curl -sSL https://raw.githubusercontent.com/datazip-inc/olake-ui/master/docker-compose-v1.yml | docker compose -f - --profile fusion up -d
    ```
 
    Maintenance creates a local Kind cluster named `fusion-cluster` for the Spark optimizer.
@@ -137,36 +136,29 @@ x-encryption:
 
 To update OLake UI to the latest version, use the command for your setup:
 
-**Ingestion only**
-
-```bash
-curl -sSL https://raw.githubusercontent.com/datazip-inc/olake-ui/master/docker-compose-v1.yml | docker compose -f - down && \
-curl -sSL https://raw.githubusercontent.com/datazip-inc/olake-ui/master/docker-compose-v1.yml | docker compose -f - up -d
-```
-
 **Ingestion and Maintenance**
 
 ```bash
 docker ps -aq --filter name=fusion-cluster \
 | xargs -r docker rm -f; \
-curl -sSL https://raw.githubusercontent.com/datazip-inc/olake-ui/master/docker-compose-v1.yml \
-| ENABLE_FUSION=1 docker compose -f - down && \
-curl -sSL https://raw.githubusercontent.com/datazip-inc/olake-ui/master/docker-compose-v1.yml \
-| ENABLE_FUSION=1 docker compose -f - up -d
+curl -sSL https://raw.githubusercontent.com/datazip-inc/olake-ui/master/docker-compose-v1.yml | docker compose -f - down && \
+curl -sSL https://raw.githubusercontent.com/datazip-inc/olake-ui/master/docker-compose-v1.yml | docker compose -f - up -d
 ```
 
-For **Maintenance only**, add `ENABLE_INGESTION=0` next to `ENABLE_FUSION=1` in both commands.
+For **Maintenance only**, add `--profile fusion` after `-f -` in both commands.
+
+**Ingestion only**
+
+```bash
+curl -sSL https://raw.githubusercontent.com/datazip-inc/olake-ui/master/docker-compose-v1.yml | docker compose -f - --profile ingestion down && \
+curl -sSL https://raw.githubusercontent.com/datazip-inc/olake-ui/master/docker-compose-v1.yml | docker compose -f - --profile ingestion up -d
+```
 
 **Fusion run logs folder:** Maintenance keeps its run logs in `./fusion-logs` (older versions used `./amoro-logs`). When updating an existing setup, rename the folder once, before the `up` command, so earlier run logs stay visible on the Runs page:
 
 ```bash
 mv amoro-logs fusion-logs
 ```
-
-**Upgrading from `--profile fusion`:** older versions of this file turned Maintenance on with
-`ENABLE_OPTIMIZATION="true" docker compose --profile fusion`. That command still runs, but it now starts
-without Fusion and the Maintenance pages disappear. Use `ENABLE_FUSION=1` as shown above instead. Your
-catalogs and table settings are kept: they live in Postgres and in your Iceberg tables.
 
 **Note**: Your data and configurations will be preserved as they are stored in persistent volumes and the `olake-data` directory.
 
