@@ -42,14 +42,13 @@ type PlatformInfo struct {
 }
 
 type Telemetry struct {
-	OlakeUIVersion string
-	httpClient     *http.Client
-	platform       PlatformInfo
-	ipAddress      string
-	locationInfo   *LocationInfo
-	TempUserID     string
-	username       string
-	db             *database.Database
+	httpClient   *http.Client
+	platform     PlatformInfo
+	ipAddress    string
+	locationInfo *LocationInfo
+	TempUserID   string
+	username     string
+	db           *database.Database
 }
 
 // Disabled reports whether telemetry is switched off for this process.
@@ -128,11 +127,10 @@ func InitTelemetry(ctx context.Context, db *database.Database) {
 				Arch:      runtime.GOARCH,
 				DeviceCPU: fmt.Sprintf("%d cores", runtime.NumCPU()),
 			},
-			OlakeUIVersion: constants.AppVersion,
-			ipAddress:      ip,
-			TempUserID:     tempUserID,
-			locationInfo:   getLocationFromIP(ip),
-			db:             db,
+			ipAddress:    ip,
+			TempUserID:   tempUserID,
+			locationInfo: getLocationFromIP(ip),
+			db:           db,
 		}
 	}()
 }
@@ -196,7 +194,7 @@ func getLocationFromIP(ip string) *LocationInfo {
 }
 
 // TrackEvent sends a custom event to Segment
-func TrackEvent(_ context.Context, eventName string, properties map[string]interface{}) error {
+func TrackEvent(ctx context.Context, eventName string, properties map[string]interface{}) error {
 	if instance.httpClient == nil {
 		return fmt.Errorf("telemetry client is nil")
 	}
@@ -208,6 +206,10 @@ func TrackEvent(_ context.Context, eventName string, properties map[string]inter
 	if instance.username != "" {
 		properties["username"] = instance.username
 	}
+	// sync events carry the job's flag from the worker; keep it over the request's
+	if _, ok := properties["is_ai_agent"]; !ok {
+		properties["is_ai_agent"] = IsAIAgent(ctx)
+	}
 	props := map[string]interface{}{
 		"os":                  instance.platform.OS,
 		"arch":                instance.platform.Arch,
@@ -217,7 +219,7 @@ func TrackEvent(_ context.Context, eventName string, properties map[string]inter
 		"distinct_id":         instance.TempUserID,
 		"time":                time.Now().Unix(),
 		"event_original_name": eventName,
-		"olake_ui_version":    instance.OlakeUIVersion,
+		"olake_ui_version":    constants.AppVersion,
 	}
 	for key, value := range props {
 		properties[key] = value
@@ -263,8 +265,5 @@ func GetTelemetryUserID(ctx context.Context) string {
 }
 
 func GetVersion() string {
-	if instance != nil {
-		return instance.OlakeUIVersion
-	}
-	return ""
+	return constants.AppVersion
 }

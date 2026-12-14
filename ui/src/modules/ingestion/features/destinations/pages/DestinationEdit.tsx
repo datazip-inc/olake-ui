@@ -235,6 +235,7 @@ const DestinationEdit: React.FC = () => {
 		setShowTestingModal(true)
 		const testResult = await testDestinationMutation.mutateAsync({
 			destination: getDestinationData(),
+			existing: true,
 		})
 		if (
 			testResult.data?.connection_result.status ===
@@ -269,6 +270,7 @@ const DestinationEdit: React.FC = () => {
 		setShowTestingModal(true)
 		const testResult = await testDestinationMutation.mutateAsync({
 			destination: getDestinationData(),
+			existing: true,
 		})
 		if (
 			testResult.data?.connection_result.status ===

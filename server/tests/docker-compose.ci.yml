@@ -1,0 +1,12 @@
+# CI only. The integration test merges this over the OLake compose file
+# (see test_utils.go). Test installs are throwaway, so they must not send
+# usage telemetry. Setting TELEMETRY_DISABLED on these two services turns it
+# off for the UI server (and so the browser, which gets no telemetry id), the
+# worker, and the connector containers the worker starts with its env.
+services:
+  olake-ui:
+    environment:
+      TELEMETRY_DISABLED: "true"
+  temporal-worker:
+    environment:
+      TELEMETRY_DISABLED: "true"

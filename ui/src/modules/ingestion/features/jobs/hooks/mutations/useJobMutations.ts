@@ -1,5 +1,7 @@
 import { useMutation } from "@tanstack/react-query"
 
+import { trackEvent, AnalyticsEvent } from "@/core/analytics"
+
 import { jobsKeys } from "../../constants"
 import { jobService } from "../../services"
 import { JobBase, StreamDifferenceRequest } from "../../types"
@@ -50,6 +52,10 @@ export const useActivateJob = () => {
 		mutationKey: jobsKeys.all(),
 		mutationFn: ({ jobId, activate }: { jobId: string; activate: boolean }) =>
 			jobService.activateJob(jobId, activate),
+		// tracked here so every pause toggle (jobs list, source/destination edit) reports it
+		onSuccess: (_, { jobId, activate }) => {
+			if (!activate) trackEvent(AnalyticsEvent.JobPaused, { job_id: jobId })
+		},
 	})
 }
 
