@@ -75,7 +75,9 @@ export const mapProcessLogsResponse = (response: GetProcessLogsApiResponse) => {
 		),
 	}
 
-	return { driverLogs, taskSources, logsBySource }
+	const processType = response.result?.processType ?? null
+
+	return { processType, driverLogs, taskSources, logsBySource }
 }
 
 // Heading of the primary log: expiry runs are one AMS job, compaction runs have a Spark driver.
