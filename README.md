@@ -42,7 +42,7 @@ OLake-UI offers an intuitive web interface to configure, monitor, and manage you
 
 ## Running with Docker Compose
 
-This Docker Compose setup provides a comprehensive environment(OLake UI, Temporal worker, Temporal service, and dependencies) for demonstrating and exploring OLake's capabilities. This is the recommended way to get started for local development or evaluation.
+This Docker Compose setup provides a comprehensive environment (OLake UI, Temporal worker, Temporal service, Fusion for Maintenance, and dependencies) for demonstrating and exploring OLake's capabilities. This is the recommended way to get started for local development or evaluation.
 
 ### Prerequisites
 
@@ -54,19 +54,29 @@ This Docker Compose setup provides a comprehensive environment(OLake UI, Tempora
 
 1. **One-Command Setup:**
 
-   Choose the setup that matches your use case:
+   Choose the setup that matches your use case. Without a profile, both Ingestion (sources, destinations,
+   jobs) and Maintenance (Iceberg compaction with Fusion) run. Pass `--profile ingestion` or
+   `--profile fusion` to run only one of them. Images of the part you leave out are not pulled.
 
-   **Ingestion only**
+   **Ingestion and Maintenance (recommended)**
 
    ```sh
    curl -sSL https://raw.githubusercontent.com/datazip-inc/olake-ui/master/docker-compose-v1.yml | docker compose -f - up -d
    ```
 
-   **Ingestion and Maintenance**
+   **Ingestion only**
 
    ```sh
-   curl -sSL https://raw.githubusercontent.com/datazip-inc/olake-ui/master/docker-compose-v1.yml | ENABLE_OPTIMIZATION="true" docker compose --profile fusion -f - up -d
+   curl -sSL https://raw.githubusercontent.com/datazip-inc/olake-ui/master/docker-compose-v1.yml | docker compose -f - --profile ingestion up -d
    ```
+
+   **Maintenance only** (no Temporal or worker containers; add your Iceberg catalogs in OLake UI)
+
+   ```sh
+   curl -sSL https://raw.githubusercontent.com/datazip-inc/olake-ui/master/docker-compose-v1.yml | docker compose -f - --profile fusion up -d
+   ```
+
+   Maintenance creates a local Kind cluster named `fusion-cluster` for the Spark optimizer.
 
 2. **Access the services:**
 
@@ -133,22 +143,28 @@ x-encryption:
 
 To update OLake UI to the latest version, use the command for your setup:
 
-**Ingestion only**
-
-```bash
-curl -sSL https://raw.githubusercontent.com/datazip-inc/olake-ui/master/docker-compose-v1.yml | docker compose -f - down && \
-curl -sSL https://raw.githubusercontent.com/datazip-inc/olake-ui/master/docker-compose-v1.yml | docker compose -f - up -d
-```
-
 **Ingestion and Maintenance**
 
 ```bash
 docker ps -aq --filter name=fusion-cluster \
 | xargs -r docker rm -f; \
-curl -sSL https://raw.githubusercontent.com/datazip-inc/olake-ui/master/docker-compose-v1.yml \
-| docker compose --profile fusion -f - down && \
-curl -sSL https://raw.githubusercontent.com/datazip-inc/olake-ui/master/docker-compose-v1.yml \
-| ENABLE_OPTIMIZATION="true" docker compose --profile fusion -f - up -d
+curl -sSL https://raw.githubusercontent.com/datazip-inc/olake-ui/master/docker-compose-v1.yml | docker compose -f - down && \
+curl -sSL https://raw.githubusercontent.com/datazip-inc/olake-ui/master/docker-compose-v1.yml | docker compose -f - up -d
+```
+
+For **Maintenance only**, add `--profile fusion` after `-f -` in the `up` command. Keep `down` without a profile, so it also removes services from an earlier setup.
+
+**Ingestion only**
+
+```bash
+curl -sSL https://raw.githubusercontent.com/datazip-inc/olake-ui/master/docker-compose-v1.yml | docker compose -f - down && \
+curl -sSL https://raw.githubusercontent.com/datazip-inc/olake-ui/master/docker-compose-v1.yml | docker compose -f - --profile ingestion up -d
+```
+
+**Fusion run logs folder:** Maintenance keeps its run logs in `./fusion-logs` (older versions used `./amoro-logs`). When updating an existing setup, rename the folder once, before the `up` command, so earlier run logs stay visible on the Runs page:
+
+```bash
+mv amoro-logs fusion-logs
 ```
 
 **Note**: Your data and configurations will be preserved as they are stored in persistent volumes and the `olake-data` directory.
