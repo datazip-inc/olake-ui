@@ -41,8 +41,8 @@ const TIERS: Array<{
 		status: HEALTH_STATUS.HEALTHY,
 		count: summary => summary.healthy,
 		activeTileClass: "bg-olake-success-bg/50",
-		activeCountClass: "text-olake-text",
-		activeLabelClass: "text-olake-text",
+		activeCountClass: "text-olake-success",
+		activeLabelClass: "text-olake-success-text",
 	},
 ]
 
