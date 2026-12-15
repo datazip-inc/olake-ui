@@ -33,6 +33,7 @@ import type {
 	TableRef,
 	TableSnapshot,
 } from "../../types"
+import { getReservedPageSize, getTotalPages } from "../../utils"
 import FilterChips from "../FilterChips"
 import SortableHeader from "../SortableHeader"
 
@@ -180,11 +181,6 @@ const SNAPSHOT_COLUMNS: ColumnDef<TableSnapshot>[] = [
 
 const showAll = () => true
 
-// Rows DataTable holds the height of. A full page only while there are more pages, so the pager
-// stays put from one page to the next and a short list is not padded out.
-const getReservedPageSize = (totalPages: number): number | undefined =>
-	totalPages > 1 ? TABLE_DETAILS_PAGE_SIZE : undefined
-
 // Schema and properties arrive whole with /details, so they are paged in the browser.
 function ClientPagedTable<TRow>({
 	columns,
@@ -212,7 +208,7 @@ function ClientPagedTable<TRow>({
 			rows={paginatedRows}
 			rowKey={rowKey}
 			loading={loading}
-			pageSize={getReservedPageSize(totalPages)}
+			pageSize={getReservedPageSize(totalPages, TABLE_DETAILS_PAGE_SIZE)}
 			emptyStateConfig={{ title: emptyTitle }}
 			pagination={
 				totalPages > 1
@@ -242,10 +238,7 @@ const FilesView: React.FC<Props & { sizeLimits?: FileSizeLimits }> = ({
 			},
 			sizeLimits,
 		)
-	const totalPages = Math.max(
-		1,
-		Math.ceil((data?.total ?? 0) / TABLE_DETAILS_PAGE_SIZE),
-	)
+	const totalPages = getTotalPages(data?.total ?? 0, TABLE_DETAILS_PAGE_SIZE)
 
 	// The first click shows the largest files; after that each click flips the direction.
 	const handleSortBySize = () => {
@@ -272,7 +265,7 @@ const FilesView: React.FC<Props & { sizeLimits?: FileSizeLimits }> = ({
 			rowKey={row => row.id}
 			loading={isPending}
 			className={isPlaceholderData ? "opacity-60" : undefined}
-			pageSize={getReservedPageSize(totalPages)}
+			pageSize={getReservedPageSize(totalPages, TABLE_DETAILS_PAGE_SIZE)}
 			emptyStateConfig={{ title: "No files", subtitle: "This table is empty." }}
 			pagination={{ currentPage: page, totalPages, onPageChange: setPage }}
 		/>
@@ -289,10 +282,7 @@ const SnapshotsView: React.FC<Props> = ({ table }) => {
 			page,
 			pageSize: TABLE_DETAILS_PAGE_SIZE,
 		})
-	const totalPages = Math.max(
-		1,
-		Math.ceil((data?.total ?? 0) / TABLE_DETAILS_PAGE_SIZE),
-	)
+	const totalPages = getTotalPages(data?.total ?? 0, TABLE_DETAILS_PAGE_SIZE)
 
 	if (isError) {
 		return (
@@ -312,7 +302,7 @@ const SnapshotsView: React.FC<Props> = ({ table }) => {
 			loading={isPending}
 			className={isPlaceholderData ? "opacity-60" : undefined}
 			minWidth={960}
-			pageSize={getReservedPageSize(totalPages)}
+			pageSize={getReservedPageSize(totalPages, TABLE_DETAILS_PAGE_SIZE)}
 			emptyStateConfig={{
 				title: "No snapshots",
 				subtitle: "Nothing has been committed to this table yet.",

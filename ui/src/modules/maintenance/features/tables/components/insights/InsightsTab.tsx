@@ -23,14 +23,14 @@ const InsightsTab: React.FC<Props> = ({
 }) => {
 	const { catalog, database, name } = table
 	// Both refresh buttons run the same check: the score and the metrics come from it.
-	const { health, isPending, isRefreshing, stillChecking, refresh } =
+	const { health, isRefreshing, stillChecking, refresh } =
 		useTableHealthRefresh(catalog, database, name)
 	const { data: details } = useTableDetails(catalog, database, name)
 
 	// A /details that failed with nothing to show never gets here: the page shows its own error
 	// state for the same query. The health and the details come from that one call, so they
 	// arrive together.
-	if (isPending || !health || !details) {
+	if (!health || !details) {
 		return (
 			<div className="flex h-56 items-center justify-center">
 				<Spin size="large" />

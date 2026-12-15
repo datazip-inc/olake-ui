@@ -1,15 +1,12 @@
 import {
 	HEALTH_CHECK,
+	HEALTH_CHECK_STATUS,
 	HEALTH_STATUS,
 } from "@/modules/maintenance/common/constants"
 import type { HealthCheckId } from "@/modules/maintenance/common/types"
 import { formatBytes } from "@/modules/maintenance/common/utils"
 
-import {
-	HEALTH_BREAKDOWN_ROWS,
-	HEALTH_CHECK_LABEL,
-	HEALTH_CHECK_STATUS,
-} from "../constants"
+import { HEALTH_BREAKDOWN_ROWS, HEALTH_CHECK_LABEL } from "../constants"
 import type {
 	FusionHealthCheck,
 	FusionTableHealth,

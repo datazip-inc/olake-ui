@@ -1,6 +1,8 @@
 import { Checkbox, Select, Spin } from "antd"
 import { useState } from "react"
 
+import { pluralize } from "@/modules/maintenance/common/utils"
+
 import HealthHistoryChart from "./HealthHistoryChart"
 import PinnedPointPanel from "./PinnedPointPanel"
 import {
@@ -178,7 +180,8 @@ const HealthHistoryCard: React.FC<Props> = ({
 									<span className="text-olake-text">
 										{history.points.length.toLocaleString("en-US")}
 									</span>{" "}
-									committed snapshots ·
+									committed{" "}
+									{history.points.length === 1 ? "snapshot" : "snapshots"} ·
 								</span>
 								<Checkbox
 									checked={showRuns}
@@ -193,9 +196,8 @@ const HealthHistoryCard: React.FC<Props> = ({
 							</div>
 							{history.failedRuns > 0 && (
 								<span>
-									{history.failedRuns.toLocaleString("en-US")} failed{" "}
-									{history.failedRuns === 1 ? "run" : "runs"} didn’t commit, so
-									they’re not on the graph ·{" "}
+									{pluralize(history.failedRuns, "failed run")} didn’t commit,
+									so they’re not on the graph ·{" "}
 									<button
 										type="button"
 										onClick={onViewRuns}

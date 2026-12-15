@@ -158,12 +158,6 @@ const ConfigureOptimizationModalBulk: React.FC<
 		}
 	}, [open])
 
-	useEffect(() => {
-		if (open && tables.length === 0) {
-			onClose()
-		}
-	}, [open, tables.length, onClose])
-
 	const { optimize, cleanup } = form
 	const fields = getBulkConfigFields(form, touched)
 	const configError = getTableConfigError(form, fields)

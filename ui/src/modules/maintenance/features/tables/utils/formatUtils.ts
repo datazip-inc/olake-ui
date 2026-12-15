@@ -18,16 +18,20 @@ export const formatCount = (count: number): string => {
 	return count.toLocaleString("en-US")
 }
 
-// Ratio (0–1) as a percentage: one decimal under 10%, none above. 0.076 -> "7.6%", 0.21 -> "21%".
-// A share too small to show in one decimal reads "<0.1%" instead of a misleading "0.0%".
-// The decimals follow the rounded value: 0.0995 -> "10%", not "10.0%". A share is never negative,
-// so a value below zero reads "0%".
+// A percentage or a number of percentage points: one decimal under 10, none above. The decimals
+// follow the rounded value: 9.96 -> "10", not "10.0".
+export const formatPercentNumber = (percent: number): string =>
+	percent.toFixed(Number(percent.toFixed(1)) < 10 ? 1 : 0)
+
+// Ratio (0–1) as a percentage: 0.076 -> "7.6%", 0.21 -> "21%". A share too small to show in one
+// decimal reads "<0.1%" instead of a misleading "0.0%". A share is never negative, so a value
+// below zero reads "0%".
 export const formatRatio = (ratio: number): string => {
 	if (!Number.isFinite(ratio)) return NO_VALUE
 	const percent = ratio * 100
 	if (percent <= 0) return "0%"
 	if (percent < 0.05) return "<0.1%"
-	return `${percent.toFixed(Number(percent.toFixed(1)) < 10 ? 1 : 0)}%`
+	return `${formatPercentNumber(percent)}%`
 }
 
 // Latency a health check adds, as a multiple of a clean table's query time: 0.816 -> "0.82x".

@@ -4,7 +4,11 @@ import { useEffect, useRef, useState } from "react"
 import { useNavigate } from "react-router"
 
 import { DataTable, PageErrorState } from "@/common/components"
-import { pluralize } from "@/modules/maintenance/common/utils"
+import { TableEmptyState } from "@/modules/maintenance/common/components"
+import {
+	getTableDetailPath,
+	pluralize,
+} from "@/modules/maintenance/common/utils"
 import {
 	useCatalogs,
 	useCatalogsDatabases,
@@ -13,7 +17,6 @@ import {
 import {
 	CatalogNotAvailableModal,
 	ConfigureOptimizationModalBulk,
-	TableEmptyState,
 	TableListFilterBar,
 } from "../components"
 import {
@@ -22,9 +25,14 @@ import {
 	TABLE_DETAIL_QUERY_PARAM,
 	TABLE_DETAIL_TAB,
 } from "../constants"
-import { useCancelTableRun, useTableList, useTableListFilters } from "../hooks"
+import {
+	useCancelTableRun,
+	usePageClamp,
+	useTableList,
+	useTableListFilters,
+} from "../hooks"
 import type { Table, TableRef } from "../types"
-import { getTableColumns, getTableDetailPath, getTableId } from "../utils"
+import { getTableColumns, getTableId, getTotalPages } from "../utils"
 
 const EMPTY_TABLES: Table[] = []
 
@@ -70,16 +78,11 @@ const Tables: React.FC = () => {
 		isError: isTablesError,
 		refetch: refetchTables,
 	} = useTableList(filters.query)
-	const {
-		mutate: cancelRun,
-		isPending: isCancelPending,
-		variables: cancelVariables,
-	} = useCancelTableRun()
-	const cancellingRunId = isCancelPending ? cancelVariables?.runId : undefined
+	const { mutate: cancelRun, cancellingRunId } = useCancelTableRun()
 
 	const tables = data?.tables ?? EMPTY_TABLES
 	const total = data?.total ?? 0
-	const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
+	const totalPages = getTotalPages(total, PAGE_SIZE)
 
 	const columns = getTableColumns({
 		sort: filters.sort,
@@ -99,12 +102,13 @@ const Tables: React.FC = () => {
 	})
 
 	// The list shrank (or an old URL names a page past the end): go to the last page.
-	const { page, setPage } = filters
-	useEffect(() => {
-		if (!isPlaceholderData && total > 0 && page > totalPages) {
-			setPage(totalPages)
-		}
-	}, [isPlaceholderData, total, page, totalPages, setPage])
+	usePageClamp({
+		page: filters.page,
+		totalPages,
+		total,
+		setPage: filters.setPage,
+		enabled: !isPlaceholderData,
+	})
 
 	// A refetch of the same page that came back with fewer tables unselects the rows it listed
 	// before and no longer does (deleted, or no longer matching). Rows that only moved to another
@@ -290,11 +294,15 @@ const Tables: React.FC = () => {
 				onClose={() => setBulkModalOpen(false)}
 				onSaved={exitBulkSelection}
 				tables={selectedTables}
-				onRemoveTable={(table: TableRef) =>
-					setSelectedTables(previous =>
-						previous.filter(selected => selected.id !== getTableId(table)),
+				// Removing the last table leaves nothing to configure. Only a removal closes the modal:
+				// the list's refetch after a save can drop tables too, and the success message stays.
+				onRemoveTable={(table: TableRef) => {
+					const remaining = selectedTables.filter(
+						selected => selected.id !== getTableId(table),
 					)
-				}
+					setSelectedTables(remaining)
+					if (remaining.length === 0) setBulkModalOpen(false)
+				}}
 			/>
 
 			{/* Closing drops the unknown names from the filter; known ones stay. */}

@@ -1,5 +1,6 @@
 export * from "./queries/useTableQueries"
 export * from "./mutations/useTableMutations"
+export * from "./usePageClamp"
 export * from "./useRunHistoryFilters"
 export * from "./useTableHealthRefresh"
 export * from "./useTableListFilters"

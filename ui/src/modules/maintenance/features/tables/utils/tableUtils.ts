@@ -13,15 +13,16 @@ import type {
 export const getTableId = ({ catalog, database, name }: TableRef): string =>
 	`${catalog}/${database}/${name}`
 
-// Path of a table's detail page, optionally on a given tab with extra query params.
-export const getTableDetailPath = (
-	{ catalog, database, name }: TableRef,
-	params?: Record<string, string>,
-): string => {
-	const path = `/maintenance/tables/${encodeURIComponent(catalog)}/${encodeURIComponent(database)}/${encodeURIComponent(name)}`
-	const search = new URLSearchParams(params).toString()
-	return search ? `${path}?${search}` : path
-}
+// Pages of a paged list: at least one, so an empty list still shows page 1.
+export const getTotalPages = (total: number, pageSize: number): number =>
+	Math.max(1, Math.ceil(total / pageSize))
+
+// Rows a paged list holds the height of: a full page only while there are more pages, so the
+// pager stays put from one page to the next and a short list is not padded out.
+export const getReservedPageSize = (
+	totalPages: number,
+	pageSize: number,
+): number | undefined => (totalPages > 1 ? pageSize : undefined)
 
 // Page number kept in a URL query param: 1 when the param is absent or not a page number.
 export const getPageParam = (params: URLSearchParams, key: string): number => {

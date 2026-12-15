@@ -138,21 +138,22 @@ const mapRunTotalsToImpact = (
 	},
 ]
 
-// Count from a run summary, where every value is a number string; undefined when it is absent.
-const formatRunSummaryCount = (
-	value: string | number | null | undefined,
-): string | undefined => {
-	const count = Number(value ?? Number.NaN)
-	return Number.isFinite(count) ? count.toLocaleString("en-US") : undefined
-}
-
 // A cleanup run rewrites no file: what it did is the snapshots it expired and kept.
 const mapExpirySummaryToImpact = (
 	summary: FusionRun["summary"],
 ): RunImpactItem[] => {
-	const before = formatRunSummaryCount(summary?.snapshotsBefore)
-	const retained = formatRunSummaryCount(summary?.snapshotsRetained)
-	const expired = formatRunSummaryCount(summary?.snapshotsExpired)
+	const before = formatRunSummaryValue(
+		"snapshotsBefore",
+		summary?.snapshotsBefore,
+	)
+	const retained = formatRunSummaryValue(
+		"snapshotsRetained",
+		summary?.snapshotsRetained,
+	)
+	const expired = formatRunSummaryValue(
+		"snapshotsExpired",
+		summary?.snapshotsExpired,
+	)
 	return [
 		...(retained === undefined
 			? []

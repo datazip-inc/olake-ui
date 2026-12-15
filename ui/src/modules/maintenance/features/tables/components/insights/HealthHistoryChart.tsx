@@ -6,6 +6,7 @@ import { pluralize } from "@/modules/maintenance/common/utils"
 import HealthChartMarker from "./HealthChartMarker"
 import HealthChartTooltip from "./HealthChartTooltip"
 import type {
+	ChartBand,
 	FusionHistoryPoint,
 	HealthLimits,
 	HealthMetric,
@@ -20,7 +21,6 @@ import {
 	getChartThresholds,
 	getChartTimeDomain,
 	getChartTimeTicks,
-	type ChartBand,
 } from "../../utils"
 
 const BAND_FILL_CLASS: Record<ChartBand["tier"], string> = {

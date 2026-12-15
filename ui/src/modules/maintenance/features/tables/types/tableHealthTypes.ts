@@ -1,18 +1,12 @@
 import type {
 	HealthCheckId,
+	HealthCheckStatus,
 	HealthStatus,
 	ValueOf,
 } from "@/modules/maintenance/common/types"
 
-import {
-	HEALTH_CHECK_STATUS,
-	HEALTH_METRIC,
-	HISTORY_RANGE_DAYS,
-	SCORE_RULE,
-} from "../constants"
+import { HEALTH_METRIC, HISTORY_RANGE_DAYS, SCORE_RULE } from "../constants"
 import type { MaintenanceTabKey, RunType, TableConfigField } from "./tableTypes"
-
-export type HealthCheckStatus = ValueOf<typeof HEALTH_CHECK_STATUS>
 
 // Backend API Types
 export interface FusionHealthCheck {
@@ -159,6 +153,13 @@ export interface SuggestedRunConfig {
 	section: MaintenanceTabKey
 	// The schedule's table property, e.g. minor_cron.
 	schedule: TableConfigField
+}
+
+// A stretch of the chart's value axis drawn in its tier's colour behind the lines.
+export interface ChartBand {
+	from: number
+	to: number
+	tier: Extract<ChangeTone, "healthy" | "warning" | "critical">
 }
 
 // Colour of one part of a change note: a tier, a plain change, or nothing to notice.

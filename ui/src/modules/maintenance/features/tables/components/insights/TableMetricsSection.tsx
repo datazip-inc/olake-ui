@@ -2,9 +2,11 @@ import { ArrowClockwiseIcon } from "@phosphor-icons/react"
 import { Button } from "antd"
 import clsx from "clsx"
 
-import { HEALTH_STATUS_CONFIG } from "@/modules/maintenance/common/constants"
+import {
+	CHECK_STATUS_HEALTH,
+	HEALTH_STATUS_CONFIG,
+} from "@/modules/maintenance/common/constants"
 
-import { CHECK_STATUS_HEALTH } from "../../constants"
 import type { TableHealth } from "../../types"
 import { shortenSnapshotId } from "../../utils"
 

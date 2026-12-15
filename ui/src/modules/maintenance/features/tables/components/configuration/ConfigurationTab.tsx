@@ -5,7 +5,6 @@ import { useSearchParams } from "react-router"
 import { ErrorLogsModal } from "@/common/components/modals"
 
 import {
-	DEFAULT_TABLE_CONFIG_FORM,
 	MAINTENANCE_TAB,
 	MAINTENANCE_TAB_DESCRIPTION,
 	TABLE_CONFIG_FIELDS,
@@ -16,6 +15,7 @@ import type {
 	MaintenanceTabKey,
 	TableConfigField,
 	TableConfigFormModel,
+	TableConfigNextRuns,
 	TableRef,
 } from "../../types"
 import {
@@ -26,7 +26,6 @@ import {
 	getTableConfigFieldsToSave,
 	mapTableConfigFormToApiRequest,
 	mergeSavedConfigIntoForm,
-	type TableConfigNextRuns,
 } from "../../utils"
 import CleanupTabContent from "../modals/CleanupTabContent"
 import ConfigurationSuccessModal from "../modals/ConfigurationSuccessModal"
@@ -72,12 +71,11 @@ const ConfigurationTab: React.FC<Props> = ({ table }) => {
 			},
 			{ replace: true },
 		)
-	const [form, setForm] = useState<TableConfigFormModel>(
-		DEFAULT_TABLE_CONFIG_FORM,
-	)
+	// null until the saved config has been copied in, so the form never shows defaults as edits.
+	const [form, setForm] = useState<TableConfigFormModel | null>(null)
 	// The saved config the form was last measured against: a field that still equals it holds
-	// no edit. Set to the submitted form after a save, so the refetch replaces every field even
-	// when Fusion stores a value differently from how it was sent.
+	// no edit. Set to the submitted form while a save is on its way, so the refetch after it
+	// replaces every field even when Fusion stores a value differently from how it was sent.
 	const loadedRef = useRef<TableConfigFormModel | null>(null)
 	const [errorLogs, setErrorLogs] = useState<string[] | null>(null)
 	// Next runs of the saved schedules, shown once a save succeeds.
@@ -102,12 +100,14 @@ const ConfigurationTab: React.FC<Props> = ({ table }) => {
 		const loaded = loadedRef.current
 		loadedRef.current = next
 		setForm(current =>
-			loaded ? mergeSavedConfigIntoForm(current, loaded, next) : next,
+			loaded && current
+				? mergeSavedConfigIntoForm(current, loaded, next)
+				: next,
 		)
 	}, [savedOptimize, savedCleanup])
 
 	// Runs after the schedule's own effect has focused it, and only once the form is on show.
-	const isFormReady = !!savedOptimize && !!savedCleanup
+	const isFormReady = form !== null
 	useEffect(() => {
 		if (!focusedSchedule || !isFormReady) return
 		setSearchParams(
@@ -123,7 +123,7 @@ const ConfigurationTab: React.FC<Props> = ({ table }) => {
 	// Only while there is no config yet. A failed first load never gets here: the page shows its
 	// own error state for the same query. A failed background refetch keeps the form, which may
 	// hold edits.
-	if (!savedOptimize || !savedCleanup) {
+	if (!savedOptimize || !savedCleanup || !form) {
 		return (
 			<div className="flex h-56 items-center justify-center">
 				<Spin size="large" />
@@ -150,16 +150,23 @@ const ConfigurationTab: React.FC<Props> = ({ table }) => {
 	const configError = getTableConfigError(form, fieldsToSave)
 	const canSave = isDirty && !configError
 
+	// The save stays pending until the table's settings are read again, so the form already
+	// shows the saved config when it ends. A failed save puts the form's baseline back.
 	const handleSave = () => {
 		const submitted = form
+		const loadedBefore = loadedRef.current
+		loadedRef.current = submitted
 		saveConfig(mapTableConfigFormToApiRequest(submitted, fieldsToSave), {
 			onSuccess: result => {
 				if (result.success) {
-					loadedRef.current = submitted
 					setSavedRuns(getNextRunsAfterSave(submitted))
 					return
 				}
+				loadedRef.current = loadedBefore
 				setErrorLogs(getConfigResultLogs(result))
+			},
+			onError: () => {
+				loadedRef.current = loadedBefore
 			},
 		})
 	}
@@ -185,7 +192,7 @@ const ConfigurationTab: React.FC<Props> = ({ table }) => {
 						focusedSchedule={focusedSchedule}
 						toggleLabel="Compaction"
 						onChange={optimize =>
-							setForm(previous => ({ ...previous, optimize }))
+							setForm(previous => previous && { ...previous, optimize })
 						}
 					/>
 				) : (
@@ -195,7 +202,7 @@ const ConfigurationTab: React.FC<Props> = ({ table }) => {
 						errorField={configError?.field}
 						focusedSchedule={focusedSchedule}
 						onChange={cleanup =>
-							setForm(previous => ({ ...previous, cleanup }))
+							setForm(previous => previous && { ...previous, cleanup })
 						}
 					/>
 				)}

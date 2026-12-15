@@ -82,8 +82,8 @@ export const FILE_CONTENT_LABEL: Record<string, string> = {
 // The target size is the one Fusion itself falls back to, in bytes, so it is what the Files tab
 // labels files against for a table without a target size. It is not DEFAULT_TARGET_FILE_SIZE
 // (cronConstants, 512, in MB): that is the value the configuration form shows for such a table,
-// and writes when its compaction settings are saved or its maintenance is switched on. Once
-// written the table has its own target size and this default no longer applies.
+// and writes when its compaction settings are saved. Once written the table has its own target
+// size and this default no longer applies.
 export const FUSION_DEFAULT_TARGET_SIZE_BYTES = 128 * 1024 * 1024
 // Target size ÷ this ratio is the small file size. Named after Fusion's table property.
 export const DEFAULT_FRAGMENT_RATIO = 8

@@ -1,5 +1,6 @@
 import type {
 	HealthCheckId,
+	HealthCheckStatus,
 	HealthStatus,
 	ValueOf,
 } from "@/modules/maintenance/common/types"
@@ -16,7 +17,7 @@ import {
 	TABLE_SOURCE,
 } from "../constants"
 import type { FusionSchemaField } from "./tableDetailTypes"
-import type { FusionTableHealth, HealthCheckStatus } from "./tableHealthTypes"
+import type { FusionTableHealth } from "./tableHealthTypes"
 
 // Backend API Types
 export type RunStatus = ValueOf<typeof RUN_STATUS>
@@ -268,6 +269,8 @@ export interface TableConfigApiModel {
 export interface TableDetailsApiModel extends TableConfigApiModel {
 	// Table written by OLake ingestion.
 	olakeCreated: boolean
+	// Compaction or cleanup is on: the page's Active / Disabled label.
+	maintenanceActive: boolean
 	lastCommitTime: number
 }
 
@@ -337,6 +340,12 @@ export interface CancelRunRequest extends TableRef {
 export interface BulkUpdateTablesConfigRequest {
 	tables: TableRef[]
 	config: UpdateTableConfigApiRequest
+}
+
+// Upcoming runs of each half, earliest first, for the message after a save.
+export interface TableConfigNextRuns {
+	optimizeRuns?: string[]
+	cleanupRuns?: string[]
 }
 
 export interface UpdateTableConfigApiResponse {

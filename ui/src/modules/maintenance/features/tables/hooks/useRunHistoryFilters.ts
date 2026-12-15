@@ -7,8 +7,15 @@ import {
 	RUN_TYPE_FILTER,
 	RUN_TYPE_FILTER_PROCESS_TYPES,
 	RUNS_PAGE_SIZE,
+	RUNS_RANGE_DAYS,
+	TABLE_DETAIL_QUERY_PARAM,
 } from "../constants"
-import type { RunHistoryFilter, RunTypeFilter } from "../types"
+import type {
+	RunHistoryFilter,
+	RunTypeFilter,
+	TableRef,
+	TableRunsQuery,
+} from "../types"
 import { getPageParam } from "../utils"
 
 const TYPE_FILTER_VALUES = new Set<string>(Object.values(RUN_TYPE_FILTER))
@@ -42,16 +49,31 @@ const applyFilterToSearchParams = (
 }
 
 // Filters and page of the Runs tab, kept in the `status`, `type` and `page` query params: a
-// link can open a filtered page, and the view survives a reload or a trip to a run's logs.
-export const useRunHistoryFilters = () => {
+// link can open a filtered page, and the view survives a reload or a trip to a run's logs. A
+// `run` param opens one run instead (from the health chart or the table list).
+export const useRunHistoryFilters = (table: TableRef) => {
 	const [searchParams, setSearchParams] = useSearchParams()
 	const activeFilter = getStatusFilter(searchParams)
 	const activeTypeFilter = getTypeFilter(searchParams)
 	const currentPage = getPageParam(searchParams, RUN_HISTORY_QUERY_PARAM.PAGE)
 	const pageSize = RUNS_PAGE_SIZE
+	const openedRunId =
+		searchParams.get(TABLE_DETAIL_QUERY_PARAM.RUN) ?? undefined
 
-	const status = RUN_STATUS_FILTER_STATUSES[activeFilter]
-	const runType = RUN_TYPE_FILTER_PROCESS_TYPES[activeTypeFilter]
+	// The opened run is asked for by its id alone: no filters, first page.
+	const query: TableRunsQuery = {
+		catalog: table.catalog,
+		database: table.database,
+		tableName: table.name,
+		page: openedRunId ? 1 : currentPage,
+		pageSize,
+		status: openedRunId ? undefined : RUN_STATUS_FILTER_STATUSES[activeFilter],
+		runType: openedRunId
+			? undefined
+			: RUN_TYPE_FILTER_PROCESS_TYPES[activeTypeFilter],
+		days: RUNS_RANGE_DAYS,
+		processId: openedRunId,
+	}
 
 	// Replaces the history entry, so Back leaves the tab instead of undoing one click.
 	const setQueryParam = (key: string, value?: string) =>
@@ -84,14 +106,26 @@ export const useRunHistoryFilters = () => {
 			nextFilter === RUN_TYPE_FILTER.ALL ? undefined : nextFilter,
 		)
 
+	// Back to every run, under the filters and page the URL still has.
+	const showAllRuns = () =>
+		setSearchParams(
+			previous => {
+				const next = new URLSearchParams(previous)
+				next.delete(TABLE_DETAIL_QUERY_PARAM.RUN)
+				return next
+			},
+			{ replace: true },
+		)
+
 	return {
 		activeFilter,
 		activeTypeFilter,
 		currentPage,
 		setCurrentPage,
 		pageSize,
-		status,
-		runType,
+		openedRunId,
+		showAllRuns,
+		query,
 		handleFilterChange,
 		handleTypeFilterChange,
 	} as const

@@ -9,16 +9,13 @@ import clsx from "clsx"
 
 import { RelativeTime } from "@/common/components"
 import {
+	CHECK_STATUS_HEALTH,
+	HEALTH_CHECK_STATUS,
 	HEALTH_STATUS_CONFIG,
 	NO_VALUE,
 } from "@/modules/maintenance/common/constants"
 
-import {
-	CHECK_STATUS_HEALTH,
-	HEALTH_CHECK_STATUS,
-	HEALTH_SCORE_HELP,
-	SUGGESTED_RUN_CONFIG,
-} from "../../constants"
+import { HEALTH_SCORE_HELP, SUGGESTED_RUN_CONFIG } from "../../constants"
 import type {
 	HealthCheckRow,
 	MaintenanceTabKey,
@@ -61,6 +58,27 @@ const HelpTooltip: React.FC<{ lines: string[]; children: React.ReactNode }> = ({
 	</Tooltip>
 )
 
+// An info icon that opens its tooltip on hover and on keyboard focus.
+const InfoHint: React.FC<{ label: string; lines: string[]; size: number }> = ({
+	label,
+	lines,
+	size,
+}) => (
+	<HelpTooltip lines={lines}>
+		<span
+			tabIndex={0}
+			role="img"
+			aria-label={label}
+			className={clsx(
+				"flex shrink-0 cursor-help text-olake-text-tertiary",
+				HELP_TRIGGER_FOCUS_CLASS,
+			)}
+		>
+			<InfoIcon size={size} />
+		</span>
+	</HelpTooltip>
+)
+
 const CheckRow: React.FC<{ row: HealthCheckRow }> = ({ row }) => {
 	const isOk = row.status === HEALTH_CHECK_STATUS.OK
 	const Icon = isOk ? CheckCircleIcon : WarningIcon
@@ -79,19 +97,11 @@ const CheckRow: React.FC<{ row: HealthCheckRow }> = ({ row }) => {
 				</span>
 				{/* Fusion's sentence on where the check stands, kept in a tooltip. */}
 				{row.reason && (
-					<HelpTooltip lines={[row.reason]}>
-						<span
-							tabIndex={0}
-							role="img"
-							aria-label={`About ${row.title}`}
-							className={clsx(
-								"flex shrink-0 cursor-help text-olake-text-tertiary",
-								HELP_TRIGGER_FOCUS_CLASS,
-							)}
-						>
-							<InfoIcon size={16} />
-						</span>
-					</HelpTooltip>
+					<InfoHint
+						label={`About ${row.title}`}
+						lines={[row.reason]}
+						size={16}
+					/>
 				)}
 			</div>
 			<div className="flex shrink-0 flex-col items-end">
@@ -170,19 +180,11 @@ const HealthScoreCard: React.FC<Props> = ({
 							statusPill
 						)}
 						<span className="flex items-center gap-1 text-xs leading-5 text-olake-text-tertiary">
-							<HelpTooltip lines={HEALTH_SCORE_HELP}>
-								<span
-									tabIndex={0}
-									role="img"
-									aria-label="How the health score is worked out"
-									className={clsx(
-										"flex shrink-0 cursor-help text-olake-text-tertiary",
-										HELP_TRIGGER_FOCUS_CLASS,
-									)}
-								>
-									<InfoIcon size={14} />
-								</span>
-							</HelpTooltip>
+							<InfoHint
+								label="How the health score is worked out"
+								lines={HEALTH_SCORE_HELP}
+								size={14}
+							/>
 							<span>
 								{stillChecking ? (
 									"Still checking, this table is large"

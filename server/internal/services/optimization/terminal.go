@@ -11,8 +11,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"golang.org/x/sync/errgroup"
-
 	"github.com/datazip-inc/olake-ui/server/internal/constants"
 	"github.com/datazip-inc/olake-ui/server/internal/models/dto"
 	"github.com/datazip-inc/olake-ui/server/internal/utils"
@@ -148,37 +146,27 @@ func (s *Service) refreshTables(ctx context.Context, limit time.Duration, catalo
 	phaseCtx, cancelPhase := context.WithTimeout(ctx, limit)
 	defer cancelPhase()
 
-	// tables not refreshed because the phase ended: one warning for all of them, not one each
-	var skipped atomic.Int64
+	// tables whose refresh call ended, failed or not; the rest were cut off by the phase limit
+	var finished atomic.Int64
+	err := utils.ForEachConcurrently(phaseCtx, tables, tableRefreshWorkers, func(ctx context.Context, _ int, table string) error {
+		refreshCtx, cancel := context.WithTimeout(ctx, tableRefreshTimeout)
+		defer cancel()
 
-	var g errgroup.Group
-	g.SetLimit(tableRefreshWorkers)
-	for i, table := range tables {
-		if phaseCtx.Err() != nil {
-			skipped.Add(int64(len(tables) - i))
-			break
-		}
-		g.Go(func() error {
-			refreshCtx, cancel := context.WithTimeout(phaseCtx, tableRefreshTimeout)
-			defer cancel()
-
-			path := fmt.Sprintf(constants.OptPathTableRefresh, url.PathEscape(catalog), url.PathEscape(database), url.PathEscape(table))
-			if err := s.DoExec(refreshCtx, http.MethodPost, path, url.Values{}, nil); err != nil {
-				// the phase ended during the call, or before it: g.Go waits for a free worker
-				if phaseCtx.Err() != nil {
-					skipped.Add(1)
-					return nil
-				}
-				logger.Warnf("failed to refresh table %s.%s.%s after a config change: %s", catalog, database, table, err)
+		path := fmt.Sprintf(constants.OptPathTableRefresh, url.PathEscape(catalog), url.PathEscape(database), url.PathEscape(table))
+		if err := s.DoExec(refreshCtx, http.MethodPost, path, url.Values{}, nil); err != nil {
+			if ctx.Err() != nil {
+				return nil // the phase ended during the call: counted with the skipped tables
 			}
-			return nil
-		})
-	}
-	_ = g.Wait()
+			logger.Warnf("failed to refresh table %s.%s.%s after a config change: %s", catalog, database, table, err)
+		}
+		finished.Add(1)
+		return nil
+	})
 
-	if n := skipped.Load(); n > 0 {
+	// one warning for all the skipped tables, not one each
+	if skipped := len(tables) - int(finished.Load()); err != nil && skipped > 0 {
 		logger.Warnf("stopped the refresh of tables in %s.%s after a config change (%s): %d of %d tables not refreshed, Fusion's periodic refresh picks them up",
-			catalog, database, context.Cause(phaseCtx), n, len(tables))
+			catalog, database, context.Cause(phaseCtx), skipped, len(tables))
 	}
 }
 
@@ -191,13 +179,16 @@ func (s *Service) pollForCompletion(ctx context.Context, sessionID string) (*dto
 	for {
 		select {
 		case <-timeoutCtx.Done():
+			if err := ctx.Err(); err != nil {
+				return nil, fmt.Errorf("stopped waiting for SQL execution to complete: %w", err)
+			}
 			return nil, fmt.Errorf("timeout waiting for SQL execution to complete")
 		case <-time.After(1 * time.Second):
 			var logInfo dto.LogInfo
 			if err := s.DoInto(timeoutCtx, http.MethodGet, path, url.Values{}, nil, &logInfo); err != nil {
-				// the limit was reached during this request: same answer as when it is reached between two
+				// the wait ended during this request: the Done case above gives the reason
 				if timeoutCtx.Err() != nil {
-					return nil, fmt.Errorf("timeout waiting for SQL execution to complete")
+					continue
 				}
 				return nil, fmt.Errorf("failed to get logs for session %s: %w", sessionID, err)
 			}

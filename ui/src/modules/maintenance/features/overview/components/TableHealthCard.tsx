@@ -15,33 +15,30 @@ type Props = {
 	onSelectStatus: (status: HealthStatus) => void
 }
 
-// Tiers left to right, worst first. A tier with tables in it is tinted and coloured.
+// Tiers left to right, worst first. A tier with tables in it is tinted and coloured: the count in
+// the tier's colour, the label in its darker text shade.
 const TIERS: Array<{
 	status: HealthStatus
 	count: (summary: OverviewSummary) => number
 	activeTileClass: string
-	activeCountClass: string
 	activeLabelClass: string
 }> = [
 	{
 		status: HEALTH_STATUS.CRITICAL,
 		count: summary => summary.critical,
 		activeTileClass: "bg-olake-error-bg/50",
-		activeCountClass: "text-olake-error",
-		activeLabelClass: "text-danger-dark",
+		activeLabelClass: "text-olake-error-text",
 	},
 	{
 		status: HEALTH_STATUS.WARNING,
 		count: summary => summary.warning,
 		activeTileClass: "bg-olake-warning/[0.07]",
-		activeCountClass: "text-olake-warning",
-		activeLabelClass: "text-olake-warning",
+		activeLabelClass: "text-olake-warning-text",
 	},
 	{
 		status: HEALTH_STATUS.HEALTHY,
 		count: summary => summary.healthy,
 		activeTileClass: "bg-olake-success-bg/50",
-		activeCountClass: "text-olake-success",
 		activeLabelClass: "text-olake-success-text",
 	},
 ]
@@ -79,7 +76,7 @@ const TableHealthCard: React.FC<Props> = ({ summary, onSelectStatus }) => (
 						<span
 							className={clsx(
 								"text-[32px] font-medium leading-10",
-								active ? tier.activeCountClass : "text-olake-text",
+								active ? config.textClass : "text-olake-text",
 							)}
 						>
 							{count.toLocaleString("en-US")}

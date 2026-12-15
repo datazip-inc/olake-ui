@@ -1,10 +1,10 @@
 import { useNow } from "@/common/hooks"
 
-import { UPCOMING_RUN_SCHEDULES } from "../../constants"
+import { OPTIMIZE_SCHEDULES } from "../../constants"
 import type { OptimizeConfigFormModel } from "../../types"
 import {
+	formatRunTime,
 	formatTimeUntil,
-	formatUtcDayTime,
 	getCronConfigLabel,
 	getNextRunTime,
 } from "../../utils"
@@ -32,7 +32,7 @@ const UpcomingRunsCard: React.FC<Props> = ({ config }) => {
 				</span>
 			</div>
 
-			{UPCOMING_RUN_SCHEDULES.map(schedule => {
+			{OPTIMIZE_SCHEDULES.map(schedule => {
 				const cron = config[schedule.key]
 				const nextRun = config.optimizationEnabled ? getNextRunTime(cron) : null
 				return (
@@ -42,7 +42,7 @@ const UpcomingRunsCard: React.FC<Props> = ({ config }) => {
 					>
 						<div className="flex min-w-0 flex-col">
 							<span className="text-sm leading-[22px] text-olake-text">
-								{schedule.label}
+								{schedule.title}
 							</span>
 							<span className="truncate text-xs leading-5 text-olake-text-tertiary">
 								{getCronConfigLabel(cron)}
@@ -55,7 +55,7 @@ const UpcomingRunsCard: React.FC<Props> = ({ config }) => {
 						) : (
 							<div className="flex shrink-0 flex-col items-end">
 								<span className="text-sm leading-[22px] text-olake-text">
-									{formatUtcDayTime(nextRun)}
+									{formatRunTime(nextRun)}
 								</span>
 								<span className="text-xs leading-5 text-olake-text-tertiary">
 									{formatTimeUntil(nextRun, now)}

@@ -1,6 +1,6 @@
 import type { TagColor } from "@/common/components"
 
-import type { HealthStatus } from "../types"
+import type { HealthCheckStatus, HealthStatus } from "../types"
 
 export const HEALTH_STATUS = {
 	HEALTHY: "HEALTHY",
@@ -59,4 +59,19 @@ export const HEALTH_STATUS_CONFIG: Record<
 		bgClass: "bg-olake-surface-muted",
 		dotClass: "bg-olake-text-disabled",
 	},
+}
+
+// Status of one health check against its limits.
+export const HEALTH_CHECK_STATUS = {
+	OK: "OK",
+	WARNING: "WARNING",
+	CRITICAL: "CRITICAL",
+} as const
+
+// The table tier each check status reads as, so a check takes its name and colours from
+// HEALTH_STATUS_CONFIG ("Healthy", not "OK").
+export const CHECK_STATUS_HEALTH: Record<HealthCheckStatus, HealthStatus> = {
+	[HEALTH_CHECK_STATUS.OK]: HEALTH_STATUS.HEALTHY,
+	[HEALTH_CHECK_STATUS.WARNING]: HEALTH_STATUS.WARNING,
+	[HEALTH_CHECK_STATUS.CRITICAL]: HEALTH_STATUS.CRITICAL,
 }

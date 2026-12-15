@@ -60,9 +60,10 @@ export const mapTriggerIntervalToCronConfigOption = (
 	}
 }
 
-// "Fri, 06 Nov 2026 10:42 GMT": UTC, seconds dropped.
-const formatRunTime = (run: Date) =>
-	run.toUTCString().replace(/:\d{2} GMT$/, " GMT")
+// When a scheduled run starts, as every next-run list shows it: "Fri, 06 Nov 2026 10:42 GMT"
+// (UTC, seconds dropped).
+export const formatRunTime = (run: Date | number): string =>
+	new Date(run).toUTCString().replace(/:\d{2} GMT$/, " GMT")
 
 // Next `count` fire times of one expression; empty for "never" or an invalid expression.
 const getUpcomingRunDates = (cron: string, count: number): Date[] => {

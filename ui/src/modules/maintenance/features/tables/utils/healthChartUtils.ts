@@ -1,5 +1,6 @@
 import { HEALTH_METRIC_CONFIG, SCORE_RULE } from "../constants"
 import type {
+	ChartBand,
 	FusionHistoryPoint,
 	HealthLimits,
 	HealthMetric,
@@ -19,13 +20,6 @@ interface ChartSeries {
 interface ChartThreshold {
 	value: number
 	label: string
-}
-
-// A stretch of the value axis drawn in its tier's colour behind the lines.
-export interface ChartBand {
-	from: number
-	to: number
-	tier: "healthy" | "warning" | "critical"
 }
 
 interface ChartAxisTick {

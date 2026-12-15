@@ -107,8 +107,10 @@ func TestRefreshTables(t *testing.T) {
 
 	t.Run("refreshes every table", func(t *testing.T) {
 		var calls atomic.Int64
-		s := newTestService(t, func(w http.ResponseWriter, _ *http.Request) {
+		s := newTestService(t, func(w http.ResponseWriter, r *http.Request) {
 			calls.Add(1)
+			assert.Equal(t, http.MethodPost, r.Method)
+			assert.Regexp(t, `^/api/ams/v1/tables/catalogs/lake/dbs/sales/tables/table_\d/refresh$`, r.URL.EscapedPath())
 			_, _ = w.Write([]byte(`{"code":200,"message":"success"}`))
 		})
 

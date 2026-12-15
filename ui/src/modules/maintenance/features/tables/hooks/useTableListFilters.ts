@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from "react"
 import { useSearchParams } from "react-router"
 
+import { TABLE_LIST_QUERY_PARAM } from "@/modules/maintenance/common/constants"
 import type { HealthStatus } from "@/modules/maintenance/common/types"
 
 import {
 	DEFAULT_TABLE_SORT,
 	PAGE_SIZE,
 	SORT_ORDER,
-	TABLE_LIST_QUERY_PARAM,
 	TABLE_LIST_SEARCH_SESSION_KEY,
 	TABLE_SORT_KEY,
 	TABLE_SOURCE,

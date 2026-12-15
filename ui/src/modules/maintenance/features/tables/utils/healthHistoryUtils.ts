@@ -1,6 +1,8 @@
 import { toSentenceCase } from "@/common/utils"
 import {
+	CHECK_STATUS_HEALTH,
 	HEALTH_CHECK,
+	HEALTH_CHECK_STATUS,
 	HEALTH_SCORE_CRITICAL_BELOW,
 	HEALTH_SCORE_WARNING_BELOW,
 	HEALTH_STATUS,
@@ -8,14 +10,15 @@ import {
 } from "@/modules/maintenance/common/constants"
 import type {
 	HealthCheckId,
+	HealthCheckStatus,
 	HealthStatus,
 } from "@/modules/maintenance/common/types"
 import { formatBytes } from "@/modules/maintenance/common/utils"
 
 import {
-	CHECK_STATUS_HEALTH,
 	HEALTH_CHECK_LABEL,
-	HEALTH_CHECK_STATUS,
+	HEALTH_METRIC,
+	HEALTH_METRIC_CONFIG,
 	RUN_TYPE,
 	SCORE_RULE,
 	SNAPSHOT_PRODUCER_LABEL,
@@ -26,12 +29,11 @@ import type {
 	FusionHealthLimits,
 	FusionHistoryPoint,
 	GetHealthHistoryApiResponse,
-	HealthCheckStatus,
 	HealthHistory,
 	HealthLimits,
 	HistoryChangeCard,
 } from "../types"
-import { formatCount, formatRatio } from "./formatUtils"
+import { formatCount, formatPercentNumber, formatRatio } from "./formatUtils"
 import { getRunTypeLabel } from "./runUtils"
 
 const NO_LIMITS: FusionHealthLimits = {
@@ -198,13 +200,19 @@ const formatSignedDelta = (
 	format: (value: number) => string,
 ): string => `${delta < 0 ? "−" : "+"}${format(Math.abs(delta))}`
 
-// Signed difference in percentage points: "−4.6 pp". The decimals follow the rounded value, so
-// 9.96 reads "10 pp", not "10.0 pp".
+// Signed difference in percentage points: "−4.6 pp".
 const formatPointsDelta = (before: number, after: number): string =>
 	formatSignedDelta(
 		(after - before) * 100,
-		points => `${points.toFixed(Number(points.toFixed(1)) < 10 ? 1 : 0)} pp`,
+		points => `${formatPercentNumber(points)} pp`,
 	)
+
+// A check's value in its own unit: snapshot buildup counts old snapshots, every other check is
+// a share.
+const formatCheckValue = (check: HealthCheckId, value: number): string =>
+	check === HEALTH_CHECK.SNAPSHOT_BUILDUP
+		? formatCount(value)
+		: formatRatio(value)
 
 // A plain change in blue ("−90", "−1.2 GB"), or a grey "No change".
 const buildDeltaNote = (
@@ -246,7 +254,10 @@ const buildCheckChangeCard = (
 	}
 }
 
-const buildRatioChangeCard = (
+// One check's card from two points. The change is a test of the numbers, not of the texts: from
+// 10% up a share prints no decimals, so 45.5% and 46.4% both read "46%", and a move under 0.05
+// points shows in no decimal. Snapshot buildup changes by a signed count.
+const buildPointCheckChangeCard = (
 	check: HealthCheckId,
 	label: string,
 	before: FusionHistoryPoint,
@@ -255,38 +266,21 @@ const buildRatioChangeCard = (
 ): HistoryChangeCard => {
 	const beforeValue = getPointCheckValue(before, check)
 	const afterValue = getPointCheckValue(after, check)
+	const change =
+		check === HEALTH_CHECK.SNAPSHOT_BUILDUP
+			? afterValue === beforeValue
+				? null
+				: formatSignedDelta(afterValue - beforeValue, formatCount)
+			: Math.abs(afterValue - beforeValue) * 100 < 0.05
+				? null
+				: formatPointsDelta(beforeValue, afterValue)
 	return buildCheckChangeCard(
 		label,
 		beforeValue,
 		afterValue,
 		limits[check],
-		formatRatio,
-		// Unchanged is a test of the numbers, not of the texts: from 10% up a ratio prints no
-		// decimals, so 45.5% and 46.4% both read "46%". A move under 0.05 points shows in no decimal.
-		Math.abs(afterValue - beforeValue) * 100 < 0.05
-			? null
-			: formatPointsDelta(beforeValue, afterValue),
-	)
-}
-
-// Snapshot buildup is a count of old snapshots, not a ratio, so its change is a signed count.
-const buildSnapshotBuildupChangeCard = (
-	before: FusionHistoryPoint,
-	after: FusionHistoryPoint,
-	limits: HealthLimits,
-): HistoryChangeCard => {
-	const check = HEALTH_CHECK.SNAPSHOT_BUILDUP
-	const beforeValue = getPointCheckValue(before, check)
-	const afterValue = getPointCheckValue(after, check)
-	return buildCheckChangeCard(
-		HEALTH_CHECK_LABEL[check],
-		beforeValue,
-		afterValue,
-		limits[check],
-		formatCount,
-		afterValue === beforeValue
-			? null
-			: formatSignedDelta(afterValue - beforeValue, formatCount),
+		value => formatCheckValue(check, value),
+		change,
 	)
 }
 
@@ -315,11 +309,11 @@ export const buildHistoryChangeCards = (
 	limits: HealthLimits,
 ): HistoryChangeCard[] => {
 	const scoreDelta = after.score - before.score
-	const ratioCard = (check: HealthCheckId, label = HEALTH_CHECK_LABEL[check]) =>
-		buildRatioChangeCard(check, label, before, after, limits)
+	const checkCard = (check: HealthCheckId, label = HEALTH_CHECK_LABEL[check]) =>
+		buildPointCheckChangeCard(check, label, before, after, limits)
 	const cards: HistoryChangeCard[] = [
 		{
-			label: "Health score",
+			label: HEALTH_METRIC_CONFIG[HEALTH_METRIC.SCORE].label,
 			before: scoreDelta === 0 ? undefined : String(before.score),
 			after: String(after.score),
 			note: buildTierNote(
@@ -328,18 +322,17 @@ export const buildHistoryChangeCards = (
 				scoreDelta === 0 ? "no change" : formatSignedDelta(scoreDelta, String),
 			),
 		},
-		ratioCard(HEALTH_CHECK.SMALL_FILES),
-		ratioCard(HEALTH_CHECK.MEDIUM_FILES),
-		ratioCard(
+		checkCard(HEALTH_CHECK.SMALL_FILES),
+		checkCard(HEALTH_CHECK.MEDIUM_FILES),
+		checkCard(
 			HEALTH_CHECK.EQUALITY_DELETES,
 			`${HEALTH_CHECK_LABEL[HEALTH_CHECK.EQUALITY_DELETES]} (rows)`,
 		),
-		ratioCard(
+		checkCard(
 			HEALTH_CHECK.POSITION_DELETES,
 			`${HEALTH_CHECK_LABEL[HEALTH_CHECK.POSITION_DELETES]} (rows)`,
 		),
-		// Counted in the State, so shown with the checks that explain it.
-		buildSnapshotBuildupChangeCard(before, after, limits),
+		checkCard(HEALTH_CHECK.SNAPSHOT_BUILDUP),
 	]
 	const run = after.run
 	if (!run) return cards
@@ -367,34 +360,34 @@ export const buildHistoryChangeCards = (
 	]
 }
 
+// Checks a point's tooltip lists, in order; the delete checks are shares of rows.
+const POINT_ROW_CHECKS: HealthCheckId[] = [
+	HEALTH_CHECK.SMALL_FILES,
+	HEALTH_CHECK.MEDIUM_FILES,
+	HEALTH_CHECK.EQUALITY_DELETES,
+	HEALTH_CHECK.POSITION_DELETES,
+	HEALTH_CHECK.SNAPSHOT_BUILDUP,
+]
+const ROW_SHARE_CHECKS = new Set<HealthCheckId>([
+	HEALTH_CHECK.EQUALITY_DELETES,
+	HEALTH_CHECK.POSITION_DELETES,
+])
+
 // Tooltip rows of one history point, in the order the chart lists them.
 export const getHistoryPointRows = (
 	point: FusionHistoryPoint,
 ): Array<{ label: string; value: string }> => [
-	{ label: "Health score", value: String(point.score) },
 	{
-		label: HEALTH_CHECK_LABEL[HEALTH_CHECK.SMALL_FILES],
-		value: formatRatio(getPointCheckValue(point, HEALTH_CHECK.SMALL_FILES)),
+		label: HEALTH_METRIC_CONFIG[HEALTH_METRIC.SCORE].label,
+		value: String(point.score),
 	},
-	{
-		label: HEALTH_CHECK_LABEL[HEALTH_CHECK.MEDIUM_FILES],
-		value: formatRatio(getPointCheckValue(point, HEALTH_CHECK.MEDIUM_FILES)),
-	},
-	{
-		label: HEALTH_CHECK_LABEL[HEALTH_CHECK.EQUALITY_DELETES],
-		value: `${formatRatio(getPointCheckValue(point, HEALTH_CHECK.EQUALITY_DELETES))} of rows`,
-	},
-	{
-		label: HEALTH_CHECK_LABEL[HEALTH_CHECK.POSITION_DELETES],
-		value: `${formatRatio(getPointCheckValue(point, HEALTH_CHECK.POSITION_DELETES))} of rows`,
-	},
-	// A count of old snapshots, not a ratio.
-	{
-		label: HEALTH_CHECK_LABEL[HEALTH_CHECK.SNAPSHOT_BUILDUP],
-		value: formatCount(
-			getPointCheckValue(point, HEALTH_CHECK.SNAPSHOT_BUILDUP),
-		),
-	},
+	...POINT_ROW_CHECKS.map(check => {
+		const value = formatCheckValue(check, getPointCheckValue(point, check))
+		return {
+			label: HEALTH_CHECK_LABEL[check],
+			value: ROW_SHARE_CHECKS.has(check) ? `${value} of rows` : value,
+		}
+	}),
 	{ label: "Operation", value: point.operation },
 	{
 		label: "Committed by",

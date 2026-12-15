@@ -25,6 +25,7 @@ import type {
 	TableConfigApiModel,
 	TableConfigField,
 	TableConfigFormModel,
+	TableConfigNextRuns,
 	TableDetailsApiModel,
 	TableDetailsApiResponse,
 	TableDetailsViewModel,
@@ -104,10 +105,12 @@ export const mapTableDetailsResponseToTableDetailsApiModel = (
 	const targetFileSizeBytes = parseOptionalInt(
 		properties[TARGET_FILE_SIZE_PROPERTY_KEY],
 	)
+	const enabledForOptimization =
+		properties[OPTIMIZATION_ENABLED_PROPERTY_KEY] === "true"
+	const snapshotExpiryEnabled = isSnapshotExpiryEnabled(properties)
 
 	return {
-		enabledForOptimization:
-			properties[OPTIMIZATION_ENABLED_PROPERTY_KEY] === "true",
+		enabledForOptimization,
 		minorTriggerInterval: properties[MINOR_CRON_PROPERTY_KEY],
 		majorTriggerInterval: properties[MAJOR_CRON_PROPERTY_KEY],
 		fullTriggerInterval: properties[FULL_CRON_PROPERTY_KEY],
@@ -120,13 +123,14 @@ export const mapTableDetailsResponseToTableDetailsApiModel = (
 			MAJOR_CRON_PROPERTY_KEY,
 			FULL_CRON_PROPERTY_KEY,
 		].some(key => key in properties),
-		snapshotExpiryEnabled: isSnapshotExpiryEnabled(properties),
+		snapshotExpiryEnabled,
 		snapshotExpiryCron: properties[SNAPSHOT_EXPIRE_CRON_PROPERTY_KEY],
 		snapshotKeepDuration: properties[SNAPSHOT_KEEP_DURATION_PROPERTY_KEY],
 		snapshotKeepMinCount: parseOptionalInt(
 			properties[SNAPSHOT_KEEP_MIN_COUNT_PROPERTY_KEY],
 		),
 		olakeCreated: OLAKE_CREATED_PROPERTY_KEY in properties,
+		maintenanceActive: enabledForOptimization || snapshotExpiryEnabled,
 		lastCommitTime: baseMetrics.lastCommitTime ?? 0,
 	}
 }
@@ -270,12 +274,6 @@ export const mergeSavedConfigIntoForm = (
 export const getConfigResultLogs = (
 	result: UpdateTableConfigApiResponse,
 ): string[] => result.logs ?? (result.message ? [result.message] : [])
-
-// Upcoming runs of each half, earliest first, for the message after a save.
-export type TableConfigNextRuns = {
-	optimizeRuns?: string[]
-	cleanupRuns?: string[]
-}
 
 // Upcoming runs of one half for the fields a save wrote: none when its switch was written as
 // off, undefined when none of its schedules was written.

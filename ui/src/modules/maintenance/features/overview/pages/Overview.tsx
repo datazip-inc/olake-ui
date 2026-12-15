@@ -3,12 +3,17 @@ import { useEffect } from "react"
 import { useNavigate, useSearchParams } from "react-router"
 
 import { PageErrorState, RelativeTime } from "@/common/components"
-import { HEALTH_STATUS } from "@/modules/maintenance/common/constants"
+import { TableEmptyState } from "@/modules/maintenance/common/components"
+import {
+	HEALTH_STATUS,
+	TABLE_LIST_QUERY_PARAM,
+} from "@/modules/maintenance/common/constants"
 import type { HealthStatus } from "@/modules/maintenance/common/types"
+import {
+	getTableDetailPath,
+	getTableListPath,
+} from "@/modules/maintenance/common/utils"
 import { useCatalogs } from "@/modules/maintenance/features/catalogs/hooks"
-import { TableEmptyState } from "@/modules/maintenance/features/tables/components"
-import { TABLE_LIST_QUERY_PARAM } from "@/modules/maintenance/features/tables/constants"
-import { getTableDetailPath } from "@/modules/maintenance/features/tables/utils"
 
 import {
 	ActionRequiredCard,
@@ -74,13 +79,14 @@ const Overview: React.FC = () => {
 
 	// Opens the Tables page filtered to the given tiers and to the catalog picked here.
 	const openTables = (statuses: HealthStatus[]) => {
-		const params = new URLSearchParams({
-			[TABLE_LIST_QUERY_PARAM.STATUS]: statuses.join(","),
-		})
-		if (selectedCatalog) {
-			params.set(TABLE_LIST_QUERY_PARAM.CATALOG, selectedCatalog)
-		}
-		navigate(`/maintenance/tables?${params.toString()}`)
+		navigate(
+			getTableListPath({
+				[TABLE_LIST_QUERY_PARAM.STATUS]: statuses.join(","),
+				...(selectedCatalog && {
+					[TABLE_LIST_QUERY_PARAM.CATALOG]: selectedCatalog,
+				}),
+			}),
+		)
 	}
 
 	if (isCatalogsError || isSummaryError) {

@@ -18,11 +18,11 @@ import {
 } from "@/common/components"
 import type { ColumnDef } from "@/common/components"
 import { usePaginatedSearch } from "@/common/hooks"
+import { getOverviewPath } from "@/modules/maintenance/common/utils"
 
 import { CatalogModal } from "../components"
 import { useCatalogs, useDeleteCatalog } from "../hooks"
 import type { Catalog } from "../types"
-import { getCatalogOverviewPath } from "../utils"
 
 const catalogSearchFn = (row: Catalog, term: string): boolean =>
 	row.name.toLowerCase().includes(term)
@@ -114,7 +114,7 @@ const Catalogs: React.FC = () => {
 				<div className="flex min-w-0 items-center gap-2">
 					{/* A real link: keyboard, Cmd/middle-click and copy-link work; the row's own click is skipped. */}
 					<Link
-						to={getCatalogOverviewPath(row.name)}
+						to={getOverviewPath(row.name)}
 						onClick={event => event.stopPropagation()}
 						className="min-w-0 text-olake-text hover:text-olake-primary"
 					>
@@ -202,7 +202,7 @@ const Catalogs: React.FC = () => {
 						rows={paginatedRows}
 						rowKey={row => row.id}
 						// A row opens the Overview for its catalog.
-						onRowClick={row => navigate(getCatalogOverviewPath(row.name))}
+						onRowClick={row => navigate(getOverviewPath(row.name))}
 						loading={isLoading}
 						pagination={
 							totalPages > 1

@@ -24,7 +24,7 @@ export const useTableHealthRefresh = (
 	// table never checked); undefined when no check is awaited.
 	const [awaitedSince, setAwaitedSince] = useState<number | null>()
 	const isAwaiting = awaitedSince !== undefined
-	const { data: health, isPending } = useTableHealth(
+	const { data: health } = useTableHealth(
 		catalog,
 		database,
 		tableName,
@@ -59,7 +59,6 @@ export const useTableHealthRefresh = (
 
 	return {
 		health,
-		isPending,
 		isRefreshing,
 		stillChecking: isAwaiting && !hasLanded,
 		refresh: () =>

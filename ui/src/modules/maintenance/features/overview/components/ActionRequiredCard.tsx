@@ -7,19 +7,18 @@ import { Button, Spin, Tag as StatusTag } from "antd"
 import clsx from "clsx"
 
 import { Tag, TruncatedText } from "@/common/components"
-import { HEALTH_STATUS_CONFIG } from "@/modules/maintenance/common/constants"
+import {
+	CHECK_STATUS_HEALTH,
+	HEALTH_STATUS_CONFIG,
+} from "@/modules/maintenance/common/constants"
 import {
 	formatHealthScore,
 	pluralize,
 } from "@/modules/maintenance/common/utils"
-import { CHECK_STATUS_HEALTH } from "@/modules/maintenance/features/tables/constants"
 import { useActionRequiredTables } from "@/modules/maintenance/features/tables/hooks"
-import type {
-	HealthCheckStatus,
-	Table,
-} from "@/modules/maintenance/features/tables/types"
+import type { Table } from "@/modules/maintenance/features/tables/types"
 
-import { HEALTH_PROBLEM_LABEL } from "../constants"
+import { getProblemTags } from "../utils"
 
 type Props = {
 	catalogs: string[]
@@ -42,13 +41,7 @@ const ActionRequiredRow: React.FC<{
 	table: Table
 	onViewTable: (table: Table) => void
 }> = ({ table, onViewTable }) => {
-	// Small and medium files read as one "Small file" tag. Fusion lists problems worst first, so
-	// the first problem of a tag carries its worse status.
-	const problems = new Map<string, HealthCheckStatus>()
-	for (const problem of table.problems) {
-		const label = HEALTH_PROBLEM_LABEL[problem.check]
-		if (!problems.has(label)) problems.set(label, problem.status)
-	}
+	const problems = getProblemTags(table.problems)
 	const status = HEALTH_STATUS_CONFIG[table.healthStatus]
 
 	return (
@@ -86,7 +79,7 @@ const ActionRequiredRow: React.FC<{
 			</div>
 
 			<div className="flex flex-wrap items-center gap-2">
-				{[...problems].map(([label, problemStatus]) => (
+				{problems.map(({ label, status: problemStatus }) => (
 					<StatusTag
 						key={label}
 						color={

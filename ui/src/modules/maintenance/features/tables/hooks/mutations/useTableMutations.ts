@@ -24,7 +24,8 @@ import {
 // the refetched lists already show the new state, and the refresh can add a point to the
 // table's health history, so that is refetched too. Files and snapshots do not change.
 // The promise settles when the lists, the details and the Overview have landed; the history is
-// a large payload that no spinner waits for.
+// a large payload that no spinner waits for. The save hooks return it, so a save stays pending
+// until the page shows what was saved.
 const useInvalidateAfterConfigWrite = () => {
 	const queryClient = useQueryClient()
 	return (tables: TableRef[]) => {
@@ -50,9 +51,7 @@ export const useBulkUpdateTablesConfig = () => {
 	const invalidateAfterConfigWrite = useInvalidateAfterConfigWrite()
 
 	return useMutation({
-		onSuccess: (_data, { tables }) => {
-			void invalidateAfterConfigWrite(tables)
-		},
+		onSuccess: (_data, { tables }) => invalidateAfterConfigWrite(tables),
 		mutationFn: async ({
 			tables,
 			config,
@@ -81,9 +80,11 @@ export const useUpdateTableConfig = (
 	const invalidateAfterConfigWrite = useInvalidateAfterConfigWrite()
 
 	return useMutation({
-		onSuccess: () => {
-			void invalidateAfterConfigWrite([{ catalog, database, name: tableName }])
-		},
+		// A failed save wrote nothing, so there is nothing to read again.
+		onSuccess: result =>
+			result.success
+				? invalidateAfterConfigWrite([{ catalog, database, name: tableName }])
+				: undefined,
 		mutationFn: (payload: UpdateTableConfigApiRequest) =>
 			tableService.updateTableConfig(catalog, database, tableName, payload),
 	})
@@ -92,7 +93,7 @@ export const useUpdateTableConfig = (
 export const useCancelTableRun = () => {
 	const queryClient = useQueryClient()
 
-	return useMutation({
+	const mutation = useMutation({
 		// Returned, so the mutation stays pending until the runs are read again: the run's Cancel
 		// stays disabled until the row shows its new state, and cannot be sent a second time.
 		onSuccess: (_data, { catalog, database, name }) =>
@@ -105,6 +106,11 @@ export const useCancelTableRun = () => {
 		mutationFn: ({ catalog, database, name, runId }: CancelRunRequest) =>
 			tableService.cancelTableRun(catalog, database, name, runId),
 	})
+	// The run whose cancel is on its way, so its row can show that.
+	const cancellingRunId = mutation.isPending
+		? mutation.variables?.runId
+		: undefined
+	return { ...mutation, cancellingRunId }
 }
 
 // Refreshes the table now. Fusion answers with the table's /details, which replaces the cached

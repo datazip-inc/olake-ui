@@ -122,20 +122,6 @@ export const DEFAULT_TABLE_SORT: { sort: TableSortKey; order: SortOrder } = {
 	order: SORT_ORDER.ASC,
 }
 
-// Query params the Tables page keeps in the URL, so the Overview can link to a
-// filtered list and filters survive a reload.
-export const TABLE_LIST_QUERY_PARAM = {
-	SEARCH: "search",
-	CATALOG: "catalog",
-	DATABASE: "database",
-	STATUS: "status",
-	OPTIMIZATION: "optimization",
-	SOURCE: "source",
-	SORT: "sort",
-	ORDER: "order",
-	PAGE: "page",
-} as const
-
 // The Tables list's last query string, so a table page's Back link returns to that view.
 export const TABLE_LIST_SEARCH_SESSION_KEY = "maintenance_tables_list_search"
 

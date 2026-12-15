@@ -3,8 +3,13 @@ import { Tabs } from "antd"
 import { useState } from "react"
 import { Link, useParams, useSearchParams } from "react-router"
 
-import { PageErrorState, Tag, TruncatedText } from "@/common/components"
-import { getRelativeTimeString } from "@/common/utils"
+import {
+	PageErrorState,
+	RelativeTime,
+	Tag,
+	TruncatedText,
+} from "@/common/components"
+import { getTableListPath } from "@/modules/maintenance/common/utils"
 
 import {
 	ConfigurationTab,
@@ -60,16 +65,11 @@ const TableDetail: React.FC = () => {
 		isError,
 		refetch,
 	} = useTableDetails(table.catalog, table.database, table.name)
-	// Active when compaction or cleanup is on; both are changed on the Configuration tab.
-	const maintenanceActive =
-		!!details &&
-		(details.enabledForOptimization || details.snapshotExpiryEnabled)
 
 	// Back returns to the Tables list as it was last shown: its filters, sort and page.
-	const listSearch = sessionStorage.getItem(TABLE_LIST_SEARCH_SESSION_KEY)
-	const listPath = listSearch
-		? `/maintenance/tables?${listSearch}`
-		: "/maintenance/tables"
+	const listPath = getTableListPath(
+		sessionStorage.getItem(TABLE_LIST_SEARCH_SESSION_KEY) ?? undefined,
+	)
 
 	// Opens a tab with only the params it is given; each tab's own params start clean.
 	const openTab = (tab: TableDetailTabKey, params?: Record<string, string>) =>
@@ -139,13 +139,14 @@ const TableDetail: React.FC = () => {
 					</div>
 					{!!details?.lastCommitTime && (
 						<span className="shrink-0 text-xs leading-5 text-olake-text-tertiary">
-							Latest snapshot {getRelativeTimeString(details.lastCommitTime)}
+							Latest snapshot{" "}
+							<RelativeTime timestamp={details.lastCommitTime} />
 						</span>
 					)}
 				</div>
 				{details && (
 					<MaintenanceStatusLabel
-						active={maintenanceActive}
+						active={details.maintenanceActive}
 						className="h-11 gap-2 justify-self-end rounded-lg px-4 text-sm leading-[22px]"
 					/>
 				)}

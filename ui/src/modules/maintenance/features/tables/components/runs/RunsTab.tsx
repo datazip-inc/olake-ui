@@ -5,6 +5,7 @@ import { useEffect, useState } from "react"
 import { useNavigate, useSearchParams } from "react-router"
 
 import { DataTable, PageErrorState } from "@/common/components"
+import { getRunLogsPath } from "@/modules/maintenance/common/utils"
 
 import RunExpandedRow from "./RunExpandedRow"
 import {
@@ -17,11 +18,12 @@ import {
 } from "../../constants"
 import {
 	useCancelTableRun,
+	usePageClamp,
 	useRunHistoryFilters,
 	useTableRuns,
 } from "../../hooks"
 import type { TableRef, TableRun } from "../../types"
-import { getRunColumns, getTableDetailPath } from "../../utils"
+import { getReservedPageSize, getRunColumns, getTotalPages } from "../../utils"
 import FilterChips from "../FilterChips"
 
 type Props = {
@@ -31,7 +33,7 @@ type Props = {
 // Runs tab: compaction and cleanup runs for as long as Fusion keeps them, each expanding to what it did.
 const RunsTab: React.FC<Props> = ({ table }) => {
 	const navigate = useNavigate()
-	const [searchParams, setSearchParams] = useSearchParams()
+	const [searchParams] = useSearchParams()
 	const [expandedRunId, setExpandedRunId] = useState<string | null>(null)
 	const {
 		activeFilter,
@@ -39,15 +41,12 @@ const RunsTab: React.FC<Props> = ({ table }) => {
 		currentPage,
 		setCurrentPage,
 		pageSize,
-		status,
-		runType,
+		openedRunId,
+		showAllRuns,
+		query,
 		handleFilterChange,
 		handleTypeFilterChange,
-	} = useRunHistoryFilters()
-
-	// One run opened from the health chart or the table list; the list shows only it until cleared.
-	const openedRunId =
-		searchParams.get(TABLE_DETAIL_QUERY_PARAM.RUN) ?? undefined
+	} = useRunHistoryFilters(table)
 
 	const {
 		data,
@@ -57,23 +56,8 @@ const RunsTab: React.FC<Props> = ({ table }) => {
 		isError,
 		error,
 		refetch,
-	} = useTableRuns({
-		catalog: table.catalog,
-		database: table.database,
-		tableName: table.name,
-		page: openedRunId ? 1 : currentPage,
-		pageSize,
-		status: openedRunId ? undefined : status,
-		runType: openedRunId ? undefined : runType,
-		days: RUNS_RANGE_DAYS,
-		processId: openedRunId,
-	})
-	const {
-		mutate: cancelRun,
-		isPending: isCancelPending,
-		variables: cancelVariables,
-	} = useCancelTableRun()
-	const cancellingRunId = isCancelPending ? cancelVariables?.runId : undefined
+	} = useTableRuns(query)
+	const { mutate: cancelRun, cancellingRunId } = useCancelTableRun()
 
 	const runs = data?.runs ?? []
 	// Fusion answers 404 for an opened run it no longer keeps; the table says so. Any other
@@ -81,7 +65,7 @@ const RunsTab: React.FC<Props> = ({ table }) => {
 	const isRunNotFound =
 		!!openedRunId && isAxiosError(error) && error.response?.status === 404
 	const total = data?.total ?? 0
-	const totalPages = Math.max(1, Math.ceil(total / pageSize))
+	const totalPages = getTotalPages(total, pageSize)
 
 	// The run opened from the chart starts expanded; a new filter or page closes the open row.
 	useEffect(() => {
@@ -90,33 +74,13 @@ const RunsTab: React.FC<Props> = ({ table }) => {
 
 	// The list shrank (or a URL names a page past the end): go to the last page. An opened run
 	// is a list of one and leaves the page for when all runs show again.
-	useEffect(() => {
-		if (
-			!openedRunId &&
-			!isPlaceholderData &&
-			total > 0 &&
-			currentPage > totalPages
-		) {
-			setCurrentPage(totalPages)
-		}
-	}, [
-		openedRunId,
-		isPlaceholderData,
-		total,
-		currentPage,
+	usePageClamp({
+		page: currentPage,
 		totalPages,
-		setCurrentPage,
-	])
-
-	const showAllRuns = () =>
-		setSearchParams(
-			previous => {
-				const next = new URLSearchParams(previous)
-				next.delete(TABLE_DETAIL_QUERY_PARAM.RUN)
-				return next
-			},
-			{ replace: true },
-		)
+		total,
+		setPage: setCurrentPage,
+		enabled: !openedRunId && !isPlaceholderData,
+	})
 
 	// The run kind rides along so the logs page can tell a cleanup run from a compaction run;
 	// the filters, the page and an opened run ride along too so its back link can restore them.
@@ -124,9 +88,7 @@ const RunsTab: React.FC<Props> = ({ table }) => {
 		const params = new URLSearchParams(searchParams)
 		params.delete(TABLE_DETAIL_QUERY_PARAM.TAB)
 		params.set(RUN_LOGS_TYPE_QUERY_PARAM, run.runType)
-		navigate(
-			`${getTableDetailPath(table)}/runs/${encodeURIComponent(run.runId)}/logs?${params.toString()}`,
-		)
+		navigate(getRunLogsPath(table, run.runId, params))
 	}
 
 	return (
@@ -188,9 +150,7 @@ const RunsTab: React.FC<Props> = ({ table }) => {
 					loading={isPending}
 					className={isFetching && !isPending ? "opacity-60" : undefined}
 					minWidth={1040}
-					// The height of a full page is held only while there are more pages, so the pager
-					// stays put from one page to the next and a short list is not padded out.
-					pageSize={totalPages > 1 ? pageSize : undefined}
+					pageSize={getReservedPageSize(totalPages, pageSize)}
 					// Only a successful run expands: it is the one with an impact and run details.
 					isRowClickable={row => row.status === RUN_STATUS.SUCCESS}
 					onRowClick={row =>

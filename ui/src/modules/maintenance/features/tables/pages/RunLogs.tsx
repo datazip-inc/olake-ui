@@ -5,6 +5,7 @@ import { useState } from "react"
 import { useNavigate, useParams, useSearchParams } from "react-router"
 
 import { TruncatedText } from "@/common/components"
+import { getTableDetailPath } from "@/modules/maintenance/common/utils"
 
 import { RunLogsPanel } from "../components"
 import {
@@ -15,30 +16,30 @@ import {
 	TABLE_DETAIL_TAB,
 	tableKeys,
 } from "../constants"
-import { getTableDetailPath } from "../utils"
 
 const RunLogs: React.FC = () => {
 	const navigate = useNavigate()
 	const [searchParams] = useSearchParams()
-	const { catalog, database, tableName, runId } = useParams<{
+	// react-router hands the params over decoded.
+	const {
+		catalog = "",
+		database = "",
+		tableName = "",
+		runId = "",
+	} = useParams<{
 		catalog: string
 		database: string
 		tableName: string
 		runId: string
 	}>()
 
-	// react-router has already decoded the params.
-	const decodedTableName = tableName ?? ""
-	const decodedCatalog = catalog ?? ""
-	const decodedDatabase = database ?? ""
-	const decodedRunId = runId ?? ""
 	// The Runs tab passes the run kind along; the logs API itself does not say which kind it is.
 	// TODO: read the run kind from Fusion's /logs/process/{id} once it returns processType, instead of ?runType=.
 	const isExpiryRun =
 		searchParams.get(RUN_LOGS_TYPE_QUERY_PARAM) === RUN_TYPE.EXPIRY
 	const isLoading =
 		useIsFetching({
-			queryKey: tableKeys.processLogs(decodedRunId),
+			queryKey: tableKeys.processLogs(runId),
 		}) > 0
 
 	const [selectedSourceKey, setSelectedSourceKey] = useState(ALL_SOURCE_KEY)
@@ -48,9 +49,9 @@ const RunLogs: React.FC = () => {
 	delete runsParams[RUN_LOGS_TYPE_QUERY_PARAM]
 	const runsPath = getTableDetailPath(
 		{
-			catalog: decodedCatalog,
-			database: decodedDatabase,
-			name: decodedTableName,
+			catalog,
+			database,
+			name: tableName,
 		},
 		{ ...runsParams, [TABLE_DETAIL_QUERY_PARAM.TAB]: TABLE_DETAIL_TAB.RUNS },
 	)
@@ -73,15 +74,15 @@ const RunLogs: React.FC = () => {
 				</button>
 				<div className="min-w-0">
 					<div className="text-2xl font-bold">
-						<TruncatedText text={decodedTableName} />
+						<TruncatedText text={tableName} />
 					</div>
 					<span className="text-sm text-olake-text-secondary">
-						Run ID {decodedRunId}
+						Run ID {runId}
 					</span>
 				</div>
 			</div>
 			<RunLogsPanel
-				runId={decodedRunId}
+				runId={runId}
 				isExpiryRun={isExpiryRun}
 				selectedSourceKey={selectedSourceKey}
 				onSelectSource={setSelectedSourceKey}

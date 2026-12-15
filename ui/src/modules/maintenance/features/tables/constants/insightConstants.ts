@@ -1,16 +1,8 @@
-import {
-	HEALTH_CHECK,
-	HEALTH_STATUS,
-} from "@/modules/maintenance/common/constants"
-import type {
-	HealthCheckId,
-	HealthStatus,
-} from "@/modules/maintenance/common/types"
+import { HEALTH_CHECK } from "@/modules/maintenance/common/constants"
+import type { HealthCheckId } from "@/modules/maintenance/common/types"
 import { pluralize } from "@/modules/maintenance/common/utils"
 
 import type {
-	CompactionCronKey,
-	HealthCheckStatus,
 	HealthMetric,
 	HistoryRangeDays,
 	RunType,
@@ -52,21 +44,6 @@ export const HEALTH_CHECK_LABEL: Record<HealthCheckId, string> = {
 	[HEALTH_CHECK.EQUALITY_DELETES]: "Equality deletes",
 	[HEALTH_CHECK.POSITION_DELETES]: "Position deletes",
 	[HEALTH_CHECK.SNAPSHOT_BUILDUP]: "Snapshot buildup",
-}
-
-// Status of one health check against its limits.
-export const HEALTH_CHECK_STATUS = {
-	OK: "OK",
-	WARNING: "WARNING",
-	CRITICAL: "CRITICAL",
-} as const
-
-// The table tier each check status reads as, so a check takes its name and colours from
-// HEALTH_STATUS_CONFIG ("Healthy", not "OK").
-export const CHECK_STATUS_HEALTH: Record<HealthCheckStatus, HealthStatus> = {
-	[HEALTH_CHECK_STATUS.OK]: HEALTH_STATUS.HEALTHY,
-	[HEALTH_CHECK_STATUS.WARNING]: HEALTH_STATUS.WARNING,
-	[HEALTH_CHECK_STATUS.CRITICAL]: HEALTH_STATUS.CRITICAL,
 }
 
 // Tooltip of the health score, one paragraph per line.
@@ -135,13 +112,13 @@ export const HEALTH_METRIC_CONFIG: Record<
 		check: HEALTH_CHECK.MEDIUM_FILES,
 	},
 	[HEALTH_METRIC.EQUALITY_DELETES]: {
-		label: "Equality deletes",
+		label: HEALTH_CHECK_LABEL[HEALTH_CHECK.EQUALITY_DELETES],
 		description:
 			"Share of rows covered by equality deletes. Every query has to match rows against them.",
 		check: HEALTH_CHECK.EQUALITY_DELETES,
 	},
 	[HEALTH_METRIC.POSITION_DELETES]: {
-		label: "Position deletes",
+		label: HEALTH_CHECK_LABEL[HEALTH_CHECK.POSITION_DELETES],
 		description:
 			"Share of rows covered by position deletes. Medium and Full runs apply them.",
 		check: HEALTH_CHECK.POSITION_DELETES,
@@ -172,16 +149,6 @@ export const SUGGESTED_RUN_CONFIG: Partial<
 		schedule: CLEANUP_SCHEDULE.field,
 	},
 }
-
-// Schedules listed under "Upcoming runs", in display order.
-export const UPCOMING_RUN_SCHEDULES: Array<{
-	key: CompactionCronKey
-	label: string
-}> = [
-	{ key: "minorCron", label: RUN_TYPE_LABEL.LITE },
-	{ key: "majorCron", label: RUN_TYPE_LABEL.MEDIUM },
-	{ key: "fullCron", label: RUN_TYPE_LABEL.FULL },
-]
 
 // Who committed a snapshot, by Fusion's producer value.
 export const SNAPSHOT_PRODUCER_LABEL: Record<string, string> = {

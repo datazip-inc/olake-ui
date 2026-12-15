@@ -5,6 +5,7 @@ import { Tag, TruncatedText, type ColumnDef } from "@/common/components"
 import {
 	formatBytes,
 	formatHealthScore,
+	getTableDetailPath,
 } from "@/modules/maintenance/common/utils"
 
 import {
@@ -15,7 +16,6 @@ import {
 } from "../components"
 import { TABLE_SORT_KEY } from "../constants"
 import type { SortOrder, Table, TableSortKey } from "../types"
-import { getTableDetailPath } from "./tableUtils"
 
 export interface TableColumnOptions {
 	sort: TableSortKey

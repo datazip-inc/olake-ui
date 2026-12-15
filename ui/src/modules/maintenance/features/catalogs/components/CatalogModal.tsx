@@ -20,6 +20,8 @@ import {
 	formatApiErrorMessage,
 } from "@/common/utils"
 import { useIngestionStatus } from "@/core/platform/hooks/useIngestionStatus"
+import { TABLE_LIST_QUERY_PARAM } from "@/modules/maintenance/common/constants"
+import { getTableListPath } from "@/modules/maintenance/common/utils"
 
 import {
 	useCatalogDetails,
@@ -360,7 +362,9 @@ const CatalogModal: React.FC<CatalogModalProps> = ({
 					setActiveModal(null)
 					onClose()
 					navigate(
-						`/maintenance/tables?catalog=${encodeURIComponent(createdCatalogName)}`,
+						getTableListPath({
+							[TABLE_LIST_QUERY_PARAM.CATALOG]: createdCatalogName,
+						}),
 					)
 				}}
 			/>
