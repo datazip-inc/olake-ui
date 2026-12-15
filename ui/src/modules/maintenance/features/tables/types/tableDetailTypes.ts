@@ -33,6 +33,7 @@ export interface FusionSnapshot {
 	snapshotId: string
 	commitTime: number
 	operation: string
+	// Who wrote the snapshot: FUSION, OLAKE_GO or EXTERNAL.
 	producer: string
 	summary?: Record<string, string>
 }

@@ -62,6 +62,7 @@ export interface FusionHistoryPoint {
 	ts: number
 	snapshotId: string
 	operation: string
+	// Who wrote the snapshot: FUSION, OLAKE_GO or EXTERNAL.
 	producer: string
 	score: number
 	// A ratio (0–1) per check; a snapshot count for SNAPSHOT_BUILDUP. A check can be missing from

@@ -107,7 +107,7 @@ export const getPinnedPointIndex = (
 		: points.length - 1
 }
 
-// Who committed a snapshot: OLake's ingestion, or Fusion with the run that did it.
+// Who wrote a snapshot: OLake Go, another engine, or Fusion with the run that did it.
 export const getCommittedByLabel = (
 	producer: string,
 	runType?: keyof typeof RUN_TYPE,

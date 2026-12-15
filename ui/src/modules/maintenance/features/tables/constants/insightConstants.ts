@@ -150,8 +150,9 @@ export const SUGGESTED_RUN_CONFIG: Partial<
 	},
 }
 
-// Who committed a snapshot, by Fusion's producer value.
+// Who wrote a snapshot, by the producer Fusion sends with the health history and the snapshots.
 export const SNAPSHOT_PRODUCER_LABEL: Record<string, string> = {
-	INGESTION: "OLake Ingestion",
-	OPTIMIZE: "Fusion",
+	FUSION: "Fusion",
+	OLAKE_GO: "OLake Go",
+	EXTERNAL: "External",
 }
