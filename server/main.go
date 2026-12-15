@@ -85,11 +85,19 @@ func main() {
 	}
 
 	// TODO: make the startup migration synchronous in a later version.
-	go func() {
-		if err := appSvc.ETL().ConvertLegacyJobs(ctx); err != nil {
-			logger.Errorf("failed to migrate legacy jobs to streams v2: %s", err)
-		}
-	}()
+	// The migration needs Temporal, so it waits until ingestion is enabled again.
+	if appSvc.IngestionEnabled() {
+		go func() {
+			if err := appSvc.ETL().ConvertLegacyJobs(ctx); err != nil {
+				logger.Errorf("failed to migrate legacy jobs to streams v2: %s", err)
+			}
+		}()
+	}
+
+	// GitOps manages sources, destinations and jobs, which do not exist without ingestion.
+	if cfg.GitOpsMode != "" && !appSvc.IngestionEnabled() {
+		logger.Fatalf("OLAKE_GITOPS_MODE=%s needs ENABLE_INGESTION=true", cfg.GitOpsMode)
+	}
 
 	gitopsCfg := gitops.Config{Mode: cfg.GitOpsMode, Namespace: cfg.PodNamespace, FileDir: cfg.GitOpsFileDir, StateFile: cfg.GitOpsStateFile}
 	if err := gitops.InitGitOps(ctx, gitopsCfg, appSvc); err != nil {
