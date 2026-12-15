@@ -14,8 +14,14 @@ type Service struct {
 	metrics  *metricsCollector
 }
 
-// InitAppService constructs a unified AppService with singletons.
-func InitService(db *database.Database) (*Service, error) {
+// InitService constructs the ETL service. With ingestion disabled (Fusion-only installs) it does not
+// connect to Temporal: only the user and auth operations are usable, and the ingestion routes that
+// need Temporal are not registered.
+func InitService(db *database.Database, enableIngestion bool) (*Service, error) {
+	if !enableIngestion {
+		return &Service{db: db}, nil
+	}
+
 	client, err := temporal.NewClient()
 	if err != nil {
 		return nil, err

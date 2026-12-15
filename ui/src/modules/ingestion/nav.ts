@@ -63,7 +63,7 @@ const matchBreadcrumbs = (pathname: string): string[] | null => {
 export const ingestionNavModule: NavModule = {
 	key: "ingestion",
 	section: "Services",
-	moduleLabel: "Ingestion",
+	moduleLabel: "Ingestion (OLake Go)",
 	icon: ArrowsMergeIcon,
 	iconClassName: "-rotate-90",
 	items: [

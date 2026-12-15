@@ -95,7 +95,8 @@ func newTestService(t *testing.T, handler http.HandlerFunc) *Service {
 	t.Helper()
 	server := httptest.NewServer(handler)
 	t.Cleanup(server.Close)
-	return &Service{baseURL: server.URL, client: server.Client()}
+	// already logged in, so a call goes straight to the handler
+	return &Service{baseURL: server.URL, client: server.Client(), apiKey: "test", apiSecret: "test"}
 }
 
 func TestRefreshTables(t *testing.T) {

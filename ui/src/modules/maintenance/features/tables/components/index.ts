@@ -3,7 +3,6 @@ export { default as ConfigureOptimizationModalBulk } from "./modals/ConfigureOpt
 export { default as FeatureToggleRow } from "./FeatureToggleRow"
 export { default as HealthStatusTag } from "./HealthStatusTag"
 export { default as MaintenanceStatusLabel } from "./MaintenanceStatusLabel"
-export { default as RunLogSidebar } from "./RunLogSidebar"
 export { default as RunLogsPanel } from "./RunLogsPanel"
 export { default as RunStatusCell } from "./RunStatusCell"
 export { default as SortableHeader } from "./SortableHeader"
