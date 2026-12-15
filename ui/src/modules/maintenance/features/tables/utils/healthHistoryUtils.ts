@@ -112,7 +112,10 @@ export const getCommittedByLabel = (
 	producer: string,
 	runType?: keyof typeof RUN_TYPE,
 ): string => {
-	const label = SNAPSHOT_PRODUCER_LABEL[producer] ?? toSentenceCase(producer)
+	// A value Fusion adds later reads as words: NEW_ENGINE -> "New engine".
+	const label =
+		SNAPSHOT_PRODUCER_LABEL[producer] ??
+		toSentenceCase(producer.replace(/_/g, " "))
 	return runType ? `${label} ${getRunTypeLabel(runType)}` : label
 }
 
