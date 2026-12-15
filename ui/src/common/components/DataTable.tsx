@@ -1,7 +1,7 @@
 import { Button, Checkbox } from "antd"
 import clsx from "clsx"
 import type React from "react"
-import { useMemo } from "react"
+import { Fragment, useMemo } from "react"
 
 export type ColumnAlignment = "left" | "center" | "right"
 
@@ -67,6 +67,21 @@ export type DataTableProps<TRow> = {
 
 	/** Minimum width of the table in pixels before horizontal scrolling kicks in. Defaults to 720. */
 	minWidth?: number
+
+	/** Makes every row clickable with the pointer. It is a shortcut: for the keyboard a row needs a control of its own, which an expandable row gets (see expandRowLabel) and any other row must hold itself, e.g. a link. Controls inside a cell must stop the click from bubbling. */
+	onRowClick?: (row: TRow) => void
+
+	/** Limits onRowClick to the rows it returns true for. Defaults to every row. */
+	isRowClickable?: (row: TRow) => boolean
+
+	/** Key of the row whose expanded panel is open. Used together with renderExpandedRow. */
+	expandedRowKey?: string | null
+
+	/** Full-width panel shown under the row matching expandedRowKey. */
+	renderExpandedRow?: (row: TRow) => React.ReactNode
+
+	/** Accessible name of a row's expand button, e.g. "Details of run 42". Used together with renderExpandedRow. */
+	expandRowLabel?: (row: TRow) => string
 }
 
 const EmptyState: React.FC<EmptyStateConfig> = ({
@@ -200,6 +215,11 @@ function DataTable<TRow>({
 	allSelectableRows,
 	onSelectionChange,
 	minWidth = 720,
+	onRowClick,
+	isRowClickable,
+	expandedRowKey,
+	renderExpandedRow,
+	expandRowLabel,
 }: DataTableProps<TRow>) {
 	const getAlignmentClass = (align: ColumnAlignment = "left") => {
 		switch (align) {
@@ -296,33 +316,77 @@ function DataTable<TRow>({
 
 					{/* Data rows */}
 					{!loading &&
-						rows.map(row => (
-							<div
-								key={rowKey(row)}
-								className="grid h-14 items-center gap-4 border-t border-olake-border px-6 text-sm leading-[22px] text-olake-text hover:bg-olake-surface-subtle/50"
-								style={{ ...gridStyle, minWidth }}
-							>
-								{checkboxSelection && (
-									<div>
-										<Checkbox
-											checked={selectedRowKeys.includes(rowKey(row))}
-											onChange={e =>
-												handleToggleRow(rowKey(row), e.target.checked)
-											}
-										/>
-									</div>
-								)}
-								{columns.map(col => (
+						rows.map(row => {
+							const key = rowKey(row)
+							const isExpanded = !!renderExpandedRow && expandedRowKey === key
+							const isClickable =
+								!!onRowClick && (isRowClickable?.(row) ?? true)
+							const isExpandable = isClickable && !!renderExpandedRow
+							return (
+								<Fragment key={key}>
 									<div
-										key={`cell-${col.key}`}
-										// min-w-0 lets a grid cell shrink below its content so long values can truncate
-										className={clsx("min-w-0", getAlignmentClass(col.align))}
+										className={clsx(
+											"grid h-14 items-center gap-4 border-t border-olake-border px-6 text-sm leading-[22px] text-olake-text",
+											isExpanded
+												? "bg-olake-surface-subtle"
+												: "hover:bg-olake-surface-subtle/50",
+											isClickable && "cursor-pointer",
+											// Holds the expand button below (it is positioned, and would otherwise
+											// sit outside the page's scroll area) and draws its ring around the row.
+											isExpandable &&
+												"relative has-[>button:focus-visible]:ring-2 has-[>button:focus-visible]:ring-inset has-[>button:focus-visible]:ring-olake-primary/30",
+										)}
+										style={{ ...gridStyle, minWidth }}
+										// No button role and no tab stop on the row itself: it holds buttons,
+										// links and switches of its own.
+										onClick={isClickable ? () => onRowClick?.(row) : undefined}
 									>
-										{col.render(row)}
+										{/* The row's click as a real control: the keyboard reaches it, and a
+										    screen reader reads the open state from it. */}
+										{isExpandable && (
+											<button
+												type="button"
+												className="sr-only"
+												aria-expanded={isExpanded}
+												aria-label={expandRowLabel?.(row) ?? "Row details"}
+												onClick={event => {
+													event.stopPropagation()
+													onRowClick?.(row)
+												}}
+											/>
+										)}
+										{checkboxSelection && (
+											<div onClick={e => e.stopPropagation()}>
+												<Checkbox
+													checked={selectedRowKeys.includes(key)}
+													onChange={e => handleToggleRow(key, e.target.checked)}
+												/>
+											</div>
+										)}
+										{columns.map(col => (
+											<div
+												key={`cell-${col.key}`}
+												// min-w-0 lets a grid cell shrink below its content so long values can truncate
+												className={clsx(
+													"min-w-0",
+													getAlignmentClass(col.align),
+												)}
+											>
+												{col.render(row)}
+											</div>
+										))}
 									</div>
-								))}
-							</div>
-						))}
+									{isExpanded && (
+										<div
+											className="border-t border-olake-border bg-white px-6 py-4"
+											style={{ minWidth }}
+										>
+											{renderExpandedRow(row)}
+										</div>
+									)}
+								</Fragment>
+							)
+						})}
 
 					{/* Empty state */}
 					{!loading && rows.length === 0 && (

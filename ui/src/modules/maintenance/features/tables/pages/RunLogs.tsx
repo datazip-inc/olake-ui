@@ -5,46 +5,56 @@ import { useState } from "react"
 import { useNavigate, useParams, useSearchParams } from "react-router"
 
 import { TruncatedText } from "@/common/components"
+import { getTableDetailPath } from "@/modules/maintenance/common/utils"
 
 import { RunLogsPanel } from "../components"
 import {
 	ALL_SOURCE_KEY,
 	RUN_LOGS_TYPE_QUERY_PARAM,
 	RUN_TYPE,
+	TABLE_DETAIL_QUERY_PARAM,
+	TABLE_DETAIL_TAB,
 	tableKeys,
 } from "../constants"
 
 const RunLogs: React.FC = () => {
 	const navigate = useNavigate()
 	const [searchParams] = useSearchParams()
-	const { catalog, database, tableName, runId } = useParams<{
+	// react-router hands the params over decoded.
+	const {
+		catalog = "",
+		database = "",
+		tableName = "",
+		runId = "",
+	} = useParams<{
 		catalog: string
 		database: string
 		tableName: string
 		runId: string
 	}>()
 
-	const decodedTableName = decodeURIComponent(tableName ?? "")
-	const decodedCatalog = decodeURIComponent(catalog ?? "")
-	const decodedDatabase = decodeURIComponent(database ?? "")
-	const decodedRunId = decodeURIComponent(runId ?? "")
-	// Run history passes the run kind along; the logs API itself does not say which kind it is.
+	// The Runs tab passes the run kind along; the logs API itself does not say which kind it is.
 	// TODO: read the run kind from Fusion's /logs/process/{id} once it returns processType, instead of ?runType=.
 	const isExpiryRun =
 		searchParams.get(RUN_LOGS_TYPE_QUERY_PARAM) === RUN_TYPE.EXPIRY
 	const isLoading =
 		useIsFetching({
-			queryKey: tableKeys.processLogs(decodedRunId),
+			queryKey: tableKeys.processLogs(runId),
 		}) > 0
 
 	const [selectedSourceKey, setSelectedSourceKey] = useState(ALL_SOURCE_KEY)
-	// Back restores the run history filters that came along in the URL; runType is the logs page's own.
-	const runsSearch = (() => {
-		const params = new URLSearchParams(searchParams)
-		params.delete(RUN_LOGS_TYPE_QUERY_PARAM)
-		return params.toString()
-	})()
-	const runsPath = `/maintenance/tables/${encodeURIComponent(decodedCatalog)}/${encodeURIComponent(decodedDatabase)}/${encodeURIComponent(decodedTableName)}/runs`
+	// Back returns to the table's Runs tab with what came along in the URL: its filters, its
+	// page and the one run it was opened on. runType is the logs page's own.
+	const runsParams = Object.fromEntries(searchParams)
+	delete runsParams[RUN_LOGS_TYPE_QUERY_PARAM]
+	const runsPath = getTableDetailPath(
+		{
+			catalog,
+			database,
+			name: tableName,
+		},
+		{ ...runsParams, [TABLE_DETAIL_QUERY_PARAM.TAB]: TABLE_DETAIL_TAB.RUNS },
+	)
 
 	return (
 		<div className="relative flex h-full min-h-0 flex-col">
@@ -56,7 +66,7 @@ const RunLogs: React.FC = () => {
 			<div className="flex items-center gap-2 px-6 py-3">
 				<button
 					type="button"
-					onClick={() => navigate({ pathname: runsPath, search: runsSearch })}
+					onClick={() => navigate(runsPath)}
 					aria-label="Back to run history"
 					className="shrink-0 rounded-md p-1.5 hover:bg-olake-surface-muted"
 				>
@@ -64,15 +74,15 @@ const RunLogs: React.FC = () => {
 				</button>
 				<div className="min-w-0">
 					<div className="text-2xl font-bold">
-						<TruncatedText text={decodedTableName} />
+						<TruncatedText text={tableName} />
 					</div>
 					<span className="text-sm text-olake-text-secondary">
-						Run ID {decodedRunId}
+						Run ID {runId}
 					</span>
 				</div>
 			</div>
 			<RunLogsPanel
-				runId={decodedRunId}
+				runId={runId}
 				isExpiryRun={isExpiryRun}
 				selectedSourceKey={selectedSourceKey}
 				onSelectSource={setSelectedSourceKey}
