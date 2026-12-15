@@ -17,7 +17,8 @@ const Login: React.FC = () => {
 		try {
 			setLoading(true)
 			await login(values.username, values.password)
-			navigate("/jobs")
+			// "/" lands on the first enabled module (Jobs, or Maintenance in Fusion-only installs)
+			navigate("/")
 		} catch (err) {
 			const errorMessage =
 				err instanceof Error ? err.message : "An unexpected error occurred"

@@ -1,5 +1,6 @@
-import { Navigate, Outlet } from "react-router"
+import { Outlet } from "react-router"
 
+import HomeRedirect from "@/core/modules/HomeRedirect"
 import { useOptimizationStatus } from "@/core/platform/hooks/useOptimizationStatus"
 
 const CompactionGate: React.FC = () => {
@@ -12,12 +13,7 @@ const CompactionGate: React.FC = () => {
 		return <Outlet />
 	}
 
-	return (
-		<Navigate
-			to="/jobs"
-			replace
-		/>
-	)
+	return <HomeRedirect />
 }
 
 export default CompactionGate

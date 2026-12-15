@@ -1,12 +1,24 @@
 import { API_CONFIG } from "@/config/apiConfig"
 import { api } from "@/core/api"
 
-import { OptimizationStatusResponse, ReleasesResponse } from "../types"
+import {
+	IngestionStatusResponse,
+	OptimizationStatusResponse,
+	ReleasesResponse,
+} from "../types"
 
 export const platformService = {
 	getOptimizationStatus: async (): Promise<OptimizationStatusResponse> => {
 		const response = await api.get<OptimizationStatusResponse>(
 			`${API_CONFIG.ENDPOINTS.PLATFORM}/opt/status`,
+			{ disableErrorNotification: true },
+		)
+		return response.data
+	},
+
+	getIngestionStatus: async (): Promise<IngestionStatusResponse> => {
+		const response = await api.get<IngestionStatusResponse>(
+			`${API_CONFIG.ENDPOINTS.PLATFORM}/ingestion/status`,
 			{ disableErrorNotification: true },
 		)
 		return response.data
