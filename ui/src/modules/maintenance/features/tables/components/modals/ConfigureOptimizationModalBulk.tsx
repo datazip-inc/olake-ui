@@ -130,7 +130,7 @@ enum ActiveOptimizationModalState {
 // Writes one form to many tables. The form starts from defaults, so a value that differs from
 // the default is not the same as a value the user chose (switching a feature off on many tables
 // is one). The save therefore writes the fields the user touched, plus every field of a half
-// that is switched on; every other field keeps each table's own value.
+// the user switched on with its switch; every other field keeps each table's own value.
 const ConfigureOptimizationModalBulk: React.FC<
 	ConfigureOptimizationModalBulkProps
 > = ({ open, onClose, onSaved, tables, onRemoveTable }) => {
@@ -143,6 +143,8 @@ const ConfigureOptimizationModalBulk: React.FC<
 	)
 	// The request fields the user changed at any point, also when changed back since.
 	const [touched, setTouched] = useState<TableConfigField[]>([])
+	// Halves whose switch the user turned on: their shown values are written as a whole.
+	const [switchedOn, setSwitchedOn] = useState<MaintenanceTabKey[]>([])
 	const [activeModal, setActiveModal] =
 		useState<ActiveOptimizationModalState | null>(null)
 	const [errorLogs, setErrorLogs] = useState<string[]>([])
@@ -155,12 +157,19 @@ const ConfigureOptimizationModalBulk: React.FC<
 			setErrorLogs([])
 			setForm(DEFAULT_TABLE_CONFIG_FORM)
 			setTouched([])
+			setSwitchedOn([])
 		}
 	}, [open])
 
 	const { optimize, cleanup } = form
-	const fields = getBulkConfigFields(form, touched)
+	const fields = getBulkConfigFields(form, touched, switchedOn)
 	const configError = getTableConfigError(form, fields)
+
+	const handleSwitch = (half: MaintenanceTabKey, enabled: boolean) =>
+		setSwitchedOn(prev => [
+			...prev.filter(other => other !== half),
+			...(enabled ? [half] : []),
+		])
 
 	// Every change marks the fields it changed as touched.
 	const handleChange = (next: TableConfigFormModel) => {
@@ -246,12 +255,18 @@ const ConfigureOptimizationModalBulk: React.FC<
 								value={optimize}
 								errorField={configError?.field}
 								onChange={next => handleChange({ ...form, optimize: next })}
+								onSwitch={enabled =>
+									handleSwitch(MAINTENANCE_TAB.OPTIMIZE, enabled)
+								}
 							/>
 						) : (
 							<CleanupTabContent
 								value={cleanup}
 								errorField={configError?.field}
 								onChange={next => handleChange({ ...form, cleanup: next })}
+								onSwitch={enabled =>
+									handleSwitch(MAINTENANCE_TAB.CLEANUP, enabled)
+								}
 							/>
 						)}
 					</div>

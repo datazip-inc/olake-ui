@@ -16,6 +16,8 @@ type ScheduleSectionProps = {
 	subtitle?: string
 	value: CronConfigOption
 	onChange: (next: CronConfigOption) => void
+	// Custom box placeholder, and the cron saved when the box is left empty.
+	customDefault: string
 	isFirst?: boolean
 	tooltip?: string
 	// The saved schedule; when given, a badge tells whether this one differs from it.
@@ -30,6 +32,7 @@ const ScheduleSection: React.FC<ScheduleSectionProps> = ({
 	subtitle,
 	value,
 	onChange,
+	customDefault,
 	isFirst = false,
 	tooltip,
 	savedValue,
@@ -39,12 +42,15 @@ const ScheduleSection: React.FC<ScheduleSectionProps> = ({
 	const id = useId()
 	const frequencyId = `${id}-frequency`
 	const cronId = `${id}-cron`
-	const cron = getCronFromConfig(value)
+	const cron = getCronFromConfig(value, customDefault)
 	const nextRuns = getNextRuns(cron)
 	// Compared as the save sends them, so the badge and the form's "Unsaved changes" agree.
-	const changed = savedValue && getCronFromConfig(savedValue) !== cron
+	const changed =
+		savedValue && getCronFromConfig(savedValue, customDefault) !== cron
 	const cronError =
-		value.frequency === "custom" ? getCronConfigError(value) : null
+		value.frequency === "custom"
+			? getCronConfigError(value, customDefault)
+			: null
 
 	const sectionRef = useRef<HTMLDivElement>(null)
 	const frequencyRef = useRef<RefSelectProps>(null)
@@ -126,7 +132,7 @@ const ScheduleSection: React.FC<ScheduleSectionProps> = ({
 								onChange={e =>
 									onChange({ ...value, customCron: e.target.value })
 								}
-								placeholder="e.g. 0 */6 * * *"
+								placeholder={customDefault}
 								status={cronError ? "error" : undefined}
 								className="font-mono text-[13px]"
 							/>

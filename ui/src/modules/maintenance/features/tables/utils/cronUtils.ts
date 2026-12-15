@@ -7,11 +7,15 @@ import {
 import type { CronConfigOption } from "../types"
 
 // The cron a schedule stands for; "" for "never". A custom expression is trimmed and its inner
-// whitespace collapsed to single spaces, so the value that was validated is the value sent.
-export const getCronFromConfig = (config: CronConfigOption) => {
+// whitespace collapsed to single spaces, so the value that was validated is the value sent. An
+// empty Custom box stands for the schedule's own default, which the box shows as placeholder.
+export const getCronFromConfig = (
+	config: CronConfigOption,
+	customDefault: string,
+): string => {
 	if (config.frequency === "never") return ""
 	return config.frequency === "custom"
-		? config.customCron.trim().replace(/\s+/g, " ")
+		? config.customCron.trim().replace(/\s+/g, " ") || customDefault
 		: config.frequency
 }
 
@@ -32,10 +36,11 @@ export const isValidCronExpression = (cron: string): string | null => {
 }
 
 // Validation message for a schedule, or null when it is "never" or a valid expression.
-// A blank custom expression is an error, not "never": the user picked Custom.
-export const getCronConfigError = (config: CronConfigOption): string | null => {
-	const cron = getCronFromConfig(config)
-	if (config.frequency === "custom" && !cron) return "Enter a cron expression"
+export const getCronConfigError = (
+	config: CronConfigOption,
+	customDefault: string,
+): string | null => {
+	const cron = getCronFromConfig(config, customDefault)
 	return cron ? isValidCronExpression(cron) : null
 }
 
@@ -76,15 +81,12 @@ const getUpcomingRunDates = (cron: string, count: number): Date[] => {
 	}
 }
 
-// Earliest `count` upcoming runs across several schedules, merged and sorted.
+// Earliest `count` upcoming runs across several schedules' crons, merged and sorted.
 // Two schedules firing in the same minute show as one upcoming time.
-export const getNextRunsAcross = (
-	configs: CronConfigOption[],
-	count = 3,
-): string[] => {
+export const getNextRunsAcross = (crons: string[], count = 3): string[] => {
 	const byTime = new Map<number, Date>()
-	for (const config of configs) {
-		for (const run of getUpcomingRunDates(getCronFromConfig(config), count)) {
+	for (const cron of crons) {
+		for (const run of getUpcomingRunDates(cron, count)) {
 			byTime.set(run.getTime(), run)
 		}
 	}
@@ -98,8 +100,14 @@ export const getNextRuns = (cron: string): string[] =>
 	getUpcomingRunDates(cron, 3).map(formatRunTime)
 
 // Next fire time of a schedule in epoch milliseconds; null for "never" or an invalid expression.
-export const getNextRunTime = (config: CronConfigOption): number | null =>
-	getUpcomingRunDates(getCronFromConfig(config), 1)[0]?.getTime() ?? null
+export const getNextRunTime = (
+	config: CronConfigOption,
+	customDefault: string,
+): number | null =>
+	getUpcomingRunDates(
+		getCronFromConfig(config, customDefault),
+		1,
+	)[0]?.getTime() ?? null
 
 const WEEKDAYS = [
 	"Sundays",
@@ -144,9 +152,12 @@ const describeCron = (cron: string): string | null => {
 
 // How a schedule reads in a list: the preset's name, plain words for a common custom cron,
 // or the expression itself.
-export const getCronConfigLabel = (config: CronConfigOption): string => {
+export const getCronConfigLabel = (
+	config: CronConfigOption,
+	customDefault: string,
+): string => {
 	if (config.frequency === "custom") {
-		const cron = getCronFromConfig(config)
+		const cron = getCronFromConfig(config, customDefault)
 		return describeCron(cron) ?? cron
 	}
 	return (

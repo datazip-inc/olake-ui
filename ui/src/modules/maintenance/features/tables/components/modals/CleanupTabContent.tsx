@@ -14,6 +14,7 @@ import type {
 	KeepDurationUnit,
 	TableConfigField,
 } from "../../types"
+import { toggleSnapshotExpiry, updateCleanupSchedule } from "../../utils"
 import AdvancedConfigRow from "../AdvancedConfigRow"
 import AdvancedConfigSection from "../AdvancedConfigSection"
 import FeatureToggleRow from "../FeatureToggleRow"
@@ -28,6 +29,8 @@ type CleanupTabContentProps = {
 	errorField?: TableConfigField
 	// The schedule to bring into view, by its table property.
 	focusedSchedule?: TableConfigField
+	// The user flipped the switch itself (a picked schedule can flip it too).
+	onSwitch?: (enabled: boolean) => void
 }
 
 const CleanupTabContent: React.FC<CleanupTabContentProps> = ({
@@ -36,13 +39,17 @@ const CleanupTabContent: React.FC<CleanupTabContentProps> = ({
 	savedValue,
 	errorField,
 	focusedSchedule,
+	onSwitch,
 }) => (
 	<>
 		<div className="pt-6">
 			<FeatureToggleRow
 				label="Expire Snapshots"
 				checked={value.expireSnapshots}
-				onChange={expireSnapshots => onChange({ ...value, expireSnapshots })}
+				onChange={expireSnapshots => {
+					onChange(toggleSnapshotExpiry(value, expireSnapshots))
+					onSwitch?.(expireSnapshots)
+				}}
 			/>
 		</div>
 
@@ -107,7 +114,8 @@ const CleanupTabContent: React.FC<CleanupTabContentProps> = ({
 			subtitle={CLEANUP_SCHEDULE.subtitle}
 			tooltip={CLEANUP_SCHEDULE.tooltip}
 			value={value.cron}
-			onChange={cron => onChange({ ...value, cron })}
+			onChange={cron => onChange(updateCleanupSchedule(value, cron))}
+			customDefault={CLEANUP_SCHEDULE.customDefault}
 			savedValue={savedValue?.cron}
 			focused={CLEANUP_SCHEDULE.field === focusedSchedule}
 		/>

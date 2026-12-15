@@ -3,6 +3,12 @@ import type {
 	MaintenanceTabKey,
 	TableConfigField,
 } from "../types"
+import {
+	CLEANUP_CUSTOM_DEFAULT_CRON,
+	FULL_CUSTOM_DEFAULT_CRON,
+	LITE_CUSTOM_DEFAULT_CRON,
+	MEDIUM_CUSTOM_DEFAULT_CRON,
+} from "./cronConstants"
 import { RUN_TYPE_LABEL } from "./tableConstants"
 
 export const DEFAULT_TABLE_MODAL_STYLES = {
@@ -50,6 +56,8 @@ export const OPTIMIZE_SCHEDULES: Array<{
 	field: TableConfigField
 	title: string
 	tooltip: string
+	// Custom box placeholder, saved when the box is left empty.
+	customDefault: string
 }> = [
 	{
 		key: "minorCron",
@@ -57,12 +65,14 @@ export const OPTIMIZE_SCHEDULES: Array<{
 		title: RUN_TYPE_LABEL.LITE,
 		tooltip:
 			"Converts equality deletes to position deletes and merge small files",
+		customDefault: LITE_CUSTOM_DEFAULT_CRON,
 	},
 	{
 		key: "majorCron",
 		field: "major_cron",
 		title: RUN_TYPE_LABEL.MEDIUM,
 		tooltip: "Applies deletes and merges data files",
+		customDefault: MEDIUM_CUSTOM_DEFAULT_CRON,
 	},
 	{
 		key: "fullCron",
@@ -70,6 +80,7 @@ export const OPTIMIZE_SCHEDULES: Array<{
 		title: RUN_TYPE_LABEL.FULL,
 		tooltip:
 			"Rewrites all data and applies deletes, creating files of the target size.",
+		customDefault: FULL_CUSTOM_DEFAULT_CRON,
 	},
 ]
 
@@ -79,9 +90,11 @@ export const CLEANUP_SCHEDULE: {
 	title: string
 	subtitle: string
 	tooltip: string
+	customDefault: string
 } = {
 	field: "snapshot_expiry_cron",
 	title: "Cleanup Cron",
 	subtitle: "(only expire snapshots)",
 	tooltip: "How often expired snapshots are removed.",
+	customDefault: CLEANUP_CUSTOM_DEFAULT_CRON,
 }

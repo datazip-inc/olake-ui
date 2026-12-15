@@ -34,7 +34,9 @@ const UpcomingRunsCard: React.FC<Props> = ({ config }) => {
 
 			{OPTIMIZE_SCHEDULES.map(schedule => {
 				const cron = config[schedule.key]
-				const nextRun = config.optimizationEnabled ? getNextRunTime(cron) : null
+				const nextRun = config.optimizationEnabled
+					? getNextRunTime(cron, schedule.customDefault)
+					: null
 				return (
 					<div
 						key={schedule.key}
@@ -45,7 +47,7 @@ const UpcomingRunsCard: React.FC<Props> = ({ config }) => {
 								{schedule.title}
 							</span>
 							<span className="truncate text-xs leading-5 text-olake-text-tertiary">
-								{getCronConfigLabel(cron)}
+								{getCronConfigLabel(cron, schedule.customDefault)}
 							</span>
 						</div>
 						{nextRun === null ? (

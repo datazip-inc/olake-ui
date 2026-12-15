@@ -6,6 +6,7 @@ import {
 	FULL_CRON_PROPERTY_KEY,
 	FULL_DEFAULT_TRIGGER_INTERVAL,
 	LITE_DEFAULT_TRIGGER_INTERVAL,
+	MAINTENANCE_TAB,
 	MAJOR_CRON_PROPERTY_KEY,
 	MEDIUM_DEFAULT_TRIGGER_INTERVAL,
 	MINOR_CRON_PROPERTY_KEY,
@@ -22,6 +23,7 @@ import {
 } from "../constants"
 import type {
 	CronConfigOption,
+	MaintenanceTabKey,
 	TableConfigApiModel,
 	TableConfigField,
 	TableConfigFormModel,
@@ -39,6 +41,7 @@ import {
 } from "./cleanupUtils"
 import {
 	getCronConfigError,
+	getCronFromConfig,
 	getNextRunsAcross,
 	mapTriggerIntervalToCronConfigOption,
 } from "./cronUtils"
@@ -118,11 +121,12 @@ export const mapTableDetailsResponseToTableDetailsApiModel = (
 			targetFileSizeBytes === undefined
 				? undefined
 				: bytesToMb(targetFileSizeBytes),
+		// An empty cron is Never: it counts as unset.
 		optimizationConfigured: [
 			MINOR_CRON_PROPERTY_KEY,
 			MAJOR_CRON_PROPERTY_KEY,
 			FULL_CRON_PROPERTY_KEY,
-		].some(key => key in properties),
+		].some(key => !!properties[key]?.trim()),
 		snapshotExpiryEnabled,
 		snapshotExpiryCron: properties[SNAPSHOT_EXPIRE_CRON_PROPERTY_KEY],
 		snapshotKeepDuration: properties[SNAPSHOT_KEEP_DURATION_PROPERTY_KEY],
@@ -221,20 +225,25 @@ export const getTableConfigFieldsToSave = (
 	)
 }
 
-// The fields a bulk edit writes. Its form starts from defaults, so only two kinds go out:
-// a field the user touched, and every field of a half that is switched on in the form. The
-// user switched that feature on, so its shown values apply as a whole and tables that never
-// had schedules get them. Every other field keeps each table's own value.
+// The fields a bulk edit writes. Its form starts from defaults, so only two kinds go out: a
+// field the user touched, and every field of a half the user switched on with its switch and
+// left on. Its shown values then apply as a whole, so tables that never had schedules get them.
+// A switch that a picked schedule turned on writes only the touched fields, so changing one
+// schedule never rewrites the others. Every other field keeps each table's own value.
 export const getBulkConfigFields = (
 	{ optimize, cleanup }: TableConfigFormModel,
 	touched: TableConfigField[],
+	switchedOn: MaintenanceTabKey[],
 ): TableConfigField[] => {
-	const switchedOn = [
-		...(optimize.optimizationEnabled ? TABLE_CONFIG_FIELDS.optimize : []),
-		...(cleanup.expireSnapshots ? TABLE_CONFIG_FIELDS.cleanup : []),
-	]
+	const isOn: Record<MaintenanceTabKey, boolean> = {
+		[MAINTENANCE_TAB.OPTIMIZE]: optimize.optimizationEnabled,
+		[MAINTENANCE_TAB.CLEANUP]: cleanup.expireSnapshots,
+	}
+	const wholeHalves = switchedOn
+		.filter(half => isOn[half])
+		.flatMap(half => TABLE_CONFIG_FIELDS[half])
 	return ALL_TABLE_CONFIG_FIELDS.filter(
-		field => touched.includes(field) || switchedOn.includes(field),
+		field => touched.includes(field) || wholeHalves.includes(field),
 	)
 }
 
@@ -279,7 +288,7 @@ export const getConfigResultLogs = (
 // off, undefined when none of its schedules was written.
 const getWrittenRuns = (
 	switchedOff: boolean,
-	crons: CronConfigOption[],
+	crons: string[],
 ): string[] | undefined => {
 	if (switchedOff) return []
 	return crons.length > 0 ? getNextRunsAcross(crons) : undefined
@@ -297,21 +306,24 @@ export const getNextRunsAfterSave = (
 		fields.includes("enabled_for_optimization") &&
 			!optimize.optimizationEnabled,
 		OPTIMIZE_SCHEDULES.filter(schedule => fields.includes(schedule.field)).map(
-			schedule => optimize[schedule.key],
+			schedule =>
+				getCronFromConfig(optimize[schedule.key], schedule.customDefault),
 		),
 	),
 	cleanupRuns: getWrittenRuns(
 		fields.includes("snapshot_expiry_enabled") && !cleanup.expireSnapshots,
-		fields.includes(CLEANUP_SCHEDULE.field) ? [cleanup.cron] : [],
+		fields.includes(CLEANUP_SCHEDULE.field)
+			? [getCronFromConfig(cleanup.cron, CLEANUP_SCHEDULE.customDefault)]
+			: [],
 	),
 })
 
 // A schedule's cron error with the schedule's name in front, or null when it can be saved.
 const getScheduleError = (
-	title: string,
+	{ title, customDefault }: { title: string; customDefault: string },
 	cron: CronConfigOption,
 ): string | null => {
-	const error = getCronConfigError(cron)
+	const error = getCronConfigError(cron, customDefault)
 	return error ? `${title}: ${error}` : null
 }
 
@@ -321,7 +333,7 @@ const getConfigFieldError = (
 	field: TableConfigField,
 ): string | null => {
 	const schedule = OPTIMIZE_SCHEDULES.find(({ field: own }) => own === field)
-	if (schedule) return getScheduleError(schedule.title, optimize[schedule.key])
+	if (schedule) return getScheduleError(schedule, optimize[schedule.key])
 
 	switch (field) {
 		case "target_file_size":
@@ -335,7 +347,7 @@ const getConfigFieldError = (
 				? null
 				: `Minimum snapshots to keep must be at least ${MIN_SNAPSHOTS_TO_KEEP_LOWEST}`
 		case CLEANUP_SCHEDULE.field:
-			return getScheduleError(CLEANUP_SCHEDULE.title, cleanup.cron)
+			return getScheduleError(CLEANUP_SCHEDULE, cleanup.cron)
 		default:
 			return null
 	}
