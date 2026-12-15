@@ -1,10 +1,20 @@
-import { ALL_SOURCE_KEY, DRIVER_SOURCE_KEY } from "../constants"
+import {
+	ALL_SOURCE_KEY,
+	DRIVER_SOURCE_KEY,
+	TASK_SOURCE_KEY_PREFIX,
+} from "../constants"
 import type {
 	GetProcessLogsApiResponse,
 	ProcessLogEntry,
 	RunLogEntry,
 	RunLogSource,
 } from "../types"
+
+export const getTaskSourceKey = (taskId: string): string =>
+	`${TASK_SOURCE_KEY_PREFIX}${taskId}`
+
+export const getTaskSourceLabel = (taskId: string): string =>
+	`Subtask ${taskId}`
 
 // Converts a single ProcessLogEntry into a RunLogEntry, parsing the ISO timestamp into separate date and time display strings.
 const mapProcessEntry = (
@@ -52,8 +62,8 @@ export const mapProcessLogsResponse = (response: GetProcessLogsApiResponse) => {
 	// Each task log maps to a sidebar source entry keyed by task-{taskId}.
 	const taskSourcesWithIndex = (taskLogs ?? []).map((task, index) => ({
 		index,
-		key: `task-${task.taskId}`,
-		label: `Subtask ${task.taskId}`,
+		key: getTaskSourceKey(task.taskId),
+		label: getTaskSourceLabel(task.taskId),
 		hasError: (task.content ?? []).some(entry => entry.level === "ERROR"),
 	}))
 
@@ -70,13 +80,13 @@ export const mapProcessLogsResponse = (response: GetProcessLogsApiResponse) => {
 
 	const taskLogsBySource: Record<string, RunLogEntry[]> = Object.fromEntries(
 		(taskLogs ?? []).map(task => [
-			`task-${task.taskId}`,
+			getTaskSourceKey(task.taskId),
 			(task.content ?? []).map((entry, index) =>
 				mapProcessEntry(
 					entry,
 					index,
-					`task-${task.taskId}`,
-					`Subtask ${task.taskId}`,
+					getTaskSourceKey(task.taskId),
+					getTaskSourceLabel(task.taskId),
 				),
 			),
 		]),
@@ -103,8 +113,8 @@ export const getPrimaryLogTitle = (isExpiryRun: boolean): string =>
 // Maps UI source keys to API `file` segment (`driver` or numeric task id).
 export const getProcessLogFileId = (selectedSourceKey: string): string => {
 	if (selectedSourceKey === DRIVER_SOURCE_KEY) return DRIVER_SOURCE_KEY
-	if (selectedSourceKey.startsWith("task-")) {
-		return selectedSourceKey.slice("task-".length)
+	if (selectedSourceKey.startsWith(TASK_SOURCE_KEY_PREFIX)) {
+		return selectedSourceKey.slice(TASK_SOURCE_KEY_PREFIX.length)
 	}
 	return selectedSourceKey
 }

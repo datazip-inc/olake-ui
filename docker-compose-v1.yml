@@ -332,7 +332,7 @@ services:
         echo "==> Fetching Fusion config files from GitHub..."
         BASE="https://raw.githubusercontent.com/datazip-inc/olake-ui/master/optimization"
         fetch() {
-          if ! curl -fsSL --retry 3 "$${BASE}/$$1" -o "$$2"; then
+          if ! curl -fsSL --retry 3 --retry-connrefused "$${BASE}/$$1" -o "$$2"; then
             echo "ERROR: could not download $${BASE}/$$1. Check internet access to raw.githubusercontent.com." >&2
             exit 1
           fi
@@ -476,7 +476,7 @@ services:
           *) echo "ERROR: unsupported CPU architecture $$(uname -m); kind is available for amd64 and arm64." >&2; exit 1 ;;
         esac
         KIND_URL="https://kind.sigs.k8s.io/dl/v0.23.0/kind-linux-$${KIND_ARCH}"
-        if ! curl -fsSL --retry 3 -o /usr/local/bin/kind "$$KIND_URL"; then
+        if ! curl -fsSL --retry 3 --retry-connrefused -o /usr/local/bin/kind "$$KIND_URL"; then
           echo "ERROR: could not download kind from $$KIND_URL. Check internet access to kind.sigs.k8s.io and github.com." >&2
           exit 1
         fi

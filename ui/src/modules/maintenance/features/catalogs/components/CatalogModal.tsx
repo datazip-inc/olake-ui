@@ -19,7 +19,7 @@ import {
 	handleSpecResponse,
 	formatApiErrorMessage,
 } from "@/common/utils"
-import { useIngestionEnabled } from "@/core/platform/hooks/useIngestionStatus"
+import { useIngestionStatus } from "@/core/platform/hooks/useIngestionStatus"
 
 import {
 	useCatalogDetails,
@@ -88,7 +88,7 @@ const CatalogModal: React.FC<CatalogModalProps> = ({
 		useState<string | null>(null)
 	const navigate = useNavigate()
 	// Fusion-only installs have no OLake destinations to import a catalog from
-	const ingestionEnabled = useIngestionEnabled()
+	const ingestionEnabled = useIngestionStatus().data?.enabled ?? true
 	const {
 		data: icebergDestinations = [],
 		isLoading: loadingIcebergDestinations,

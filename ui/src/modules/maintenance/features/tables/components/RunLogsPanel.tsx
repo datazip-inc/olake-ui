@@ -11,8 +11,10 @@ import { Virtuoso } from "react-virtuoso"
 import { getLogLevelClass, getLogTextColor } from "@/common/utils/utils"
 
 import {
+	ALL_LOGS_LABEL,
 	ALL_SOURCE_KEY,
 	DRIVER_SOURCE_KEY,
+	RUN_LOG_GRID_COLS,
 	RUN_LOG_SOURCE_STYLES,
 } from "../constants"
 import {
@@ -21,7 +23,11 @@ import {
 	useProcessLogs,
 } from "../hooks"
 import type { RunLogEntry } from "../types"
-import { getPrimaryLogTitle, getProcessLogFileId } from "../utils"
+import {
+	getPrimaryLogTitle,
+	getProcessLogFileId,
+	getTaskSourceLabel,
+} from "../utils"
 
 type RunLogsPanelProps = {
 	runId: string
@@ -40,20 +46,23 @@ const RunLogsPanel: React.FC<RunLogsPanelProps> = ({
 	const downloadLogFile = useDownloadProcessLogFile()
 	const downloadArchive = useDownloadProcessLogsArchive()
 
-	const logs = data?.logsBySource[selectedSourceKey] ?? []
-	// Expiry runs have one log, so there is nothing to filter or tag.
-	const isAllSources = !isExpiryRun && selectedSourceKey === ALL_SOURCE_KEY
+	// Expiry runs have one log, so All Logs there is just the driver log.
+	const sourceKey =
+		isExpiryRun && selectedSourceKey === ALL_SOURCE_KEY
+			? DRIVER_SOURCE_KEY
+			: selectedSourceKey
+	const isAllSources = sourceKey === ALL_SOURCE_KEY
+	const logs = data?.logsBySource[sourceKey] ?? []
 
 	const title = isAllSources
-		? "All Logs"
-		: selectedSourceKey === DRIVER_SOURCE_KEY ||
-			  selectedSourceKey === ALL_SOURCE_KEY
+		? ALL_LOGS_LABEL
+		: sourceKey === DRIVER_SOURCE_KEY
 			? getPrimaryLogTitle(isExpiryRun)
-			: `Subtask ${selectedSourceKey.replace("task-", "")}`
+			: getTaskSourceLabel(getProcessLogFileId(sourceKey))
 
 	// Subtasks with errors come first (the API mapping sorts them) and show in red.
 	const sourceOptions = [
-		{ value: ALL_SOURCE_KEY, label: "All Logs" },
+		{ value: ALL_SOURCE_KEY, label: ALL_LOGS_LABEL },
 		{ value: DRIVER_SOURCE_KEY, label: getPrimaryLogTitle(isExpiryRun) },
 		...(data?.taskSources ?? []).map(source => ({
 			value: source.key,
@@ -70,14 +79,7 @@ const RunLogsPanel: React.FC<RunLogsPanelProps> = ({
 			return
 		}
 		downloadLogFile.mutate(
-			{
-				processId: runId,
-				fileId: getProcessLogFileId(
-					selectedSourceKey === ALL_SOURCE_KEY
-						? DRIVER_SOURCE_KEY
-						: selectedSourceKey,
-				),
-			},
+			{ processId: runId, fileId: getProcessLogFileId(sourceKey) },
 			{ onSuccess },
 		)
 	}
@@ -189,11 +191,8 @@ const RunLogRow: React.FC<{ row: RunLogEntry; showSource: boolean }> = ({
 			className={clsx(
 				"relative grid items-start border-b border-olake-border py-2 pl-[30px] pr-5",
 				showSource
-					? [
-							"grid-cols-[87px_92px_112px_79px_minmax(0,1fr)]",
-							sourceStyle.rowClass,
-						]
-					: "grid-cols-[87px_92px_79px_minmax(0,1fr)]",
+					? [RUN_LOG_GRID_COLS.withSource, sourceStyle.rowClass]
+					: RUN_LOG_GRID_COLS.withoutSource,
 			)}
 		>
 			{/* short source accent, vertically centred in the row */}

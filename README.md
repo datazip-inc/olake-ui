@@ -145,12 +145,12 @@ curl -sSL https://raw.githubusercontent.com/datazip-inc/olake-ui/master/docker-c
 curl -sSL https://raw.githubusercontent.com/datazip-inc/olake-ui/master/docker-compose-v1.yml | docker compose -f - up -d
 ```
 
-For **Maintenance only**, add `--profile fusion` after `-f -` in both commands.
+For **Maintenance only**, add `--profile fusion` after `-f -` in the `up` command. Keep `down` without a profile, so it also removes services from an earlier setup.
 
 **Ingestion only**
 
 ```bash
-curl -sSL https://raw.githubusercontent.com/datazip-inc/olake-ui/master/docker-compose-v1.yml | docker compose -f - --profile ingestion down && \
+curl -sSL https://raw.githubusercontent.com/datazip-inc/olake-ui/master/docker-compose-v1.yml | docker compose -f - down && \
 curl -sSL https://raw.githubusercontent.com/datazip-inc/olake-ui/master/docker-compose-v1.yml | docker compose -f - --profile ingestion up -d
 ```
 
