@@ -50,7 +50,7 @@ const mapTableConfigApiModelToFormModel = (
 	config: TableConfigApiModel,
 ): TableConfigFormModel => {
 	// A compaction cron the table has no property for: the default while the table has no cron
-	// at all (a save or the Status toggle then writes it), and "never" once it has one, since
+	// at all (a save or the Maintenance switch then writes it), and "never" once it has one, since
 	// Fusion runs only the crons that are set.
 	const getCron = (interval: string | undefined, fallback: string) =>
 		mapTriggerIntervalToCronConfigOption(
@@ -366,7 +366,7 @@ export const getTableConfigError = (
 	return null
 }
 
-// The request of the Status toggle, which covers both features: on enables optimization and
+// The request of the Maintenance switch, which covers both features: on enables optimization and
 // snapshot expiry, off disables both. On the way up a never-configured table gets the
 // defaults; `details` is the table's current config, needed only then.
 export const getMaintenanceToggleRequest = (

@@ -56,8 +56,6 @@ const mapFusionTableListItemToTable = (item: FusionTableListItem): Table => {
 		healthStatus: item.healthStatus,
 		dataSize: item.dataSize,
 		olakeCreated: item.olakeCreated,
-		// The Status toggle covers both features; off switches both off.
-		maintenanceEnabled: item.optimizingEnabled || item.cleanupEnabled,
 		lastRuns: mapLatestRuns(item.lastRuns),
 		problems: item.problems ?? [],
 	}

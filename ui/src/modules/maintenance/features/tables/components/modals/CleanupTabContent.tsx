@@ -26,6 +26,8 @@ type CleanupTabContentProps = {
 	savedValue?: CleanupConfigFormModel
 	// The field that blocks the save, when there is one; its input is marked.
 	errorField?: TableConfigField
+	// The schedule to bring into view, by its table property.
+	focusedSchedule?: TableConfigField
 }
 
 const CleanupTabContent: React.FC<CleanupTabContentProps> = ({
@@ -33,6 +35,7 @@ const CleanupTabContent: React.FC<CleanupTabContentProps> = ({
 	onChange,
 	savedValue,
 	errorField,
+	focusedSchedule,
 }) => (
 	<>
 		<div className="pt-6">
@@ -106,6 +109,7 @@ const CleanupTabContent: React.FC<CleanupTabContentProps> = ({
 			value={value.cron}
 			onChange={cron => onChange({ ...value, cron })}
 			savedValue={savedValue?.cron}
+			focused={CLEANUP_SCHEDULE.field === focusedSchedule}
 		/>
 	</>
 )

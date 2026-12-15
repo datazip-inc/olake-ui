@@ -31,7 +31,7 @@ const RunStatusCell: React.FC<Props> = ({
 				color="muted"
 				className="text-xs"
 			>
-				Not Optimized
+				NA
 			</Tag>
 		)
 	}

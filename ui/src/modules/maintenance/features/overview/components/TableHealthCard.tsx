@@ -40,94 +40,76 @@ const TIERS: Array<{
 	{
 		status: HEALTH_STATUS.HEALTHY,
 		count: summary => summary.healthy,
-		activeTileClass: "",
+		activeTileClass: "bg-olake-success-bg/50",
 		activeCountClass: "text-olake-text",
 		activeLabelClass: "text-olake-text",
 	},
 ]
 
-// Tables per health tier: a proportional bar and one tile per tier that opens the filtered table list.
-const TableHealthCard: React.FC<Props> = ({ summary, onSelectStatus }) => {
-	const scored = summary.critical + summary.warning + summary.healthy
+// Tables per health tier: one tile per tier that opens the filtered table list.
+const TableHealthCard: React.FC<Props> = ({ summary, onSelectStatus }) => (
+	<div className="flex min-h-[260px] flex-col overflow-hidden rounded-[14px] border border-olake-border bg-white">
+		<div className="flex flex-col gap-1 px-6 pb-4 pt-6">
+			<span className="text-base font-medium leading-5 text-olake-text">
+				Table Health
+			</span>
+			<span className="text-sm leading-[18px] text-olake-text-tertiary">
+				{pluralize(summary.tableCount, "table")}
+				{summary.compactionOff > 0 &&
+					`, including ${summary.compactionOff.toLocaleString("en-US")} with compaction off`}
+			</span>
+		</div>
 
-	return (
-		<div className="flex min-h-[260px] flex-col overflow-hidden rounded-[14px] border border-olake-border bg-white">
-			<div className="flex flex-col gap-1 px-6 pb-4 pt-6">
-				<span className="text-base font-medium leading-5 text-olake-text">
-					Table Health
-				</span>
-				<span className="text-sm leading-[18px] text-olake-text-tertiary">
-					{pluralize(summary.tableCount, "table")}
-					{summary.compactionOff > 0 &&
-						`, including ${summary.compactionOff.toLocaleString("en-US")} with compaction off`}
-				</span>
-			</div>
-
-			{/* 2px of surface between segments keeps neighbouring tiers apart */}
-			<div className="flex h-2 gap-0.5 bg-gray-50">
-				{TIERS.map(tier => {
-					const count = tier.count(summary)
-					return count > 0 ? (
-						<div
-							key={tier.status}
-							className={HEALTH_STATUS_CONFIG[tier.status].dotClass}
-							style={{ width: `${(count / scored) * 100}%` }}
-						/>
-					) : null
-				})}
-			</div>
-
-			<div className="grid flex-1 grid-cols-3 divide-x divide-olake-border">
-				{TIERS.map(tier => {
-					const count = tier.count(summary)
-					const config = HEALTH_STATUS_CONFIG[tier.status]
-					const active = count > 0
-					return (
-						<button
-							key={tier.status}
-							type="button"
-							onClick={() => onSelectStatus(tier.status)}
-							aria-label={pluralize(count, `${config.label} table`)}
+		<div className="grid flex-1 grid-cols-3 divide-x divide-olake-border border-t border-olake-border">
+			{TIERS.map(tier => {
+				const count = tier.count(summary)
+				const config = HEALTH_STATUS_CONFIG[tier.status]
+				const active = count > 0
+				return (
+					<button
+						key={tier.status}
+						type="button"
+						onClick={() => onSelectStatus(tier.status)}
+						aria-label={pluralize(count, `${config.label} table`)}
+						className={clsx(
+							"group flex flex-col justify-between px-6 pb-5 pt-6 text-left transition-colors hover:bg-olake-surface-subtle",
+							active && tier.activeTileClass,
+						)}
+					>
+						<span
 							className={clsx(
-								"group flex flex-col justify-between px-6 pb-5 pt-6 text-left transition-colors hover:bg-olake-surface-subtle",
-								active && tier.activeTileClass,
+								"text-[32px] font-medium leading-10",
+								active ? tier.activeCountClass : "text-olake-text",
 							)}
 						>
-							<span
-								className={clsx(
-									"text-[32px] font-medium leading-10",
-									active ? tier.activeCountClass : "text-olake-text",
-								)}
-							>
-								{count.toLocaleString("en-US")}
-							</span>
-							<span className="flex w-full items-center justify-between">
-								<span className="flex items-center gap-1">
-									{active && (
-										<span
-											className={clsx("size-2.5 rounded-full", config.dotClass)}
-										/>
-									)}
+							{count.toLocaleString("en-US")}
+						</span>
+						<span className="flex w-full items-center justify-between">
+							<span className="flex items-center gap-1">
+								{active && (
 									<span
-										className={clsx(
-											"text-base leading-[22px]",
-											active ? tier.activeLabelClass : "text-olake-text",
-										)}
-									>
-										{config.label}
-									</span>
+										className={clsx("size-2.5 rounded-full", config.dotClass)}
+									/>
+								)}
+								<span
+									className={clsx(
+										"text-base leading-[22px]",
+										active ? tier.activeLabelClass : "text-olake-text",
+									)}
+								>
+									{config.label}
 								</span>
-								<ArrowRightIcon
-									size={16}
-									className="text-olake-text-tertiary transition-transform group-hover:translate-x-0.5"
-								/>
 							</span>
-						</button>
-					)
-				})}
-			</div>
+							<ArrowRightIcon
+								size={16}
+								className="text-olake-text-tertiary transition-transform group-hover:translate-x-0.5"
+							/>
+						</span>
+					</button>
+				)
+			})}
 		</div>
-	)
-}
+	</div>
+)
 
 export default TableHealthCard

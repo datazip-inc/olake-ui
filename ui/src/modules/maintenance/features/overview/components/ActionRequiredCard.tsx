@@ -4,6 +4,7 @@ import {
 	ListChecksIcon,
 } from "@phosphor-icons/react"
 import { Button, Spin, Tag as StatusTag } from "antd"
+import clsx from "clsx"
 
 import { Tag, TruncatedText } from "@/common/components"
 import { HEALTH_STATUS_CONFIG } from "@/modules/maintenance/common/constants"
@@ -11,8 +12,12 @@ import {
 	formatHealthScore,
 	pluralize,
 } from "@/modules/maintenance/common/utils"
+import { CHECK_STATUS_HEALTH } from "@/modules/maintenance/features/tables/constants"
 import { useActionRequiredTables } from "@/modules/maintenance/features/tables/hooks"
-import type { Table } from "@/modules/maintenance/features/tables/types"
+import type {
+	HealthCheckStatus,
+	Table,
+} from "@/modules/maintenance/features/tables/types"
 
 import { HEALTH_PROBLEM_LABEL } from "../constants"
 
@@ -28,18 +33,26 @@ type Props = {
 	onViewTable: (table: Table) => void
 }
 
+// Columns of the list, shared by its header and its rows. They are separate grids, so the
+// actions column has a fixed width rather than its content's.
+const ROW_GRID_CLASS =
+	"grid grid-cols-[minmax(0,2.2fr)_minmax(0,1.4fr)_minmax(0,1.8fr)_112px] items-center gap-6 px-6"
+
 const ActionRequiredRow: React.FC<{
 	table: Table
 	onViewTable: (table: Table) => void
 }> = ({ table, onViewTable }) => {
-	// Fragments and undersized files read as one "Small file" problem.
-	const problems = [
-		...new Set(table.problems.map(problem => HEALTH_PROBLEM_LABEL[problem])),
-	]
+	// Small and medium files read as one "Small file" tag. Fusion lists problems worst first, so
+	// the first problem of a tag carries its worse status.
+	const problems = new Map<string, HealthCheckStatus>()
+	for (const problem of table.problems) {
+		const label = HEALTH_PROBLEM_LABEL[problem.check]
+		if (!problems.has(label)) problems.set(label, problem.status)
+	}
 	const status = HEALTH_STATUS_CONFIG[table.healthStatus]
 
 	return (
-		<div className="grid grid-cols-[minmax(0,2.2fr)_minmax(0,1.4fr)_minmax(0,1.8fr)_auto] items-center gap-6 border-t border-olake-border px-6 py-5">
+		<div className={clsx(ROW_GRID_CLASS, "border-t border-olake-border py-5")}>
 			<div className="flex min-w-0 flex-col gap-1.5">
 				<div className="flex min-w-0 items-center gap-2">
 					<TruncatedText
@@ -73,18 +86,22 @@ const ActionRequiredRow: React.FC<{
 			</div>
 
 			<div className="flex flex-wrap items-center gap-2">
-				{problems.map(problem => (
+				{[...problems].map(([label, problemStatus]) => (
 					<StatusTag
-						key={problem}
+						key={label}
+						color={
+							HEALTH_STATUS_CONFIG[CHECK_STATUS_HEALTH[problemStatus]].tagColor
+						}
 						className="m-0 font-medium"
 					>
-						{problem}
+						{label}
 					</StatusTag>
 				))}
 			</div>
 
 			<Button
 				size="small"
+				className="justify-self-center"
 				onClick={() => onViewTable(table)}
 			>
 				View Table
@@ -184,6 +201,17 @@ const ActionRequiredCard: React.FC<Props> = ({
 				</div>
 			) : (
 				<>
+					<div
+						className={clsx(
+							ROW_GRID_CLASS,
+							"h-12 border-t border-olake-border bg-olake-surface-subtle text-xs font-medium leading-5 text-olake-text-secondary",
+						)}
+					>
+						<span>Table Name</span>
+						<span>Health Score</span>
+						<span>Tags</span>
+						<span className="text-center">Actions</span>
+					</div>
 					{tables.map(table => (
 						<ActionRequiredRow
 							key={table.id}

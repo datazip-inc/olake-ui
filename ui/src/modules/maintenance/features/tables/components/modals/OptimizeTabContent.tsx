@@ -17,6 +17,8 @@ type OptimizeTabContentProps = {
 	savedValue?: OptimizeConfigFormModel
 	// The field that blocks the save, when there is one; its input is marked.
 	errorField?: TableConfigField
+	// The schedule to bring into view, by its table property.
+	focusedSchedule?: TableConfigField
 }
 
 const OptimizeTabContent: React.FC<OptimizeTabContentProps> = ({
@@ -25,6 +27,7 @@ const OptimizeTabContent: React.FC<OptimizeTabContentProps> = ({
 	toggleLabel = "Optimization",
 	savedValue,
 	errorField,
+	focusedSchedule,
 }) => (
 	<>
 		<div className="pt-6">
@@ -45,6 +48,7 @@ const OptimizeTabContent: React.FC<OptimizeTabContentProps> = ({
 				onChange={cron => onChange({ ...value, [schedule.key]: cron })}
 				isFirst={index === 0}
 				savedValue={savedValue?.[schedule.key]}
+				focused={schedule.field === focusedSchedule}
 			/>
 		))}
 		<AdvancedConfigSection className="border-t border-olake-border-secondary">

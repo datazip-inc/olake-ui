@@ -6,7 +6,6 @@ import { Tag } from "@/common/components"
 import type { ChangeTone, FusionHistoryPoint, HealthLimits } from "../../types"
 import {
 	buildHistoryChangeCards,
-	formatCount,
 	formatUtcWeekdayTime,
 	getCommittedByLabel,
 	getHistoryPointTitle,
@@ -133,7 +132,7 @@ const PinnedPointPanel: React.FC<Props> = ({
 				</div>
 			</div>
 
-			<div className="grid grid-cols-2 gap-4 rounded-lg border border-olake-border bg-white px-4 py-3 md:grid-cols-3 xl:grid-cols-[2fr_repeat(5,1fr)]">
+			<div className="grid grid-cols-2 gap-4 rounded-lg border border-olake-border bg-white px-4 py-3 md:grid-cols-[2fr_1fr_1fr]">
 				<Fact
 					label="Snapshot ID"
 					value={point.snapshotId}
@@ -146,18 +145,6 @@ const PinnedPointPanel: React.FC<Props> = ({
 				<Fact
 					label="Committed by"
 					value={getCommittedByLabel(point.producer, run?.type)}
-				/>
-				<Fact
-					label="Added files"
-					value={formatCount(point.addedFiles)}
-				/>
-				<Fact
-					label="Deleted files"
-					value={formatCount(point.deletedFiles)}
-				/>
-				<Fact
-					label="Records"
-					value={formatCount(point.records)}
 				/>
 			</div>
 

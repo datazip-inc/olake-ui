@@ -14,6 +14,7 @@ import {
 import { useTableDetails, useUpdateTableConfig } from "../../hooks"
 import type {
 	MaintenanceTabKey,
+	TableConfigField,
 	TableConfigFormModel,
 	TableRef,
 } from "../../types"
@@ -45,14 +46,19 @@ const SECTION_OPTIONS: Array<{ value: MaintenanceTabKey; label: string }> = [
 // Configuration tab: the table's compaction and cleanup settings, saved together.
 const ConfigurationTab: React.FC<Props> = ({ table }) => {
 	const { catalog, database, name } = table
-	// The half on show lives in the URL: a health check's Configure button asks for the half
-	// that fixes it, and a reload or a shared link opens the same half.
+	// The half on show lives in the URL: the score card's Configure button asks for the half
+	// of the run it suggests, and a reload or a shared link opens the same half.
 	const [searchParams, setSearchParams] = useSearchParams()
 	const section: MaintenanceTabKey =
 		searchParams.get(TABLE_DETAIL_QUERY_PARAM.SECTION) ===
 		MAINTENANCE_TAB.CLEANUP
 			? MAINTENANCE_TAB.CLEANUP
 			: MAINTENANCE_TAB.OPTIMIZE
+	// A schedule asked for by the score card's suggested run. It is dropped from the URL once
+	// shown, so the button focuses it again on its next click and a reload does not.
+	const focusedSchedule = (searchParams.get(
+		TABLE_DETAIL_QUERY_PARAM.SCHEDULE,
+	) ?? undefined) as TableConfigField | undefined
 	const setSection = (next: MaintenanceTabKey) =>
 		setSearchParams(
 			previous => {
@@ -99,6 +105,20 @@ const ConfigurationTab: React.FC<Props> = ({ table }) => {
 			loaded ? mergeSavedConfigIntoForm(current, loaded, next) : next,
 		)
 	}, [savedOptimize, savedCleanup])
+
+	// Runs after the schedule's own effect has focused it, and only once the form is on show.
+	const isFormReady = !!savedOptimize && !!savedCleanup
+	useEffect(() => {
+		if (!focusedSchedule || !isFormReady) return
+		setSearchParams(
+			previous => {
+				const params = new URLSearchParams(previous)
+				params.delete(TABLE_DETAIL_QUERY_PARAM.SCHEDULE)
+				return params
+			},
+			{ replace: true },
+		)
+	}, [focusedSchedule, isFormReady, setSearchParams])
 
 	// Only while there is no config yet. A failed first load never gets here: the page shows its
 	// own error state for the same query. A failed background refetch keeps the form, which may
@@ -162,6 +182,7 @@ const ConfigurationTab: React.FC<Props> = ({ table }) => {
 						value={form.optimize}
 						savedValue={savedOptimize}
 						errorField={configError?.field}
+						focusedSchedule={focusedSchedule}
 						toggleLabel="Compaction"
 						onChange={optimize =>
 							setForm(previous => ({ ...previous, optimize }))
@@ -172,6 +193,7 @@ const ConfigurationTab: React.FC<Props> = ({ table }) => {
 						value={form.cleanup}
 						savedValue={savedCleanup}
 						errorField={configError?.field}
+						focusedSchedule={focusedSchedule}
 						onChange={cleanup =>
 							setForm(previous => ({ ...previous, cleanup }))
 						}

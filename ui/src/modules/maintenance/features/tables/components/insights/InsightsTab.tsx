@@ -5,11 +5,11 @@ import HealthScoreCard from "./HealthScoreCard"
 import TableMetricsSection from "./TableMetricsSection"
 import UpcomingRunsCard from "./UpcomingRunsCard"
 import { useTableDetails, useTableHealthRefresh } from "../../hooks"
-import type { MaintenanceTabKey, TableRef } from "../../types"
+import type { MaintenanceTabKey, TableConfigField, TableRef } from "../../types"
 
 type Props = {
 	table: TableRef
-	onConfigure: (section: MaintenanceTabKey) => void
+	onConfigure: (section: MaintenanceTabKey, schedule: TableConfigField) => void
 	onOpenRun: (processId: string) => void
 	onViewRuns: () => void
 }

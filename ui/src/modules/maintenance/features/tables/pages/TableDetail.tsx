@@ -167,9 +167,10 @@ const TableDetail: React.FC = () => {
 					<div className="pb-6">
 						<InsightsTab
 							table={table}
-							onConfigure={section =>
+							onConfigure={(section, schedule) =>
 								openTab(TABLE_DETAIL_TAB.CONFIGURATION, {
 									[TABLE_DETAIL_QUERY_PARAM.SECTION]: section,
+									[TABLE_DETAIL_QUERY_PARAM.SCHEDULE]: schedule,
 								})
 							}
 							// Failed runs are the ones the chart cannot show.

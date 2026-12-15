@@ -4,8 +4,8 @@ import type { TableRef, ToggleTableMaintenanceRequest } from "../types"
 import { getConfigResultLogs, getTableId } from "../utils"
 import { useToggleTableMaintenance } from "./mutations/useTableMutations"
 
-// The maintenance switch of a table, wherever it is shown: runs the toggle, tells which table
-// is mid-flight, and keeps the logs of a failed toggle so the caller can offer a retry.
+// The Maintenance switch of a table page: runs the toggle, tells which table is mid-flight, and
+// keeps the logs of a failed toggle so the caller can offer a retry.
 export const useMaintenanceToggle = () => {
 	const { mutate, isPending, variables } = useToggleTableMaintenance()
 	const [errorLogs, setErrorLogs] = useState<string[] | null>(null)
@@ -23,8 +23,7 @@ export const useMaintenanceToggle = () => {
 
 	return {
 		toggle,
-		// A toggle is saving. Only the latest one is tracked (its spinner, its failure), so a
-		// list of switches must not start another until this one settles.
+		// A toggle is saving. Only the latest one is tracked (its spinner, its failure).
 		isPending,
 		isPendingFor: (table: TableRef) =>
 			isPending && !!variables && getTableId(variables) === getTableId(table),

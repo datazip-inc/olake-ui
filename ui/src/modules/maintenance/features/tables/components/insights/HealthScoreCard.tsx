@@ -17,10 +17,12 @@ import {
 	CHECK_STATUS_HEALTH,
 	HEALTH_CHECK_STATUS,
 	HEALTH_SCORE_HELP,
+	SUGGESTED_RUN_CONFIG,
 } from "../../constants"
 import type {
 	HealthCheckRow,
 	MaintenanceTabKey,
+	TableConfigField,
 	TableHealth,
 } from "../../types"
 import { formatAddedLatency } from "../../utils"
@@ -31,8 +33,8 @@ type Props = {
 	// Fusion is still checking a large table; the health shown is the previous one.
 	stillChecking: boolean
 	onRefresh: () => void
-	// Opens the half of the Configuration tab that fixes a check.
-	onConfigure: (section: MaintenanceTabKey) => void
+	// Opens the Configuration tab at the schedule of the suggested run.
+	onConfigure: (section: MaintenanceTabKey, schedule: TableConfigField) => void
 }
 
 // Focus ring of a tooltip's trigger, shown to keyboard users only.
@@ -59,42 +61,37 @@ const HelpTooltip: React.FC<{ lines: string[]; children: React.ReactNode }> = ({
 	</Tooltip>
 )
 
-const CheckRow: React.FC<{
-	row: HealthCheckRow
-	onConfigure: (section: MaintenanceTabKey) => void
-}> = ({ row, onConfigure }) => {
+const CheckRow: React.FC<{ row: HealthCheckRow }> = ({ row }) => {
 	const isOk = row.status === HEALTH_CHECK_STATUS.OK
 	const Icon = isOk ? CheckCircleIcon : WarningIcon
 	const statusClass =
 		HEALTH_STATUS_CONFIG[CHECK_STATUS_HEALTH[row.status]].textClass
 
 	return (
-		<div className="flex items-start justify-between gap-6 border-t border-olake-border-secondary px-5 py-4">
-			<div className="flex min-w-0 flex-col gap-2">
-				<div className="flex items-center gap-2">
-					<Icon
-						size={18}
-						className={clsx("shrink-0", statusClass)}
-					/>
-					<span className="text-sm leading-[22px] text-olake-text">
-						{row.title}
-					</span>
-				</div>
+		<div className="flex items-center justify-between gap-6 border-t border-olake-border-secondary px-5 py-4">
+			<div className="flex min-w-0 items-center gap-2">
+				<Icon
+					size={18}
+					className={clsx("shrink-0", statusClass)}
+				/>
+				<span className="text-sm leading-[22px] text-olake-text">
+					{row.title}
+				</span>
+				{/* Fusion's sentence on where the check stands, kept in a tooltip. */}
 				{row.reason && (
-					<p className="text-xs leading-5 text-olake-text-secondary">
-						{row.reason}
-					</p>
-				)}
-				{!isOk && (
-					<Button
-						size="small"
-						className="w-fit"
-						// More than one row can show this button, so its name says which row it configures.
-						aria-label={`Configure ${row.title}`}
-						onClick={() => onConfigure(row.configSection)}
-					>
-						Configure
-					</Button>
+					<HelpTooltip lines={[row.reason]}>
+						<span
+							tabIndex={0}
+							role="img"
+							aria-label={`About ${row.title}`}
+							className={clsx(
+								"flex shrink-0 cursor-help text-olake-text-tertiary",
+								HELP_TRIGGER_FOCUS_CLASS,
+							)}
+						>
+							<InfoIcon size={16} />
+						</span>
+					</HelpTooltip>
 				)}
 			</div>
 			<div className="flex shrink-0 flex-col items-end">
@@ -128,6 +125,9 @@ const HealthScoreCard: React.FC<Props> = ({
 }) => {
 	const config = HEALTH_STATUS_CONFIG[health.status]
 	const isChecked = health.score !== null
+	const suggestedRun = health.suggestedRun
+		? SUGGESTED_RUN_CONFIG[health.suggestedRun]
+		: undefined
 
 	const statusPill = (
 		<span
@@ -198,22 +198,35 @@ const HealthScoreCard: React.FC<Props> = ({
 						</span>
 					</div>
 				</div>
-				<Tooltip title="Check health now">
-					<Button
-						type="text"
-						aria-label="Refresh health score"
-						loading={isRefreshing}
-						icon={<ArrowClockwiseIcon size={16} />}
-						onClick={onRefresh}
-					/>
-				</Tooltip>
+				<div className="flex shrink-0 items-center gap-2">
+					{/* The run that fixes the check adding the most query time. */}
+					{suggestedRun && (
+						<Button
+							type="primary"
+							size="small"
+							onClick={() =>
+								onConfigure(suggestedRun.section, suggestedRun.schedule)
+							}
+						>
+							{suggestedRun.label}
+						</Button>
+					)}
+					<Tooltip title="Check health now">
+						<Button
+							type="text"
+							aria-label="Refresh health score"
+							loading={isRefreshing}
+							icon={<ArrowClockwiseIcon size={16} />}
+							onClick={onRefresh}
+						/>
+					</Tooltip>
+				</div>
 			</div>
 
 			{health.checks.map(row => (
 				<CheckRow
 					key={row.key}
 					row={row}
-					onConfigure={onConfigure}
 				/>
 			))}
 			{health.checks.length === 0 && !stillChecking && (

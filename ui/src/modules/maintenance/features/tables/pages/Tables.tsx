@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from "react"
 import { useNavigate } from "react-router"
 
 import { DataTable, PageErrorState } from "@/common/components"
-import { ErrorLogsModal } from "@/common/components/modals"
 import { pluralize } from "@/modules/maintenance/common/utils"
 import {
 	useCatalogs,
@@ -23,12 +22,7 @@ import {
 	TABLE_DETAIL_QUERY_PARAM,
 	TABLE_DETAIL_TAB,
 } from "../constants"
-import {
-	useCancelTableRun,
-	useMaintenanceToggle,
-	useTableList,
-	useTableListFilters,
-} from "../hooks"
+import { useCancelTableRun, useTableList, useTableListFilters } from "../hooks"
 import type { Table, TableRef } from "../types"
 import { getTableColumns, getTableDetailPath, getTableId } from "../utils"
 
@@ -76,7 +70,6 @@ const Tables: React.FC = () => {
 		isError: isTablesError,
 		refetch: refetchTables,
 	} = useTableList(filters.query)
-	const maintenance = useMaintenanceToggle()
 	const {
 		mutate: cancelRun,
 		isPending: isCancelPending,
@@ -92,16 +85,6 @@ const Tables: React.FC = () => {
 		sort: filters.sort,
 		order: filters.order,
 		onSort: filters.toggleSort,
-		isTogglePendingFor: maintenance.isPendingFor,
-		isTogglePending: maintenance.isPending,
-		onToggleStatus: ({ catalog, database, name }, enabled) =>
-			maintenance.toggle({ catalog, database, name, enabled }),
-		onConfigure: table =>
-			navigate(
-				getTableDetailPath(table, {
-					[TABLE_DETAIL_QUERY_PARAM.TAB]: TABLE_DETAIL_TAB.CONFIGURATION,
-				}),
-			),
 		onOpenRun: (table, runId) =>
 			navigate(
 				getTableDetailPath(table, {
@@ -319,15 +302,6 @@ const Tables: React.FC = () => {
 				open={unknownCatalogs.length > 0}
 				onClose={() => filters.removeCatalogs(unknownCatalogs)}
 				catalogName={unknownCatalogs.join(", ")}
-			/>
-
-			<ErrorLogsModal
-				open={maintenance.errorLogs !== null}
-				onClose={maintenance.clearError}
-				title="Failed to update maintenance configuration"
-				error={(maintenance.errorLogs ?? []).join("\n")}
-				onAction={maintenance.retry}
-				actionButtonText="Retry"
 			/>
 		</>
 	)

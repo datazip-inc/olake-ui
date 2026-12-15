@@ -10,7 +10,7 @@ import {
 	HISTORY_RANGE_DAYS,
 	SCORE_RULE,
 } from "../constants"
-import type { MaintenanceTabKey, RunType } from "./tableTypes"
+import type { MaintenanceTabKey, RunType, TableConfigField } from "./tableTypes"
 
 export type HealthCheckStatus = ValueOf<typeof HEALTH_CHECK_STATUS>
 
@@ -43,6 +43,9 @@ export interface FusionTableHealth {
 	status: HealthStatus
 	// Why the table has its status, in one sentence. Absent on a Fusion that predates it.
 	reason?: string | null
+	// The run that fixes the check adding the most query time among the checks at Warning or
+	// Critical: MINOR, MAJOR or EXPIRY. null when every check is OK or the table is not checked.
+	suggestedRun?: RunType | null
 	snapshotId: string | null
 	checkedAt: number | null
 	// always an array: empty until the table has been checked
@@ -70,9 +73,6 @@ export interface FusionHistoryPoint {
 	// A ratio (0–1) per check; a snapshot count for SNAPSHOT_BUILDUP. A check can be missing from
 	// a point: read one with getPointCheckValue.
 	checks: Partial<Record<HealthCheckId, number>>
-	addedFiles: number
-	deletedFiles: number
-	records: number
 	// Set when a compaction run committed this snapshot.
 	run: {
 		processId: string
@@ -101,8 +101,6 @@ export type HealthMetric = ValueOf<typeof HEALTH_METRIC>
 export interface HealthCheckRow {
 	key: HealthCheckId
 	title: string
-	// Half of the Configuration tab that fixes this row.
-	configSection: MaintenanceTabKey
 	status: HealthCheckStatus
 	addedLatency: number
 	// Fusion's sentence on where the check stands; empty when it sent none.
@@ -125,6 +123,8 @@ export interface TableHealth {
 	status: HealthStatus
 	// Fusion's sentence on why the table has its status; null when it sent none.
 	reason: string | null
+	// The run Fusion suggests for the table's problems; null when it suggests none.
+	suggestedRun: RunType | null
 	snapshotId: string | null
 	checkedAt: number | null
 	checks: HealthCheckRow[]
@@ -151,6 +151,14 @@ export interface RefreshTableHealthResult {
 	stillChecking: boolean
 	// Check time of the health the answer carried; null when it carried none.
 	checkedAt: number | null
+}
+
+// The score card's button for the run Fusion suggests, and the schedule it opens.
+export interface SuggestedRunConfig {
+	label: string
+	section: MaintenanceTabKey
+	// The schedule's table property, e.g. minor_cron.
+	schedule: TableConfigField
 }
 
 // Colour of one part of a change note: a tier, a plain change, or nothing to notice.

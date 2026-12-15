@@ -165,7 +165,7 @@ export const TABLE_SOURCE_FILTER_OPTIONS: Array<{
 	{ value: TABLE_SOURCE.EXTERNAL, label: "Imported Tables" },
 ]
 
-// Fusion table properties behind the configure modal and the Status toggle.
+// Fusion table properties behind the configure modal and the Maintenance switch.
 export const MINOR_CRON_PROPERTY_KEY = "self-optimizing.minor.trigger.cron"
 export const MAJOR_CRON_PROPERTY_KEY = "self-optimizing.major.trigger.cron"
 export const FULL_CRON_PROPERTY_KEY = "self-optimizing.full.trigger.cron"

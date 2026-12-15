@@ -14,7 +14,7 @@ export const KNOWN_CRON_TRIGGER_INTERVALS: Set<string> = new Set(
 	),
 )
 
-// Defaults the UI writes when the Status toggle switches a never-configured table on.
+// Defaults the UI writes when the Maintenance switch turns a never-configured table on.
 export const LITE_DEFAULT_TRIGGER_INTERVAL = "0 * * * *"
 export const MEDIUM_DEFAULT_TRIGGER_INTERVAL = "0 */8 * * *"
 export const FULL_DEFAULT_TRIGGER_INTERVAL = ""

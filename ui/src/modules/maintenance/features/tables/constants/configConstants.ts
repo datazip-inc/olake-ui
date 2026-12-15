@@ -39,7 +39,7 @@ export const KEEP_DURATION_UNIT_OPTIONS: Array<{
 ]
 
 // Form defaults when a table has no saved config. Both switches start off, as Fusion's
-// property defaults do; the Status toggle is the path that switches a table on.
+// property defaults do; the Maintenance switch is the path that turns a table on.
 export const DEFAULT_OPTIMIZE_CONFIG: OptimizeConfigFormModel = {
 	optimizationEnabled: false,
 	minorCron: presetCron(LITE_DEFAULT_TRIGGER_INTERVAL),

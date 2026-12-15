@@ -13,16 +13,17 @@ import type {
 	HealthCheckStatus,
 	HealthMetric,
 	HistoryRangeDays,
-	MaintenanceTabKey,
+	RunType,
+	SuggestedRunConfig,
 } from "../types"
-import { MAINTENANCE_TAB } from "./modalConstants"
-import { RUN_TYPE_LABEL } from "./tableConstants"
+import { CLEANUP_SCHEDULE, MAINTENANCE_TAB } from "./modalConstants"
+import { RUN_TYPE, RUN_TYPE_LABEL } from "./tableConstants"
 
 // What the health chart can plot.
 export const HEALTH_METRIC = {
 	SCORE: "score",
-	FRAGMENT_FILES: "fragmentFiles",
-	UNDERSIZED_FILES: "undersizedFiles",
+	SMALL_FILES: "smallFiles",
+	MEDIUM_FILES: "mediumFiles",
 	EQUALITY_DELETES: "equalityDeletes",
 	POSITION_DELETES: "positionDeletes",
 } as const
@@ -46,8 +47,8 @@ export const HISTORY_RANGE_OPTIONS: Array<{
 
 // Short names of the checks, as the chart and the metric cards call them.
 export const HEALTH_CHECK_LABEL: Record<HealthCheckId, string> = {
-	[HEALTH_CHECK.FRAGMENTS]: "Fragment ratio",
-	[HEALTH_CHECK.UNDERSIZED_FILES]: "Segment ratio",
+	[HEALTH_CHECK.SMALL_FILES]: "Small file ratio",
+	[HEALTH_CHECK.MEDIUM_FILES]: "Medium file ratio",
 	[HEALTH_CHECK.EQUALITY_DELETES]: "Equality deletes",
 	[HEALTH_CHECK.POSITION_DELETES]: "Position deletes",
 	[HEALTH_CHECK.SNAPSHOT_BUILDUP]: "Snapshot buildup",
@@ -80,41 +81,34 @@ export const STILL_CHECKING_REFETCH_MS = 15_000
 export const STILL_CHECKING_MAX_MS = 5 * 60 * 1000
 
 // The two file-size checks by name, as a row of the score breakdown and as a chart view. Their
-// values go by HEALTH_CHECK_LABEL ("Fragment ratio").
-const FRAGMENT_FILES_TITLE = "Fragment files"
-const UNDERSIZED_FILES_TITLE = "Undersized files"
+// values go by HEALTH_CHECK_LABEL ("Small file ratio").
+const SMALL_FILES_TITLE = "Small files"
+const MEDIUM_FILES_TITLE = "Medium files"
 
-// Rows of the score breakdown, in display order: one per check, with the half of the
-// Configuration tab that fixes it.
+// Rows of the score breakdown, in display order: one per check.
 export const HEALTH_BREAKDOWN_ROWS: Array<{
 	check: HealthCheckId
 	title: string
-	configSection: MaintenanceTabKey
 }> = [
 	{
-		check: HEALTH_CHECK.FRAGMENTS,
-		title: FRAGMENT_FILES_TITLE,
-		configSection: MAINTENANCE_TAB.OPTIMIZE,
+		check: HEALTH_CHECK.SMALL_FILES,
+		title: SMALL_FILES_TITLE,
 	},
 	{
-		check: HEALTH_CHECK.UNDERSIZED_FILES,
-		title: UNDERSIZED_FILES_TITLE,
-		configSection: MAINTENANCE_TAB.OPTIMIZE,
+		check: HEALTH_CHECK.MEDIUM_FILES,
+		title: MEDIUM_FILES_TITLE,
 	},
 	{
 		check: HEALTH_CHECK.EQUALITY_DELETES,
 		title: HEALTH_CHECK_LABEL[HEALTH_CHECK.EQUALITY_DELETES],
-		configSection: MAINTENANCE_TAB.OPTIMIZE,
 	},
 	{
 		check: HEALTH_CHECK.POSITION_DELETES,
 		title: HEALTH_CHECK_LABEL[HEALTH_CHECK.POSITION_DELETES],
-		configSection: MAINTENANCE_TAB.OPTIMIZE,
 	},
 	{
 		check: HEALTH_CHECK.SNAPSHOT_BUILDUP,
 		title: HEALTH_CHECK_LABEL[HEALTH_CHECK.SNAPSHOT_BUILDUP],
-		configSection: MAINTENANCE_TAB.CLEANUP,
 	},
 ]
 
@@ -128,17 +122,17 @@ export const HEALTH_METRIC_CONFIG: Record<
 		description:
 			"Health score at every committed snapshot. Hover any point to inspect it; click to pin it below.",
 	},
-	[HEALTH_METRIC.FRAGMENT_FILES]: {
-		label: FRAGMENT_FILES_TITLE,
+	[HEALTH_METRIC.SMALL_FILES]: {
+		label: SMALL_FILES_TITLE,
 		description:
-			"Share of data files small enough to count as fragments. Lite runs merge them.",
-		check: HEALTH_CHECK.FRAGMENTS,
+			"Share of very small data files (16 MB or less by default). Lite runs merge them.",
+		check: HEALTH_CHECK.SMALL_FILES,
 	},
-	[HEALTH_METRIC.UNDERSIZED_FILES]: {
-		label: UNDERSIZED_FILES_TITLE,
+	[HEALTH_METRIC.MEDIUM_FILES]: {
+		label: MEDIUM_FILES_TITLE,
 		description:
-			"Share of data files larger than a fragment but under the target size. Medium runs rewrite them.",
-		check: HEALTH_CHECK.UNDERSIZED_FILES,
+			"Share of medium data files that can be merged up to the target size. Medium runs merge them.",
+		check: HEALTH_CHECK.MEDIUM_FILES,
 	},
 	[HEALTH_METRIC.EQUALITY_DELETES]: {
 		label: "Equality deletes",
@@ -157,6 +151,27 @@ export const HEALTH_METRIC_CONFIG: Record<
 export const HEALTH_METRIC_OPTIONS = Object.entries(HEALTH_METRIC_CONFIG).map(
 	([value, config]) => ({ value: value as HealthMetric, label: config.label }),
 )
+
+// Score card button per run Fusion can suggest. A run missing here shows no button.
+export const SUGGESTED_RUN_CONFIG: Partial<
+	Record<RunType, SuggestedRunConfig>
+> = {
+	[RUN_TYPE.MINOR]: {
+		label: `Configure ${RUN_TYPE_LABEL.LITE}`,
+		section: MAINTENANCE_TAB.OPTIMIZE,
+		schedule: "minor_cron",
+	},
+	[RUN_TYPE.MAJOR]: {
+		label: `Configure ${RUN_TYPE_LABEL.MEDIUM}`,
+		section: MAINTENANCE_TAB.OPTIMIZE,
+		schedule: "major_cron",
+	},
+	[RUN_TYPE.EXPIRY]: {
+		label: `Configure ${RUN_TYPE_LABEL.EXPIRY}`,
+		section: MAINTENANCE_TAB.CLEANUP,
+		schedule: CLEANUP_SCHEDULE.field,
+	},
+}
 
 // Schedules listed under "Upcoming runs", in display order.
 export const UPCOMING_RUN_SCHEDULES: Array<{

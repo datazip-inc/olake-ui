@@ -16,7 +16,7 @@ import {
 	TABLE_SOURCE,
 } from "../constants"
 import type { FusionSchemaField } from "./tableDetailTypes"
-import type { FusionTableHealth } from "./tableHealthTypes"
+import type { FusionTableHealth, HealthCheckStatus } from "./tableHealthTypes"
 
 // Backend API Types
 export type RunStatus = ValueOf<typeof RUN_STATUS>
@@ -43,6 +43,12 @@ export interface FusionLastRuns {
 	expiry: FusionLastRun | null
 }
 
+// A check at Warning or Critical, for the Overview's problem tags and their colour.
+export interface TableProblem {
+	check: HealthCheckId
+	status: HealthCheckStatus
+}
+
 // One row of Fusion's table list (GET /tables), across every catalog.
 export interface FusionTableListItem {
 	catalog: string
@@ -53,12 +59,9 @@ export interface FusionTableListItem {
 	healthStatus: HealthStatus
 	dataSize: number
 	olakeCreated: boolean
-	optimizingEnabled: boolean
-	// Snapshot expiry on/off.
-	cleanupEnabled: boolean
 	lastRuns: FusionLastRuns
-	// Only present when the list is requested with include=problems.
-	problems?: HealthCheckId[]
+	// Only present when the list is requested with include=problems; worst first.
+	problems?: TableProblem[]
 }
 
 export interface GetTableListApiResponse {
@@ -127,7 +130,7 @@ export interface GetTableRunsApiResponse {
 	}
 }
 
-// Table properties written by the configure modal and the Status toggle; omitted fields are left untouched.
+// Table properties written by the configure modal and the Maintenance switch; omitted fields are left untouched.
 export interface UpdateTableConfigApiRequest {
 	minor_cron?: string
 	major_cron?: string
@@ -190,10 +193,8 @@ export interface Table extends TableRef {
 	healthStatus: HealthStatus
 	dataSize: number
 	olakeCreated: boolean
-	// Status column: on when optimization or snapshot expiry is enabled.
-	maintenanceEnabled: boolean
 	lastRuns: LatestRunsByKind
-	problems: HealthCheckId[]
+	problems: TableProblem[]
 }
 
 // Filters, sort and page of the table list; every part is applied by Fusion.

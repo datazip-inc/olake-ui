@@ -1,7 +1,7 @@
 import { QuestionIcon } from "@phosphor-icons/react"
-import { Input, Select, Tooltip } from "antd"
+import { Input, Select, Tooltip, type RefSelectProps } from "antd"
 import clsx from "clsx"
-import { useId } from "react"
+import { useEffect, useId, useRef } from "react"
 
 import { Tag } from "@/common/components"
 
@@ -21,6 +21,8 @@ type ScheduleSectionProps = {
 	// The saved schedule; when given, a badge tells whether this one differs from it.
 	// Leave undefined to show no badge.
 	savedValue?: CronConfigOption
+	// Asked for by the score card's suggested run: scrolled into view, its frequency focused.
+	focused?: boolean
 }
 
 const ScheduleSection: React.FC<ScheduleSectionProps> = ({
@@ -31,6 +33,7 @@ const ScheduleSection: React.FC<ScheduleSectionProps> = ({
 	isFirst = false,
 	tooltip,
 	savedValue,
+	focused = false,
 }) => {
 	// Several schedules share a form, so each one's fields get their own ids.
 	const id = useId()
@@ -43,8 +46,19 @@ const ScheduleSection: React.FC<ScheduleSectionProps> = ({
 	const cronError =
 		value.frequency === "custom" ? getCronConfigError(value) : null
 
+	const sectionRef = useRef<HTMLDivElement>(null)
+	const frequencyRef = useRef<RefSelectProps>(null)
+	useEffect(() => {
+		if (!focused) return
+		frequencyRef.current?.focus({ preventScroll: true })
+		sectionRef.current?.scrollIntoView({ behavior: "smooth", block: "center" })
+	}, [focused])
+
 	return (
-		<div className={clsx(!isFirst && "border-t border-olake-border-secondary")}>
+		<div
+			ref={sectionRef}
+			className={clsx(!isFirst && "border-t border-olake-border-secondary")}
+		>
 			<div
 				className={clsx("flex flex-col gap-4 py-8", CONFIG_FORM_WIDTH_CLASS)}
 			>
@@ -87,6 +101,7 @@ const ScheduleSection: React.FC<ScheduleSectionProps> = ({
 							Frequency
 						</label>
 						<Select
+							ref={frequencyRef}
 							id={frequencyId}
 							value={value.frequency}
 							onChange={next =>

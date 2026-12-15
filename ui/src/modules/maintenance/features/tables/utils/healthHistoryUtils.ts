@@ -328,8 +328,8 @@ export const buildHistoryChangeCards = (
 				scoreDelta === 0 ? "no change" : formatSignedDelta(scoreDelta, String),
 			),
 		},
-		ratioCard(HEALTH_CHECK.FRAGMENTS),
-		ratioCard(HEALTH_CHECK.UNDERSIZED_FILES),
+		ratioCard(HEALTH_CHECK.SMALL_FILES),
+		ratioCard(HEALTH_CHECK.MEDIUM_FILES),
 		ratioCard(
 			HEALTH_CHECK.EQUALITY_DELETES,
 			`${HEALTH_CHECK_LABEL[HEALTH_CHECK.EQUALITY_DELETES]} (rows)`,
@@ -373,14 +373,12 @@ export const getHistoryPointRows = (
 ): Array<{ label: string; value: string }> => [
 	{ label: "Health score", value: String(point.score) },
 	{
-		label: HEALTH_CHECK_LABEL[HEALTH_CHECK.FRAGMENTS],
-		value: formatRatio(getPointCheckValue(point, HEALTH_CHECK.FRAGMENTS)),
+		label: HEALTH_CHECK_LABEL[HEALTH_CHECK.SMALL_FILES],
+		value: formatRatio(getPointCheckValue(point, HEALTH_CHECK.SMALL_FILES)),
 	},
 	{
-		label: HEALTH_CHECK_LABEL[HEALTH_CHECK.UNDERSIZED_FILES],
-		value: formatRatio(
-			getPointCheckValue(point, HEALTH_CHECK.UNDERSIZED_FILES),
-		),
+		label: HEALTH_CHECK_LABEL[HEALTH_CHECK.MEDIUM_FILES],
+		value: formatRatio(getPointCheckValue(point, HEALTH_CHECK.MEDIUM_FILES)),
 	},
 	{
 		label: HEALTH_CHECK_LABEL[HEALTH_CHECK.EQUALITY_DELETES],

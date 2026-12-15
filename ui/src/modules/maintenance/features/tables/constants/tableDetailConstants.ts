@@ -24,6 +24,8 @@ export const TABLE_DETAIL_QUERY_PARAM = {
 	RUN: "run",
 	// Configuration tab: the half to open on (compaction or cleanup).
 	SECTION: "section",
+	// Configuration tab: the schedule to bring into view, by its table property (minor_cron).
+	SCHEDULE: "schedule",
 } as const
 
 // Rows per page of the Runs tab and of the Table details lists.

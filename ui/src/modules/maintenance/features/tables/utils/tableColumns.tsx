@@ -1,5 +1,4 @@
-import { QuestionIcon } from "@phosphor-icons/react"
-import { Button, Spin, Tooltip } from "antd"
+import { Tooltip } from "antd"
 import { Link } from "react-router"
 
 import { Tag, TruncatedText, type ColumnDef } from "@/common/components"
@@ -8,12 +7,7 @@ import {
 	formatHealthScore,
 } from "@/modules/maintenance/common/utils"
 
-import {
-	HealthStatusTag,
-	RunStatusCell,
-	SortableHeader,
-	StatusSwitch,
-} from "../components"
+import { HealthStatusTag, RunStatusCell, SortableHeader } from "../components"
 import { TABLE_SORT_KEY } from "../constants"
 import type { SortOrder, Table, TableSortKey } from "../types"
 import { getTableDetailPath } from "./tableUtils"
@@ -22,17 +16,12 @@ export interface TableColumnOptions {
 	sort: TableSortKey
 	order: SortOrder
 	onSort: (key: TableSortKey) => void
-	isTogglePendingFor: (table: Table) => boolean
-	// Some row's toggle is saving: the other rows' switches wait for it.
-	isTogglePending: boolean
-	onToggleStatus: (table: Table, enabled: boolean) => void
-	onConfigure: (table: Table) => void
 	onOpenRun: (table: Table, runId: string) => void
 	onCancelRun: (table: Table, runId: string) => void
 	// Run whose cancel is on its way to Fusion.
 	cancellingRunId?: string
 	// Rows are being picked for a bulk configure. The selection is page state, so nothing in a
-	// row may leave the page: no table link, no Configure, no opening a run.
+	// row may leave the page: no table link, no opening a run.
 	bulkSelecting: boolean
 }
 
@@ -41,10 +30,6 @@ export function getTableColumns(opts: TableColumnOptions): ColumnDef<Table>[] {
 		sort,
 		order,
 		onSort,
-		isTogglePendingFor,
-		isTogglePending,
-		onToggleStatus,
-		onConfigure,
 		onOpenRun,
 		onCancelRun,
 		cancellingRunId,
@@ -146,61 +131,6 @@ export function getTableColumns(opts: TableColumnOptions): ColumnDef<Table>[] {
 					onCancelRun={runId => onCancelRun(row, runId)}
 					cancellingRunId={cancellingRunId}
 				/>
-			),
-		},
-		{
-			key: "maintenance",
-			header: "Maintenance",
-			width: 10,
-			align: "center",
-			render: row => (
-				<Button
-					size="small"
-					disabled={bulkSelecting}
-					aria-label={`Configure ${row.name}`}
-					// The row itself opens the table; this button opens its Configuration tab.
-					onClick={event => {
-						event.stopPropagation()
-						onConfigure(row)
-					}}
-				>
-					Configure
-				</Button>
-			),
-		},
-		{
-			key: "status",
-			header: (
-				<div className="flex items-center justify-center gap-1">
-					<span>Status</span>
-					<Tooltip title="On when optimization or cleanup is enabled. Turning it off disables both.">
-						<QuestionIcon
-							size={14}
-							className="cursor-help text-olake-text-secondary"
-						/>
-					</Tooltip>
-				</div>
-			),
-			width: 8,
-			align: "center",
-			render: row => (
-				// A switch never opens the table: its click stops at the cell.
-				<div
-					className="flex h-6 items-center justify-center"
-					onClick={event => event.stopPropagation()}
-				>
-					{isTogglePendingFor(row) ? (
-						<Spin size="small" />
-					) : (
-						<StatusSwitch
-							size="small"
-							checked={row.maintenanceEnabled}
-							disabled={isTogglePending}
-							onChange={enabled => onToggleStatus(row, enabled)}
-							aria-label={`Maintenance for ${row.name}`}
-						/>
-					)}
-				</div>
 			),
 		},
 	]
