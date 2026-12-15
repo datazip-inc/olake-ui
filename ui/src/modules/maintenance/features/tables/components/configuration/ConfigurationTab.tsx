@@ -94,7 +94,7 @@ const ConfigurationTab: React.FC<Props> = ({ table }) => {
 	const savedCleanup = saved?.cleanup
 
 	// The form follows the saved config: on load, after each save, and on any other refetch
-	// (the header's Maintenance switch). A field with an unsaved edit keeps it; every other
+	// (a bulk configure). A field with an unsaved edit keeps it; every other
 	// field takes the new saved value, so a later save does not write an old one back.
 	useEffect(() => {
 		if (!savedOptimize || !savedCleanup) return

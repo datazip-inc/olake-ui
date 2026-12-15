@@ -2,6 +2,7 @@ export { default as CatalogNotAvailableModal } from "./modals/CatalogNotAvailabl
 export { default as ConfigureOptimizationModalBulk } from "./modals/ConfigureOptimizationModalBulk"
 export { default as FeatureToggleRow } from "./FeatureToggleRow"
 export { default as HealthStatusTag } from "./HealthStatusTag"
+export { default as MaintenanceStatusLabel } from "./MaintenanceStatusLabel"
 export { default as RunLogSidebar } from "./RunLogSidebar"
 export { default as RunLogsPanel } from "./RunLogsPanel"
 export { default as RunStatusCell } from "./RunStatusCell"

@@ -10,15 +10,12 @@ import type {
 	RefreshTableHealthResult,
 	TableDetailsApiResponse,
 	TableRef,
-	ToggleTableMaintenanceRequest,
 	UpdateTableConfigApiRequest,
 	UpdateTableConfigApiResponse,
 } from "../../types"
 import {
-	getMaintenanceToggleRequest,
 	groupTablesByDatabase,
 	isHealthCheckPending,
-	mapTableDetailsResponseToTableDetailsApiModel,
 	mergeConfigResults,
 } from "../../utils"
 
@@ -46,39 +43,6 @@ const useInvalidateAfterConfigWrite = () => {
 			),
 		])
 	}
-}
-
-// Flips a table's maintenance switch.
-export const useToggleTableMaintenance = () => {
-	const invalidateAfterConfigWrite = useInvalidateAfterConfigWrite()
-
-	return useMutation({
-		// Returned, so the mutation stays pending until the refetches land: the row's switch then
-		// goes from its spinner straight to the new value.
-		onSuccess: (_data, { catalog, database, name }) =>
-			invalidateAfterConfigWrite([{ catalog, database, name }]),
-		mutationFn: async ({
-			catalog,
-			database,
-			name,
-			enabled,
-		}: ToggleTableMaintenanceRequest) => {
-			// Switching on seeds defaults where the table has none, so its current config is read
-			// first; switching off needs nothing from it.
-			const details = enabled
-				? mapTableDetailsResponseToTableDetailsApiModel(
-						await tableService.getTableDetails(catalog, database, name),
-					)
-				: undefined
-
-			return tableService.updateTableConfig(
-				catalog,
-				database,
-				name,
-				getMaintenanceToggleRequest(enabled, details),
-			)
-		},
-	})
 }
 
 // Writes one config to tables anywhere in the lake: one call per catalog and database.

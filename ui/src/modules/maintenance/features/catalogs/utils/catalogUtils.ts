@@ -1,4 +1,5 @@
 import type { SpecResponse } from "@/common/types"
+import { TABLE_LIST_QUERY_PARAM } from "@/modules/maintenance/features/tables/constants"
 
 import type { Catalog, CatalogFormData, GetCatalogsResponse } from "../types"
 
@@ -22,6 +23,10 @@ export const mapGetCatalogResponseToFormData = (
 		writer: { ...(data as Record<string, unknown>) },
 	}
 }
+
+// The Overview narrowed to one catalog.
+export const getCatalogOverviewPath = (catalogName: string): string =>
+	`/maintenance/overview?${new URLSearchParams({ [TABLE_LIST_QUERY_PARAM.CATALOG]: catalogName })}`
 
 // Converts GetCatalogsResponse into Catalog rows, uppercasing the type and attaching a stable row id.
 export const mapGetCatalogsResponseToCatalogs = (

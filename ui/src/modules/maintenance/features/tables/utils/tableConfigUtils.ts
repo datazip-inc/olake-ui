@@ -2,8 +2,6 @@ import { bytesToMb } from "@/common/utils"
 
 import {
 	CLEANUP_SCHEDULE,
-	DEFAULT_CLEANUP_CONFIG,
-	DEFAULT_OPTIMIZE_CONFIG,
 	DEFAULT_TARGET_FILE_SIZE,
 	FULL_CRON_PROPERTY_KEY,
 	FULL_DEFAULT_TRIGGER_INTERVAL,
@@ -50,7 +48,7 @@ const mapTableConfigApiModelToFormModel = (
 	config: TableConfigApiModel,
 ): TableConfigFormModel => {
 	// A compaction cron the table has no property for: the default while the table has no cron
-	// at all (a save or the Maintenance switch then writes it), and "never" once it has one, since
+	// at all (a save then writes it), and "never" once it has one, since
 	// Fusion runs only the crons that are set.
 	const getCron = (interval: string | undefined, fallback: string) =>
 		mapTriggerIntervalToCronConfigOption(
@@ -251,8 +249,8 @@ const mergeSavedHalfIntoForm = <T extends object>(
 	return merged
 }
 
-// The form after a refetch brought a new saved config (the page header's Maintenance switch,
-// a save elsewhere). Field by field: one that still holds the last loaded value takes the
+// The form after a refetch brought a new saved config (a save elsewhere, such as a bulk
+// configure). Field by field: one that still holds the last loaded value takes the
 // newly saved one, an edited one keeps its edit. Values are compared as the form holds them,
 // so a half-typed custom cron counts as an edit.
 export const mergeSavedConfigIntoForm = (
@@ -364,51 +362,6 @@ export const getTableConfigError = (
 		if (message) return { field, message }
 	}
 	return null
-}
-
-// The request of the Maintenance switch, which covers both features: on enables optimization and
-// snapshot expiry, off disables both. On the way up a never-configured table gets the
-// defaults; `details` is the table's current config, needed only then.
-export const getMaintenanceToggleRequest = (
-	enabled: boolean,
-	details?: TableConfigApiModel,
-): UpdateTableConfigApiRequest => {
-	const switches: UpdateTableConfigApiRequest = {
-		enabled_for_optimization: String(enabled),
-		snapshot_expiry_enabled: String(enabled),
-	}
-	if (!enabled || !details) return switches
-
-	const optimizeDefaults = mapOptimizeConfigToApiRequest(
-		DEFAULT_OPTIMIZE_CONFIG,
-	)
-	const cleanupDefaults = mapCleanupConfigToApiRequest(DEFAULT_CLEANUP_CONFIG)
-	return {
-		// Optimize defaults are seeded per property too, so a target file size the table
-		// already has is not overwritten when only the crons are missing.
-		...(details.optimizationConfigured
-			? {}
-			: {
-					minor_cron: optimizeDefaults.minor_cron,
-					major_cron: optimizeDefaults.major_cron,
-					full_cron: optimizeDefaults.full_cron,
-				}),
-		...(details.targetFileSize === undefined
-			? { target_file_size: optimizeDefaults.target_file_size }
-			: {}),
-		// Cleanup defaults are seeded per property, only where the table has none, so every
-		// saved value survives the toggle, including a cron of "" (the user picked "Never").
-		...(details.snapshotExpiryCron === undefined
-			? { snapshot_expiry_cron: cleanupDefaults.snapshot_expiry_cron }
-			: {}),
-		...(details.snapshotKeepDuration === undefined
-			? { snapshot_keep_duration: cleanupDefaults.snapshot_keep_duration }
-			: {}),
-		...(details.snapshotKeepMinCount === undefined
-			? { snapshot_keep_min_count: cleanupDefaults.snapshot_keep_min_count }
-			: {}),
-		...switches,
-	}
 }
 
 // Tables of one catalog and database, the unit Fusion's config endpoint works on.

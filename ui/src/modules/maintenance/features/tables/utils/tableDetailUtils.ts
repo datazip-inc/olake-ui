@@ -44,7 +44,7 @@ const getFileSizeLimits = (
 	)
 	return {
 		targetSize,
-		fragmentSize:
+		smallFileSize:
 			targetSize /
 			parsePositiveNumber(
 				properties[FRAGMENT_RATIO_PROPERTY_KEY],
@@ -63,9 +63,9 @@ const getFileSizeLabel = (
 	fileSize: number,
 	limits: FileSizeLimits,
 ): FileSizeLabel => {
-	if (fileSize <= limits.fragmentSize) return FILE_SIZE_LABEL.TINY
-	if (fileSize <= limits.minTargetSize) return FILE_SIZE_LABEL.SMALL
-	if (fileSize <= limits.targetSize) return FILE_SIZE_LABEL.MEDIUM
+	if (fileSize <= limits.smallFileSize) return FILE_SIZE_LABEL.SMALL
+	if (fileSize <= limits.minTargetSize) return FILE_SIZE_LABEL.MEDIUM
+	if (fileSize <= limits.targetSize) return FILE_SIZE_LABEL.TARGET
 	return FILE_SIZE_LABEL.LARGE
 }
 

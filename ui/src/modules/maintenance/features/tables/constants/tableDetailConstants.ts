@@ -53,18 +53,20 @@ export const TABLE_DETAILS_VIEW_OPTIONS: Array<{
 	{ key: TABLE_DETAILS_VIEW.SNAPSHOTS, label: "Snapshot History" },
 ]
 
-// Size band of a data file against the table's optimizing settings.
+// Size band of a data file against the table's optimizing settings, named as the health checks
+// name them.
 export const FILE_SIZE_LABEL = {
-	TINY: "Tiny",
 	SMALL: "Small",
 	MEDIUM: "Medium",
+	TARGET: "Target",
 	LARGE: "Large",
 } as const
 
 export const FILE_SIZE_LABEL_HINT: Record<FileSizeLabel, string> = {
-	[FILE_SIZE_LABEL.TINY]: "Fragment: at or under the fragment size",
-	[FILE_SIZE_LABEL.SMALL]: "Undersized: can be merged up to the target size",
-	[FILE_SIZE_LABEL.MEDIUM]: "At the target size",
+	[FILE_SIZE_LABEL.SMALL]:
+		"Small file: at or under the small file size (the target size ÷ 8 by default)",
+	[FILE_SIZE_LABEL.MEDIUM]: "Medium file: can be merged up to the target size",
+	[FILE_SIZE_LABEL.TARGET]: "At the target size",
 	[FILE_SIZE_LABEL.LARGE]: "Over the target size",
 }
 
@@ -83,6 +85,7 @@ export const FILE_CONTENT_LABEL: Record<string, string> = {
 // and writes when its compaction settings are saved or its maintenance is switched on. Once
 // written the table has its own target size and this default no longer applies.
 export const FUSION_DEFAULT_TARGET_SIZE_BYTES = 128 * 1024 * 1024
+// Target size ÷ this ratio is the small file size. Named after Fusion's table property.
 export const DEFAULT_FRAGMENT_RATIO = 8
 export const DEFAULT_MIN_TARGET_SIZE_RATIO = 0.75
 export const FRAGMENT_RATIO_PROPERTY_KEY = "self-optimizing.fragment-ratio"

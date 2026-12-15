@@ -7,7 +7,12 @@ import {
 	formatHealthScore,
 } from "@/modules/maintenance/common/utils"
 
-import { HealthStatusTag, RunStatusCell, SortableHeader } from "../components"
+import {
+	HealthStatusTag,
+	MaintenanceStatusLabel,
+	RunStatusCell,
+	SortableHeader,
+} from "../components"
 import { TABLE_SORT_KEY } from "../constants"
 import type { SortOrder, Table, TableSortKey } from "../types"
 import { getTableDetailPath } from "./tableUtils"
@@ -130,6 +135,18 @@ export function getTableColumns(opts: TableColumnOptions): ColumnDef<Table>[] {
 					onOpenRun={bulkSelecting ? undefined : runId => onOpenRun(row, runId)}
 					onCancelRun={runId => onCancelRun(row, runId)}
 					cancellingRunId={cancellingRunId}
+				/>
+			),
+		},
+		{
+			key: "status",
+			header: "Status",
+			width: 9,
+			align: "center",
+			render: row => (
+				<MaintenanceStatusLabel
+					active={row.maintenanceActive}
+					className="h-6 gap-1.5 rounded-full px-2 text-xs leading-5"
 				/>
 			),
 		},

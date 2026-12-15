@@ -1,15 +1,9 @@
 import { Button, Space } from "antd"
-import clsx from "clsx"
 
 import { Tag } from "@/common/components"
 
 import type { ChangeTone, FusionHistoryPoint, HealthLimits } from "../../types"
-import {
-	buildHistoryChangeCards,
-	formatUtcWeekdayTime,
-	getCommittedByLabel,
-	getHistoryPointTitle,
-} from "../../utils"
+import { buildHistoryChangeCards, formatUtcWeekdayTime } from "../../utils"
 
 type Props = {
 	point: FusionHistoryPoint
@@ -33,26 +27,6 @@ const CHANGE_TONE_CLASS: Record<ChangeTone, string> = {
 	change: "text-olake-primary",
 	muted: "text-olake-text-tertiary",
 }
-
-const Fact: React.FC<{ label: string; value: string; mono?: boolean }> = ({
-	label,
-	value,
-	mono,
-}) => (
-	<div className="flex min-w-0 flex-col gap-1">
-		<span className="text-xs leading-[18px] text-olake-text-tertiary">
-			{label}
-		</span>
-		<span
-			className={clsx(
-				"truncate text-sm leading-[22px] text-olake-text",
-				mono && "font-mono text-[13px]",
-			)}
-		>
-			{value}
-		</span>
-	</div>
-)
 
 // Details of the snapshot pinned on the health chart, and what it changed against the one before.
 const PinnedPointPanel: React.FC<Props> = ({
@@ -82,7 +56,7 @@ const PinnedPointPanel: React.FC<Props> = ({
 			<div className="flex flex-wrap items-center justify-between gap-3">
 				<div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
 					<span className="text-sm leading-[22px] text-olake-text">
-						{getHistoryPointTitle(point)}
+						Snapshot ID: {point.snapshotId}
 					</span>
 					<span className="text-sm leading-[22px] text-olake-text-tertiary">
 						{formatUtcWeekdayTime(point.ts)} · Point{" "}
@@ -132,28 +106,11 @@ const PinnedPointPanel: React.FC<Props> = ({
 				</div>
 			</div>
 
-			<div className="grid grid-cols-2 gap-4 rounded-lg border border-olake-border bg-white px-4 py-3 md:grid-cols-[2fr_1fr_1fr]">
-				<Fact
-					label="Snapshot ID"
-					value={point.snapshotId}
-					mono
-				/>
-				<Fact
-					label="Operation"
-					value={point.operation}
-				/>
-				<Fact
-					label="Committed by"
-					value={getCommittedByLabel(point.producer, run?.type)}
-				/>
-			</div>
-
 			<div className="flex flex-col gap-2">
 				<span className="text-xs leading-[18px] text-olake-text-tertiary">
 					{run ? "What this compaction changed" : "What this commit changed"}
-					{previousPoint
-						? ` · compared with the snapshot before it (point ${index.toLocaleString("en-US")})`
-						: " · first snapshot in this range, nothing earlier to compare with"}
+					{!previousPoint &&
+						" · first snapshot in this range, nothing earlier to compare with"}
 				</span>
 				{changeCards.length > 0 && (
 					// Six cards for a commit, nine for a compaction: three columns fill every row.

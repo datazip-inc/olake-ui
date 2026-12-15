@@ -30,13 +30,13 @@ export const formatRatio = (ratio: number): string => {
 	return `${percent.toFixed(Number(percent.toFixed(1)) < 10 ? 1 : 0)}%`
 }
 
-// Latency a health check adds, as a multiple of a clean table's query time: 0.816 -> "+0.82x".
-// An amount too small for two decimals reads "<0.01x" instead of a misleading "+0.00x".
+// Latency a health check adds, as a multiple of a clean table's query time: 0.816 -> "0.82x".
+// An amount too small for two decimals reads "<0.01x" instead of a misleading "0.00x".
 export const formatAddedLatency = (added: number): string => {
 	if (!Number.isFinite(added)) return NO_VALUE
 	if (added <= 0) return "0x"
 	if (added < 0.005) return "<0.01x"
-	return `+${added.toFixed(2)}x`
+	return `${added.toFixed(2)}x`
 }
 
 const UTC_PARTS_FORMAT = new Intl.DateTimeFormat("en-GB", {

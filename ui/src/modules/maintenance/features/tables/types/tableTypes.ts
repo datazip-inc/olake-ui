@@ -59,6 +59,9 @@ export interface FusionTableListItem {
 	healthStatus: HealthStatus
 	dataSize: number
 	olakeCreated: boolean
+	optimizingEnabled: boolean
+	// Snapshot expiry on: snapshot-expire.enabled, or a cleanup cron when that is not set.
+	cleanupEnabled: boolean
 	lastRuns: FusionLastRuns
 	// Only present when the list is requested with include=problems; worst first.
 	problems?: TableProblem[]
@@ -130,7 +133,7 @@ export interface GetTableRunsApiResponse {
 	}
 }
 
-// Table properties written by the configure modal and the Maintenance switch; omitted fields are left untouched.
+// Table properties written by the configuration forms; omitted fields are left untouched.
 export interface UpdateTableConfigApiRequest {
 	minor_cron?: string
 	major_cron?: string
@@ -193,6 +196,8 @@ export interface Table extends TableRef {
 	healthStatus: HealthStatus
 	dataSize: number
 	olakeCreated: boolean
+	// Status column: compaction or cleanup is on.
+	maintenanceActive: boolean
 	lastRuns: LatestRunsByKind
 	problems: TableProblem[]
 }
@@ -322,10 +327,6 @@ export interface TableRunsQuery {
 	days?: number
 	// Only this run (opened from the health chart or the table list).
 	processId?: string
-}
-
-export interface ToggleTableMaintenanceRequest extends TableRef {
-	enabled: boolean
 }
 
 export interface CancelRunRequest extends TableRef {

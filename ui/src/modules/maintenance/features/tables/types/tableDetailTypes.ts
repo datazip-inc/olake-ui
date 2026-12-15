@@ -65,9 +65,9 @@ export interface TableProperty {
 // Size bands every "small file" decision uses, from the table's optimizing settings.
 export interface FileSizeLimits {
 	targetSize: number
-	// At or under this a data file is a fragment.
-	fragmentSize: number
-	// Up to this a data file is undersized.
+	// At or under this a data file is a small file.
+	smallFileSize: number
+	// Up to this a data file is a medium file.
 	minTargetSize: number
 }
 

@@ -6,8 +6,6 @@ type FeatureToggleRowProps = {
 	label: string
 	checked: boolean
 	onChange: (checked: boolean) => void
-	// The switch is waiting on a save of its own.
-	loading?: boolean
 }
 
 // "Feature on/off" bar, tinted green while the feature is on. In a config form it is saved
@@ -16,7 +14,6 @@ const FeatureToggleRow: React.FC<FeatureToggleRowProps> = ({
 	label,
 	checked,
 	onChange,
-	loading,
 }) => (
 	<div
 		className={clsx(
@@ -35,7 +32,6 @@ const FeatureToggleRow: React.FC<FeatureToggleRowProps> = ({
 		<StatusSwitch
 			checked={checked}
 			onChange={onChange}
-			loading={loading}
 			aria-label={label}
 		/>
 	</div>

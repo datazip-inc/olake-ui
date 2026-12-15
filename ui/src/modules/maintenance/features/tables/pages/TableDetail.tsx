@@ -4,13 +4,12 @@ import { useState } from "react"
 import { Link, useParams, useSearchParams } from "react-router"
 
 import { PageErrorState, Tag, TruncatedText } from "@/common/components"
-import { ErrorLogsModal } from "@/common/components/modals"
 import { getRelativeTimeString } from "@/common/utils"
 
 import {
 	ConfigurationTab,
-	FeatureToggleRow,
 	InsightsTab,
+	MaintenanceStatusLabel,
 	RunsTab,
 	TableDetailsTab,
 } from "../components"
@@ -22,7 +21,7 @@ import {
 	TABLE_DETAIL_TAB_ITEMS,
 	TABLE_LIST_SEARCH_SESSION_KEY,
 } from "../constants"
-import { useMaintenanceToggle, useTableDetails } from "../hooks"
+import { useTableDetails } from "../hooks"
 import type { TableDetailTabKey, TableRef } from "../types"
 
 const TAB_VALUES = new Set<string>(Object.values(TABLE_DETAIL_TAB))
@@ -61,7 +60,10 @@ const TableDetail: React.FC = () => {
 		isError,
 		refetch,
 	} = useTableDetails(table.catalog, table.database, table.name)
-	const maintenance = useMaintenanceToggle()
+	// Active when compaction or cleanup is on; both are changed on the Configuration tab.
+	const maintenanceActive =
+		!!details &&
+		(details.enabledForOptimization || details.snapshotExpiryEnabled)
 
 	// Back returns to the Tables list as it was last shown: its filters, sort and page.
 	const listSearch = sessionStorage.getItem(TABLE_LIST_SEARCH_SESSION_KEY)
@@ -116,14 +118,15 @@ const TableDetail: React.FC = () => {
 					)}
 				</div>
 				<p className="text-sm leading-[22px] text-olake-text-secondary">
-					{table.catalog} · {table.database} · View insights, configure
-					maintenance &amp; track runs
+					{table.catalog} · {table.database}
 				</p>
 			</div>
 
-			{/* The table at a glance, and the one switch for all its maintenance */}
-			<div className="mt-4 grid grid-cols-1 gap-3 px-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
-				<div className="flex h-11 items-center justify-between gap-4 rounded-lg bg-olake-surface-muted px-4">
+			{/* The table at a glance, and whether any of its maintenance is on. Same columns as the
+			    Insights tab: the bar ends where the health score card does, the label where the
+			    upcoming runs card does. */}
+			<div className="mt-4 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 px-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+				<div className="flex h-11 min-w-0 items-center justify-between gap-4 rounded-lg bg-olake-surface-muted px-4">
 					<div className="flex min-w-0 items-center gap-2">
 						<TableIcon
 							size={16}
@@ -140,18 +143,11 @@ const TableDetail: React.FC = () => {
 						</span>
 					)}
 				</div>
-				{details ? (
-					<FeatureToggleRow
-						label="Maintenance"
-						// On when optimization or cleanup is enabled; turning it off disables both.
-						checked={
-							details.enabledForOptimization || details.snapshotExpiryEnabled
-						}
-						loading={maintenance.isPendingFor(table)}
-						onChange={enabled => maintenance.toggle({ ...table, enabled })}
+				{details && (
+					<MaintenanceStatusLabel
+						active={maintenanceActive}
+						className="h-11 gap-2 justify-self-end rounded-lg px-4 text-sm leading-[22px]"
 					/>
-				) : (
-					<div className="h-11 rounded-lg bg-olake-surface-muted" />
 				)}
 			</div>
 
@@ -203,15 +199,6 @@ const TableDetail: React.FC = () => {
 					</div>
 				)}
 			</div>
-
-			<ErrorLogsModal
-				open={maintenance.errorLogs !== null}
-				onClose={maintenance.clearError}
-				title="Failed to update maintenance configuration"
-				error={(maintenance.errorLogs ?? []).join("\n")}
-				onAction={maintenance.retry}
-				actionButtonText="Retry"
-			/>
 		</div>
 	)
 }

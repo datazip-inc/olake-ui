@@ -56,6 +56,7 @@ const mapFusionTableListItemToTable = (item: FusionTableListItem): Table => {
 		healthStatus: item.healthStatus,
 		dataSize: item.dataSize,
 		olakeCreated: item.olakeCreated,
+		maintenanceActive: item.optimizingEnabled || item.cleanupEnabled,
 		lastRuns: mapLatestRuns(item.lastRuns),
 		problems: item.problems ?? [],
 	}

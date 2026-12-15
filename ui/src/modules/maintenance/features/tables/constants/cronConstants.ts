@@ -14,7 +14,7 @@ export const KNOWN_CRON_TRIGGER_INTERVALS: Set<string> = new Set(
 	),
 )
 
-// Defaults the UI writes when the Maintenance switch turns a never-configured table on.
+// Schedules the configuration forms start from for a table that has none.
 export const LITE_DEFAULT_TRIGGER_INTERVAL = "0 * * * *"
 export const MEDIUM_DEFAULT_TRIGGER_INTERVAL = "0 */8 * * *"
 export const FULL_DEFAULT_TRIGGER_INTERVAL = ""
