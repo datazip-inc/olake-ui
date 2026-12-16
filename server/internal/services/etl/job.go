@@ -530,7 +530,7 @@ func (s Service) GetJobTasks(ctx context.Context, projectID string, jobID int) (
 		return nil, fmt.Errorf("failed to list workflows: %s", err)
 	}
 
-	for _, execution := range resp.Executions {
+	for _, execution := range onlyJobRuns(resp.Executions, projectID, job.ID) {
 		startTime := execution.StartTime.AsTime().UTC()
 		var runTime string
 		if execution.CloseTime != nil {

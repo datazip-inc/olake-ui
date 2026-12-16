@@ -3,6 +3,7 @@ package etl
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -120,11 +121,20 @@ func fetchLatestJobRunsByJobIDs(ctx context.Context, tempClient *temporal.Tempor
 	return result, nil
 }
 
-// jobWorkflowFilter matches the runs of one job. BETWEEN narrows by index; STARTS_WITH keeps out
-// look-alike job IDs (2 and 20), which BETWEEN alone lets in under some DB collations.
+// jobWorkflowFilter matches the runs of one job. Under some DB collations it also lets in
+// look-alike job IDs (2 and 20), so callers pass the result through onlyJobRuns.
 func jobWorkflowFilter(projectID string, jobID int) string {
 	prefix := fmt.Sprintf("sync-%s-%d-", projectID, jobID)
-	return fmt.Sprintf("WorkflowId BETWEEN '%s' AND '%sz' AND WorkflowId STARTS_WITH '%s'", prefix, prefix, prefix)
+	return fmt.Sprintf("WorkflowId BETWEEN '%s' AND '%sz'", prefix, prefix)
+}
+
+// onlyJobRuns keeps the runs of the given jobs and drops look-alike job IDs. Done here and not
+// in the query, because STARTS_WITH needs Temporal 1.23+.
+func onlyJobRuns(executions []*workflowpb.WorkflowExecutionInfo, projectID string, jobIDs ...int) []*workflowpb.WorkflowExecutionInfo {
+	return slices.DeleteFunc(executions, func(execution *workflowpb.WorkflowExecutionInfo) bool {
+		jobID, ok := utils.ExtractJobIDFromWorkflowID(execution.Execution.WorkflowId, projectID)
+		return !ok || !slices.Contains(jobIDs, jobID)
+	})
 }
 
 func cancelAllJobWorkflows(ctx context.Context, tempClient *temporal.Temporal, jobs []*models.Job, projectID string) error {
@@ -134,11 +144,13 @@ func cancelAllJobWorkflows(ctx context.Context, tempClient *temporal.Temporal, j
 
 	// Build combined query
 	var conditions []string
+	jobIDs := make([]int, 0, len(jobs))
 	for _, job := range jobs {
 		conditions = append(conditions, fmt.Sprintf(
 			"(%s AND OperationType != '%s')",
 			jobWorkflowFilter(projectID, job.ID), temporal.ClearDestination,
 		))
+		jobIDs = append(jobIDs, job.ID)
 	}
 
 	query := fmt.Sprintf("(%s) AND ExecutionStatus = 'Running'", strings.Join(conditions, " OR "))
@@ -150,6 +162,7 @@ func cancelAllJobWorkflows(ctx context.Context, tempClient *temporal.Temporal, j
 	if err != nil {
 		return fmt.Errorf("list workflows failed: %s", err)
 	}
+	resp.Executions = onlyJobRuns(resp.Executions, projectID, jobIDs...)
 	if len(resp.Executions) == 0 {
 		return nil // no running workflows
 	}
@@ -230,13 +243,13 @@ func isWorkflowRunning(ctx context.Context, tempClient *temporal.Temporal, proje
 	)
 
 	resp, err := tempClient.ListWorkflow(ctx, &workflowservice.ListWorkflowExecutionsRequest{
-		Query:    query,
-		PageSize: 1,
+		Query: query,
 	})
 	if err != nil {
 		return false, nil, err
 	}
-	return len(resp.Executions) > 0, resp.Executions, nil
+	executions := onlyJobRuns(resp.Executions, projectID, jobID)
+	return len(executions) > 0, executions, nil
 }
 
 // waitForSyncToStop checks if a sync workflow is running and optionally waits for it to stop.
