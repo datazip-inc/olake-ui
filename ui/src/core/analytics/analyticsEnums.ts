@@ -8,4 +8,5 @@ export enum AnalyticsEvent {
 	JobPaused = "job_paused",
 	ReportClicked = "report_clicked",
 	ReportSent = "report_sent",
+	ReportFailed = "report_failed",
 }

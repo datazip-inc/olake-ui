@@ -11,6 +11,7 @@ import (
 	"io"
 	"io/fs"
 	"net/http"
+	"net/url"
 	"os"
 	"path"
 	"path/filepath"
@@ -46,7 +47,7 @@ const (
 	reportFileName    = "report.json"
 	reportArchiveName = "olake-run-files.tar.gz"
 	// A file upload is retried on a dropped connection or a server error. The relay's ticket lasts
-	// two hours, so retries cannot outlive it.
+	// 15 minutes, longer than ReportSendTimeout, so retries cannot outlive it.
 	reportUploadAttempts = 3
 	reportUploadBackoff  = 2 * time.Second
 )
@@ -625,7 +626,7 @@ func (r *reporter) uploadOnce(ctx context.Context, uploadURL string, file report
 
 	resp, err := r.uploadClient.Do(req)
 	if err != nil {
-		return ctx.Err() == nil, fmt.Errorf("failed to upload %s to %s: %s", file.name, req.URL.Host, err)
+		return ctx.Err() == nil, fmt.Errorf("failed to upload %s to %s: %s", file.name, req.URL.Host, withoutURL(err))
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
@@ -633,6 +634,16 @@ func (r *reporter) uploadOnce(ctx context.Context, uploadURL string, file report
 		return retry, fmt.Errorf("failed to upload %s to %s, status: %s", file.name, req.URL.Host, resp.Status)
 	}
 	return false, nil
+}
+
+// withoutURL drops the URL that *url.Error adds to its cause. An upload URL lets anyone write to
+// the reserved file until it expires, so it must reach neither the logs nor the API's answer.
+func withoutURL(err error) error {
+	var urlErr *url.Error
+	if errors.As(err, &urlErr) {
+		return urlErr.Err
+	}
+	return err
 }
 
 // callRelay posts payload as JSON to one of the relay's endpoints and decodes its answer into out,

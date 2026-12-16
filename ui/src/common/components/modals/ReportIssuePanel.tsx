@@ -69,13 +69,25 @@ const ReportIssuePanel = ({
 }) => {
 	const [contact, setContact] = useState("")
 
+	const eventProperties = {
+		group: context.group,
+		operation: context.operation,
+		type: reportedConnector(context),
+	}
 	const send = useMutation({
 		mutationFn: reportService.send,
 		onSuccess: () => {
-			trackEvent(AnalyticsEvent.ReportSent, {
-				group: context.group,
-				operation: context.operation,
-				type: reportedConnector(context),
+			trackEvent(AnalyticsEvent.ReportSent, eventProperties)
+		},
+		onError: error => {
+			// The HTTP status, or "network" when the server could not be reached.
+			// The message is left out, since it can quote the run's error.
+			trackEvent(AnalyticsEvent.ReportFailed, {
+				...eventProperties,
+				status:
+					error instanceof AxiosError
+						? String(error.response?.status ?? "network")
+						: "unknown",
 			})
 		},
 	})
