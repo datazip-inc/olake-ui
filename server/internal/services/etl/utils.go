@@ -120,6 +120,13 @@ func fetchLatestJobRunsByJobIDs(ctx context.Context, tempClient *temporal.Tempor
 	return result, nil
 }
 
+// jobWorkflowFilter matches the runs of one job. BETWEEN narrows by index; STARTS_WITH keeps out
+// look-alike job IDs (2 and 20), which BETWEEN alone lets in under some DB collations.
+func jobWorkflowFilter(projectID string, jobID int) string {
+	prefix := fmt.Sprintf("sync-%s-%d-", projectID, jobID)
+	return fmt.Sprintf("WorkflowId BETWEEN '%s' AND '%sz' AND WorkflowId STARTS_WITH '%s'", prefix, prefix, prefix)
+}
+
 func cancelAllJobWorkflows(ctx context.Context, tempClient *temporal.Temporal, jobs []*models.Job, projectID string) error {
 	if len(jobs) == 0 {
 		return nil
@@ -129,8 +136,8 @@ func cancelAllJobWorkflows(ctx context.Context, tempClient *temporal.Temporal, j
 	var conditions []string
 	for _, job := range jobs {
 		conditions = append(conditions, fmt.Sprintf(
-			"(WorkflowId BETWEEN 'sync-%s-%d-' AND 'sync-%s-%d-z' AND OperationType != '%s')",
-			projectID, job.ID, projectID, job.ID, temporal.ClearDestination,
+			"(%s AND OperationType != '%s')",
+			jobWorkflowFilter(projectID, job.ID), temporal.ClearDestination,
 		))
 	}
 
@@ -218,8 +225,8 @@ func syncWorkflowOperationType(execution *workflowpb.WorkflowExecutionInfo) temp
 // isWorkflowRunning checks if workflows of a specific type are running
 func isWorkflowRunning(ctx context.Context, tempClient *temporal.Temporal, projectID string, jobID int, opType temporal.Command) (bool, []*workflowpb.WorkflowExecutionInfo, error) {
 	query := fmt.Sprintf(
-		"WorkflowId BETWEEN 'sync-%s-%d-' AND 'sync-%s-%d-z' AND OperationType = '%s' AND ExecutionStatus = 'Running'",
-		projectID, jobID, projectID, jobID, opType,
+		"%s AND OperationType = '%s' AND ExecutionStatus = 'Running'",
+		jobWorkflowFilter(projectID, jobID), opType,
 	)
 
 	resp, err := tempClient.ListWorkflow(ctx, &workflowservice.ListWorkflowExecutionsRequest{
