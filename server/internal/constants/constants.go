@@ -175,6 +175,10 @@ var (
 	OptOLakeCatalogType = "olake-catalog-type"
 	// to store user selected value: "Token" instead of our converted "oauth2"
 	OptOLakeAuthType = "olake-rest-auth-type"
+	// BigLake / GCS: per-catalog service account JSON key, kept by Fusion (masked when read back)
+	OptGCPServiceAccountJSON = "fusion.gcp.service-account-json"
+	OptGCPAuthScopes         = "gcp.auth.scopes"
+	OptGCPUserProjectHeader  = "header.x-goog-user-project"
 	// OptimizeTableFormatList defines supported table formats for catalogs
 	OptimizeTableFormatList = []string{"ICEBERG"}
 	// hard-coding to S3 now, as the other options are "hadoop" & "OSS" for optimization

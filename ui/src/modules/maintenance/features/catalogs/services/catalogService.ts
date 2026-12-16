@@ -1,3 +1,4 @@
+import { SUBMIT_TIMEOUT_MS } from "@/common/constants"
 import { SpecResponse } from "@/common/types"
 import { API_CONFIG } from "@/config"
 import { api } from "@/core/api"
@@ -47,7 +48,9 @@ export const catalogService = {
 	},
 
 	createCatalog: async (config: CatalogFormData) => {
+		// Fusion test-connects before saving (e.g. ~12s for BigLake), so allow longer than the default
 		await api.post<void>(API_CONFIG.ENDPOINTS.OPT.CATALOG(), config, {
+			timeout: SUBMIT_TIMEOUT_MS,
 			disableErrorNotification: true,
 		})
 		return
@@ -57,7 +60,7 @@ export const catalogService = {
 		const response = await api.put<CatalogPayload>(
 			API_CONFIG.ENDPOINTS.OPT.CATALOG(catalogName),
 			config,
-			{ disableErrorNotification: true },
+			{ timeout: SUBMIT_TIMEOUT_MS, disableErrorNotification: true },
 		)
 		return response.data
 	},
