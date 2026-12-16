@@ -27,6 +27,7 @@ server/olake-server
 /dist/
 olake-data/
 amoro-logs/
+fusion-logs/
 /server/temporal-worker/
 olake-gitops/
 
