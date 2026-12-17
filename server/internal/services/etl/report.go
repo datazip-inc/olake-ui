@@ -617,7 +617,7 @@ func (r *reporter) uploadOnce(ctx context.Context, uploadURL string, file report
 	newBody := func() io.ReadCloser { return io.NopCloser(io.NewSectionReader(file.content, file.offset, file.size)) }
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, uploadURL, newBody())
 	if err != nil {
-		return false, fmt.Errorf("failed to create the upload of %s: %s", file.name, err)
+		return false, fmt.Errorf("failed to create the upload of %s: %s", file.name, withoutURL(err))
 	}
 	req.ContentLength = file.size
 	// Lets the transport replay the body when a reused connection drops before the upload starts.
@@ -639,8 +639,7 @@ func (r *reporter) uploadOnce(ctx context.Context, uploadURL string, file report
 // withoutURL drops the URL that *url.Error adds to its cause. An upload URL lets anyone write to
 // the reserved file until it expires, so it must reach neither the logs nor the API's answer.
 func withoutURL(err error) error {
-	var urlErr *url.Error
-	if errors.As(err, &urlErr) {
+	if urlErr, ok := errors.AsType[*url.Error](err); ok {
 		return urlErr.Err
 	}
 	return err

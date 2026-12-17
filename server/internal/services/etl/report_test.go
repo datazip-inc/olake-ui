@@ -25,7 +25,9 @@ func TestUploadOnce(t *testing.T) {
 	require.NoError(t, listener.Close())
 
 	tests := []struct {
-		name      string
+		name string
+		// url replaces uploadURL when set.
+		url       string
 		cancel    bool
 		wantErr   string
 		wantRetry bool
@@ -39,6 +41,12 @@ func TestUploadOnce(t *testing.T) {
 			name:    "request cancelled",
 			cancel:  true,
 			wantErr: "failed to upload olake-run-files.tar.gz to files.slack.com: context canceled",
+		},
+		{
+			// A control character makes the URL fail to parse, and the parse error quotes it.
+			name:    "malformed upload URL",
+			url:     uploadURL + "\x7f",
+			wantErr: "failed to create the upload of olake-run-files.tar.gz: net/url: invalid control character in URL",
 		},
 	}
 	for _, tt := range tests {
@@ -54,7 +62,11 @@ func TestUploadOnce(t *testing.T) {
 				},
 			}}}
 
-			retry, err := r.uploadOnce(ctx, uploadURL, file)
+			target := uploadURL
+			if tt.url != "" {
+				target = tt.url
+			}
+			retry, err := r.uploadOnce(ctx, target, file)
 			require.Error(t, err)
 			assert.Equal(t, tt.wantRetry, retry)
 			assert.Contains(t, err.Error(), tt.wantErr)
