@@ -25,18 +25,23 @@ func TestWithAIAgent(t *testing.T) {
 }
 
 func TestAIAgentName(t *testing.T) {
-	for agentName, want := range map[string]string{
-		"":                      "",
-		"claude-code":           "claude-code",
-		" Codex ":               "codex",
-		"cursor_1.2":            "cursor_1.2",
-		"unknown":               otherAIAgentName,
-		"/home/agent":           otherAIAgentName,
-		strings.Repeat("a", 33): otherAIAgentName,
-		strings.Repeat("a", 32): strings.Repeat("a", 32),
+	for _, tc := range []struct {
+		agentName string
+		want      string
+	}{
+		{agentName: "", want: ""},
+		{agentName: "claude-code", want: "claude-code"},
+		// surrounding spaces are trimmed and the name is lower-cased
+		{agentName: " Codex ", want: "codex"},
+		{agentName: "cursor_1.2", want: "cursor_1.2"},
+		// free text is never sent
+		{agentName: "my agent", want: otherAIAgentName},
+		{agentName: "/home/agent", want: otherAIAgentName},
+		{agentName: strings.Repeat("a", 33), want: otherAIAgentName},
+		{agentName: strings.Repeat("a", 32), want: strings.Repeat("a", 32)},
 	} {
-		if got := AIAgentName(WithAIAgent(context.Background(), agentName)); got != want {
-			t.Errorf("agent name %q: AIAgentName = %q, want %q", agentName, got, want)
+		if got := AIAgentName(WithAIAgent(context.Background(), tc.agentName)); got != tc.want {
+			t.Errorf("agent name %q: AIAgentName = %q, want %q", tc.agentName, got, tc.want)
 		}
 	}
 }
