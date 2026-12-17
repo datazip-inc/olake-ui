@@ -521,7 +521,7 @@ func (s Service) GetJobTasks(ctx context.Context, projectID string, jobID int) (
 	}
 
 	var tasks []dto.JobTask
-	query := jobWorkflowFilter(projectID, job.ID)
+	query := jobRunsFilter(projectID, job.ID)
 
 	resp, err := s.temporal.ListWorkflow(ctx, &workflowservice.ListWorkflowExecutionsRequest{
 		Query: query,
@@ -530,7 +530,7 @@ func (s Service) GetJobTasks(ctx context.Context, projectID string, jobID int) (
 		return nil, fmt.Errorf("failed to list workflows: %s", err)
 	}
 
-	for _, execution := range onlyJobRuns(resp.Executions, projectID, job.ID) {
+	for _, execution := range resp.Executions {
 		startTime := execution.StartTime.AsTime().UTC()
 		var runTime string
 		if execution.CloseTime != nil {
