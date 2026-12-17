@@ -2,6 +2,7 @@ package telemetry
 
 import (
 	"context"
+	"strings"
 	"testing"
 )
 
@@ -18,7 +19,24 @@ func TestWithAIAgent(t *testing.T) {
 		}
 	}
 	//nolint:staticcheck // a nil ctx must not panic
-	if IsAIAgent(nil) {
-		t.Error("IsAIAgent(nil) = true, want false")
+	if IsAIAgent(nil) || AIAgentName(nil) != "" {
+		t.Error("nil ctx: want no agent")
+	}
+}
+
+func TestAIAgentName(t *testing.T) {
+	for agentName, want := range map[string]string{
+		"":                      "",
+		"claude-code":           "claude-code",
+		" Codex ":               "codex",
+		"cursor_1.2":            "cursor_1.2",
+		"unknown":               otherAIAgentName,
+		"/home/agent":           otherAIAgentName,
+		strings.Repeat("a", 33): otherAIAgentName,
+		strings.Repeat("a", 32): strings.Repeat("a", 32),
+	} {
+		if got := AIAgentName(WithAIAgent(context.Background(), agentName)); got != want {
+			t.Errorf("agent name %q: AIAgentName = %q, want %q", agentName, got, want)
+		}
 	}
 }
