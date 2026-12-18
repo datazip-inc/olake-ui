@@ -1,48 +1,11 @@
 import {
 	FilterConfig,
-	FilterConfigCondition,
 	StreamIdentifier,
 } from "@/modules/ingestion/common/types"
 
 import { FILTER_REGEX } from "../constants"
 
-// Casts a single filter condition's value to the appropriate native type
-// (number, boolean, object, array) based on the column's type schema.
-export const castFilterConditionValue = (
-	cond: FilterConfigCondition,
-	columnSchema?: { type: string[] },
-): FilterConfigCondition => {
-	if (cond.value === null || cond.value === "<null>") {
-		return { ...cond, value: null }
-	}
-
-	if (!columnSchema) return cond
-
-	// Find primary non-null type
-	const nonNullTypes = columnSchema.type.filter(t => t !== "null")
-
-	if (nonNullTypes.length === 0) return cond
-
-	const type = nonNullTypes[0] // take the primary type for casting
-	let castValue: any = String(cond.value).trim()
-
-	switch (type) {
-		case "integer_small":
-		case "integer":
-			castValue = castValue === "" ? null : parseInt(castValue, 10)
-			break
-		case "number_small":
-		case "number":
-			castValue = castValue === "" ? null : parseFloat(castValue)
-			break
-		case "boolean":
-			castValue = castValue.toLowerCase() === "true"
-			break
-		// arrays and objects are sent as string
-	}
-
-	return { ...cond, value: castValue }
-}
+export { castFilterConditionValue } from "./filterCondition"
 
 // validates filter expression
 export const validateFilter = (filter: string): boolean => {
