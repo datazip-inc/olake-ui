@@ -6,4 +6,7 @@ export enum AnalyticsEvent {
 	CreateDestinationClicked = "create_destination_clicked",
 	CommunityHelpClicked = "community_help_clicked",
 	JobPaused = "job_paused",
+	ReportClicked = "report_clicked",
+	ReportSent = "report_sent",
+	ReportFailed = "report_failed",
 }

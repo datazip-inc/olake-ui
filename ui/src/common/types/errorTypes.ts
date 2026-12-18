@@ -13,6 +13,9 @@ export interface State {
 export interface TestConnectionError {
 	message: string
 	logs: LogEntry[]
+	// The failed check's operation ID, which names the run in a report. Absent
+	// when the check never started.
+	operation_id?: string
 }
 
 export interface LogEntry {

@@ -625,6 +625,7 @@ func (s Service) buildJobResponse(job *models.Job, lastRun *JobLastRunInfo, incl
 		jobResp.LastRunTime = lastRun.StartTime.Format(time.RFC3339)
 		jobResp.LastRunState = lastRun.Status.String()
 		jobResp.LastRunType = utils.Ternary(lastRun.OperationType == temporal.Sync, "sync", "clear").(string)
+		jobResp.LastRunID = lastRun.WorkflowID
 	}
 
 	if job.AdvancedSettings != nil && *job.AdvancedSettings != "" && *job.AdvancedSettings != "{}" {
