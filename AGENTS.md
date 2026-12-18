@@ -51,3 +51,12 @@ curl -s -b cookies.txt -H "X-OLAKE-AI-AGENT-NAME: claude-code" -H "Content-Type:
 
 API reference: [api-contract.md](api-contract.md). Agent skills that do this for you:
 https://github.com/datazip-inc/ai-skills
+
+## Agent notes
+
+`agent-notes/` holds short notes that AI agents read when they help OLake users: known limitations and by-design decisions.
+The format is in `agent-notes/example.md`.
+
+- A change users can see, or a decision that looks wrong on purpose, gets a note in the same PR.
+- A PR that fixes a noted limitation sets `fixed_in` on that note.
+- Before you flag behaviour as a bug or suggest a workaround, check `agent-notes/`.
