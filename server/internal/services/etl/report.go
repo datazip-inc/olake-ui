@@ -393,12 +393,13 @@ func (run *reportRun) addConfig(fileName, config string) {
 
 // isReportedRunFile reports whether a run file goes in the report. Configs are added masked and
 // separately. The catalog files (streams.json and its variants) are left out: they can be hundreds
-// of MB and are rarely the cause. user_id.txt and telemetry.json are left out too.
+// of MB and are rarely the cause. output.json is left out since the connector log has the same
+// check result, and report.json its status and error. user_id.txt and telemetry.json are left out too.
 func isReportedRunFile(name string) bool {
 	switch {
 	case strings.HasPrefix(name, "logs/"):
 		return true
-	case name == "output.json", name == reportStateName, name == "stats.json":
+	case name == reportStateName, name == "stats.json":
 		return true
 	}
 	return false

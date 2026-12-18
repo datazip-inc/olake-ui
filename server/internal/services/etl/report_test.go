@@ -257,12 +257,13 @@ func TestBuildFiles(t *testing.T) {
 			files: map[string][]byte{"logs/sync_1/olake.log": []byte(logLines(0, (reportMaxBytes+excerptHeadBytes)/100))},
 		},
 		{
-			name:  "catalog files stay out and secrets are masked in every file",
+			name:  "catalog files and output.json stay out, and secrets are masked in every file",
 			group: dto.ReportGroupDiscover,
 			files: map[string][]byte{
 				"streams.json":           []byte(`{"streams":[]}`),
 				"available_streams.json": []byte(`{"streams":[]}`),
 				"stats.json":             []byte(`{"note":"` + secret + `"}`),
+				"output.json":            []byte(`{"type":"CONNECTION_STATUS"}`),
 				"logs/sync_1/olake.log":  []byte("password=" + secret + "\n"),
 				"logs/worker.log":        []byte("w\n"),
 			},
