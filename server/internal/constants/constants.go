@@ -27,8 +27,9 @@ var (
 
 	DefaultLogRetentionPeriod = 30
 	DefaultCancelSyncWaitTime = 30 * time.Second
-	// ReportSendTimeout bounds sending an issue report, which compresses and uploads the run's logs.
-	ReportSendTimeout           = 10 * time.Minute
+	// ReportSendTimeout bounds sending an issue report, which reads the run's logs and sends at most
+	// 30 MB of them.
+	ReportSendTimeout           = 3 * time.Minute
 	DefaultListWorkflowPageSize = 500
 
 	// versions

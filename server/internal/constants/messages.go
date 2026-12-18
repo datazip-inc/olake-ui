@@ -26,6 +26,8 @@ var (
 	// Issue report errors
 	ErrInvalidReport     = errors.New("invalid report")
 	ErrReportRunNotFound = errors.New("run not found")
+	// ErrReportTooLarge rejects a run whose files are over reportMaxBytes in services/etl/report_files.go.
+	ErrReportTooLarge = errors.New("the run's files are larger than the 30 MB a report can hold")
 
 	// Log related errors
 	ErrInvalidLogCursor   = errors.New("invalid log cursor")

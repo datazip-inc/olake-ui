@@ -3,9 +3,9 @@ import { API_CONFIG } from "@/config"
 import { api } from "@/core/api"
 
 // The server sends the report with the run's logs and answers once it is
-// delivered. Large logs take minutes to upload, so the call waits a little
-// longer than the server's own 10 minute limit, instead of the usual 10 s.
-const REPORT_TIMEOUT_MS = 11 * 60 * 1000
+// delivered. Reading a large log takes a while, so the call waits a little
+// longer than the server's own 3 minute limit, instead of the usual 10 s.
+const REPORT_TIMEOUT_MS = 4 * 60 * 1000
 
 // The report panel shows its own errors, so the global error toast is off.
 export const reportService = {

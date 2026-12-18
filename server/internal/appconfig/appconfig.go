@@ -2,9 +2,12 @@ package appconfig
 
 import (
 	"context"
+	"errors"
+	"io/fs"
 	"os"
 	"strings"
 	"sync"
+	"testing"
 	"time"
 
 	"github.com/moby/moby/client"
@@ -112,7 +115,12 @@ func loadConfig() Config {
 	// Note: config priority: env variables -> file (app.yaml)
 	v.SetConfigFile("./config/app.yaml")
 	if err := v.ReadInConfig(); err != nil {
-		panic(err)
+		// The path is relative to the working directory, which for a test is its package's folder,
+		// where there is no config file. Tests run on the defaults and the environment; the server
+		// fails fast, since without the file it would start half configured.
+		if !(testing.Testing() && errors.Is(err, fs.ErrNotExist)) {
+			panic(err)
+		}
 	}
 
 	// load environment variables

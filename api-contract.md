@@ -1222,8 +1222,9 @@ POST, before any operation starts.
 - **Endpoint**: `/api/v1/project/:projectid/reports`
 - **Method**: POST
 - **Description**: Report a failed test connection, discover or sync run to the OLake maintainers.
-  The server reads the run's error, configs and logs, removes credentials, and sends the report with the run's files to OLake's Slack.
-  It answers once the report is delivered, which can take a few minutes for large logs, so allow a long client timeout.
+  The server reads the run's error, configs and logs, removes credentials, and sends the report with the run's files to OLake's Slack as plain text files.
+  The catalog files are left out, and a connector log too large to send whole is sent as its head, a few windows from the middle and its tail.
+  It answers once the report is delivered, which can take a minute or two for large logs, so allow a long client timeout.
 - **Headers**: `Authorization: Bearer <token>`
 - **Request Body**:
 

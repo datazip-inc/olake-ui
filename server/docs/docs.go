@@ -1801,7 +1801,7 @@ const docTemplate = `{
         },
         "/api/v1/project/{projectid}/reports": {
             "post": {
-                "description": "Report a failed check, discover or sync run to the OLake maintainers. The server reads the run's error, configs and logs, masks credentials, and sends report.json with the run's files as a gzipped tar. It answers once the report is delivered, which can take minutes for large logs.",
+                "description": "Report a failed check, discover or sync run to the OLake maintainers. The server reads the run's error, configs and logs, masks credentials, and sends report.json with the run's files as plain text files. A connector log too large to send whole is sent as its head, a few windows from the middle and its tail. It answers once the report is delivered.",
                 "tags": [
                     "Reports"
                 ],

@@ -57,6 +57,7 @@ ui/playwright-report/
 ui/blob-report/
 ui/tests/.auth/
 CLAUDE.local.md
+CLAUDE/*
 
 # CocoIndex Code (ccc)
 /.cocoindex_code/

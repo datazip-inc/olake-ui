@@ -15,7 +15,7 @@ import (
 
 // @Summary Send an issue report
 // @Tags Reports
-// @Description Report a failed check, discover or sync run to the OLake maintainers. The server reads the run's error, configs and logs, masks credentials, and sends report.json with the run's files as a gzipped tar. It answers once the report is delivered, which can take minutes for large logs.
+// @Description Report a failed check, discover or sync run to the OLake maintainers. The server reads the run's error, configs and logs, masks credentials, and sends report.json with the run's files as plain text files. A connector log too large to send whole is sent as its head, a few windows from the middle and its tail. It answers once the report is delivered.
 // @Param   projectid     path    string  true    "project id (default is 123)"
 // @Param   body          body    dto.ReportRequest true "report data"
 // @Success 200 {object} dto.JSONResponse{data=dto.ReportResponse}
@@ -38,7 +38,7 @@ func (h *Handler) SendReport(c *gin.Context) {
 		return
 	}
 
-	// Sending uploads the run's logs, which can outlast the server's write timeout.
+	// Reading and sending the run's logs can outlast the server's write timeout.
 	if err := http.NewResponseController(c.Writer).SetWriteDeadline(time.Now().Add(constants.ReportSendTimeout + time.Minute)); err != nil {
 		logger.Warnf("report: failed to extend the write deadline: %s", err)
 	}
@@ -51,11 +51,13 @@ func (h *Handler) SendReport(c *gin.Context) {
 	case errors.Is(err, constants.ErrReportRunNotFound):
 		utils.ErrorResponse(c, http.StatusNotFound, fmt.Sprintf("failed to find the run: %s", err), err)
 		return
+	case errors.Is(err, constants.ErrReportTooLarge):
+		utils.ErrorResponse(c, http.StatusRequestEntityTooLarge, fmt.Sprintf("failed to send report: %s", err), err)
+		return
 	case err != nil:
 		utils.ErrorResponse(c, http.StatusBadGateway, fmt.Sprintf("failed to send report: %s", err), err)
 		return
 	}
 
-	logger.Infof("Report sent report_id[%s] group[%s] run_id[%s]", reportID, req.Group, req.RunID)
 	utils.SuccessResponse(c, "report sent successfully", dto.ReportResponse{ReportID: reportID})
 }

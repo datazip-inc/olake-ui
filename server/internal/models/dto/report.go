@@ -55,8 +55,8 @@ type ReportRequest struct {
 }
 
 // Report is the report.json sent to OLake. A field that does not apply to the report is left out.
-// OLake builds the Slack message from it, and it goes in the report's one attachment, a gzipped tar,
-// with the run's configs and logs.
+// OLake builds the Slack message from it, and it is attached as report.json next to the run's
+// masked configs, stats, state and logs.
 type Report struct {
 	// ReportID names this report. The user sees it after sending, so the OLake team can find the
 	// report from it.
