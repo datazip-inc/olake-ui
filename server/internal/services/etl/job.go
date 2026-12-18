@@ -521,7 +521,7 @@ func (s Service) GetJobTasks(ctx context.Context, projectID string, jobID int) (
 	}
 
 	var tasks []dto.JobTask
-	query := fmt.Sprintf("WorkflowId BETWEEN 'sync-%s-%d-' AND 'sync-%s-%d-z'", projectID, job.ID, projectID, job.ID)
+	query := jobRunsFilter(projectID, job.ID)
 
 	resp, err := s.temporal.ListWorkflow(ctx, &workflowservice.ListWorkflowExecutionsRequest{
 		Query: query,
