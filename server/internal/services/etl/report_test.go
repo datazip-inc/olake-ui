@@ -23,9 +23,12 @@ import (
 // logLines returns n numbered log lines of 100 bytes each, starting at line first.
 func logLines(first, n int) string {
 	var b strings.Builder
+	b.Grow(n * 100)
 	for i := first; i < first+n; i++ {
-		line := fmt.Sprintf("line %09d ", i)
-		b.WriteString(line + strings.Repeat("x", 99-len(line)) + "\n")
+		prefix := fmt.Sprintf("line %09d ", i)
+		b.WriteString(prefix)
+		b.WriteString(strings.Repeat("x", 99-len(prefix)))
+		b.WriteByte('\n')
 	}
 	return b.String()
 }
