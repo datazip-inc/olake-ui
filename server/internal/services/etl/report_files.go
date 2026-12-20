@@ -186,8 +186,8 @@ func readLog(ctx context.Context, dir string, parts []string, excerpt bool) ([]b
 	return sink.bytes(), nil
 }
 
-// readLogPart feeds one part of a log to sink. A part that is gone or unreadable is left out, since
-// retention or rotation can remove it after the report listed it.
+// readLogPart feeds one part of a log to sink. A part that is gone or unreadable is left out, and a
+// part that fails partway through keeps the lines read before the error.
 func readLogPart(ctx context.Context, relPath string, sink lineSink) error {
 	file, size, err := openRunFile(ctx, relPath)
 	if err != nil {
@@ -206,7 +206,16 @@ func readLogPart(ctx context.Context, relPath string, sink lineSink) error {
 		defer gz.Close()
 		reader = gz
 	}
-	return readLines(reader, sink)
+	if err := readLines(reader, sink); err != nil {
+		// A gzipped backup is cut short when the connector is killed while compressing it, and a read
+		// can fail partway through. Failing the report would fail every retry too, so keep what was
+		// read. Only a report that grows too large, or a cancelled one, fails.
+		if errors.Is(err, constants.ErrReportTooLarge) || ctx.Err() != nil {
+			return err
+		}
+		logger.Warnf("report: keeping what was read of %s: %s", relPath, err)
+	}
+	return nil
 }
 
 // lineSink takes a log's lines. A line keeps its newline; original is how many bytes it had in the

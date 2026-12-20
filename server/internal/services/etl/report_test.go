@@ -44,6 +44,11 @@ func gzipped(t *testing.T, text string) []byte {
 	return buf.Bytes()
 }
 
+// cutShort drops the gzip trailer, as a backup left half written when its compression is killed.
+func cutShort(gz []byte) []byte {
+	return gz[:len(gz)-4]
+}
+
 // runDir makes a run directory under the config dir, which openRunFile reads from, and writes the
 // given files to it. It returns the directory relative to the config dir.
 func runDir(t *testing.T, files map[string][]byte) string {
@@ -88,6 +93,16 @@ func TestReadLog(t *testing.T) {
 			},
 			parts: []string{"logs/worker/worker-000002-b.log", "logs/worker/worker-000001-a.log"},
 			want:  "first\nsecond line\nthird\n",
+		},
+		{
+			name: "a gzipped part cut short keeps the lines read from it",
+			files: map[string][]byte{
+				"logs/sync_1/olake-2026-12-01T10-00-00.000.log.gz": gzipped(t, logLines(0, 2)),
+				"logs/sync_1/olake-2026-12-01T11-00-00.000.log.gz": cutShort(gzipped(t, logLines(2, 2))),
+				"logs/sync_1/olake.log":                            []byte(logLines(4, 2)),
+			},
+			parts: []string{"logs/sync_1/olake.log", "logs/sync_1/olake-2026-12-01T11-00-00.000.log.gz", "logs/sync_1/olake-2026-12-01T10-00-00.000.log.gz"},
+			want:  logLines(0, 6),
 		},
 		{
 			name:  "a part removed after it was listed is left out",
