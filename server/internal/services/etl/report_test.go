@@ -172,7 +172,7 @@ func TestLogExcerpt(t *testing.T) {
 
 			// Every gap is marked, and what is left out adds up to what the log had beyond the excerpt.
 			var leftOut, lines, markers int
-			for _, line := range strings.Split(strings.TrimSuffix(got, "\n"), "\n") {
+			for line := range strings.SplitSeq(strings.TrimSuffix(got, "\n"), "\n") {
 				var n int
 				if _, err := fmt.Sscanf(line, "----- OLake report: %d bytes of this log left out -----", &n); err == nil {
 					leftOut += n
@@ -268,6 +268,17 @@ func TestBuildFiles(t *testing.T) {
 				"logs/worker.log":        []byte("w\n"),
 			},
 			wantFiles: map[string]string{"stats.json": `{"note":"***"}`, "olake.log": "password=***\n", "worker.log": "w\n"},
+		},
+		{
+			name:  "empty files are left out",
+			group: dto.ReportGroupSync,
+			files: map[string][]byte{
+				"stats.json":            {},
+				"state.json":            {},
+				"logs/sync_1/olake.log": []byte("ok\n"),
+				"logs/worker.log":       {},
+			},
+			wantFiles: map[string]string{"olake.log": "ok\n"},
 		},
 	}
 	for _, tt := range tests {

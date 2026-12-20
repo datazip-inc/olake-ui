@@ -81,6 +81,10 @@ func buildFiles(ctx context.Context, run *reportRun, reportJSON []byte) ([]repor
 				logger.Warnf("report: leaving out %s: %s", name, err)
 				continue
 			}
+			if len(content) == 0 {
+				// The relay refuses a report with an empty file, so leave it out, as an empty log is.
+				continue
+			}
 			files = append(files, reportFile{name: name, content: content})
 		}
 	}
