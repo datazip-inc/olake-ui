@@ -50,7 +50,7 @@ type reportFile struct {
 }
 
 // buildFiles reads the run's files that go in the report: report.json, the masked configs, stats,
-// state and the logs. Credentials found in the configs are removed from every file.
+// state and the logs. Credentials found in the configs are removed from the logs.
 func buildFiles(ctx context.Context, run *reportRun, reportJSON []byte) ([]reportFile, error) {
 	files := []reportFile{{name: reportFileName, content: reportJSON}}
 
@@ -108,13 +108,13 @@ func buildFiles(ctx context.Context, run *reportRun, reportJSON []byte) ([]repor
 			return nil, fmt.Errorf("failed to read %s: %w", log.name, err)
 		}
 		if len(content) > 0 {
-			files = append(files, reportFile{name: log.name, content: content})
+			files = append(files, reportFile{name: log.name, content: []byte(redact.Text(string(content), run.secrets))})
 		}
 	}
 
 	total := 0
 	for i := range files {
-		files[i].content = plainText(redact.Text(string(files[i].content), run.secrets))
+		files[i].content = plainText(string(files[i].content))
 		total += len(files[i].content)
 	}
 	if total > reportMaxBytes {

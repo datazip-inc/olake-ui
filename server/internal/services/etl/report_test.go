@@ -2,6 +2,7 @@ package etl
 
 import (
 	"bytes"
+	"cmp"
 	"compress/gzip"
 	"context"
 	"encoding/json"
@@ -237,10 +238,12 @@ func TestBuildFiles(t *testing.T) {
 	const secret = "S3cretPassw0rd-123"
 	largeState := `{"streams":[{"stream":"orders","state":{"chunks":[` + strings.Repeat(`{"min":1,"max":2},`, 300000) + `{"min":2,"max":3}]}}]}`
 	tests := []struct {
-		name      string
-		group     string
-		files     map[string][]byte
-		wantFiles map[string]string
+		name       string
+		group      string
+		reportJSON string
+		configs    map[string]any
+		files      map[string][]byte
+		wantFiles  map[string]string
 	}{
 		{
 			name:  "a large state is sent whole, chunks included",
@@ -257,7 +260,7 @@ func TestBuildFiles(t *testing.T) {
 			files: map[string][]byte{"logs/sync_1/olake.log": []byte(logLines(0, (reportMaxBytes+excerptHeadBytes)/100))},
 		},
 		{
-			name:  "catalog files and output.json stay out, and secrets are masked in every file",
+			name:  "catalog files and output.json stay out, and secrets are masked in the logs",
 			group: dto.ReportGroupDiscover,
 			files: map[string][]byte{
 				"streams.json":           []byte(`{"streams":[]}`),
@@ -267,7 +270,17 @@ func TestBuildFiles(t *testing.T) {
 				"logs/sync_1/olake.log":  []byte("password=" + secret + "\n"),
 				"logs/worker.log":        []byte("w\n"),
 			},
-			wantFiles: map[string]string{"stats.json": `{"note":"***"}`, "olake.log": "password=***\n", "worker.log": "w\n"},
+			wantFiles: map[string]string{"stats.json": `{"note":"` + secret + `"}`, "olake.log": "password=***\n", "worker.log": "w\n"},
+		},
+		{
+			// A password such as "postgres" or "5432" can equal a value that report.json or a config
+			// holds in the clear. Masking it there would break the JSON and give the password away.
+			name:       "report.json and the configs are not masked again",
+			group:      dto.ReportGroupSync,
+			reportJSON: `{"source_type":"` + secret + `"}`,
+			configs:    map[string]any{"source.json": map[string]any{"database": secret}},
+			files:      map[string][]byte{"logs/sync_1/olake.log": []byte(secret + "\n")},
+			wantFiles:  map[string]string{"source.json": "{\n  \"database\": \"" + secret + "\"\n}", "olake.log": "***\n"},
 		},
 		{
 			name:  "empty files are left out",
@@ -284,20 +297,21 @@ func TestBuildFiles(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			dir := runDir(t, tt.files)
-			run := &reportRun{report: &dto.Report{Group: tt.group}, dir: dir, configs: map[string]any{}, secrets: []string{secret}}
+			reportJSON := cmp.Or(tt.reportJSON, `{"report_id":"x"}`)
+			run := &reportRun{report: &dto.Report{Group: tt.group}, dir: dir, configs: tt.configs, secrets: []string{secret}}
 			for name := range tt.files {
 				if isReportedRunFile(name) {
 					run.files = append(run.files, name)
 				}
 			}
-			files, err := buildFiles(context.Background(), run, []byte(`{"report_id":"x"}`))
+			files, err := buildFiles(context.Background(), run, []byte(reportJSON))
 			require.NoError(t, err)
 
 			got := map[string]string{}
 			for _, file := range files {
 				got[file.name] = string(file.content)
 			}
-			assert.Equal(t, `{"report_id":"x"}`, got[reportFileName])
+			assert.Equal(t, reportJSON, got[reportFileName])
 			delete(got, reportFileName)
 			if tt.wantFiles == nil {
 				log := got[reportConnectorLogName]

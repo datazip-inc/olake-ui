@@ -74,7 +74,7 @@ type reportRun struct {
 	// of the run's own config files.
 	configs map[string]any
 	// secrets are the credential values found in the configs, longest first. They are removed
-	// from the error message, which a connector can echo them in.
+	// from the error message and the logs, which a connector can echo them in.
 	secrets []string
 }
 
