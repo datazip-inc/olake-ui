@@ -35,9 +35,10 @@ var textPatterns = []struct {
 	// AWS access key IDs.
 	{regexp.MustCompile(`\b(AKIA|ASIA)[A-Z0-9]{16}\b`), Mask},
 	// key=value and key: value pairs whose key names a credential, including the AccountKey and
-	// SharedAccessSignature parts of an Azure connection string.
+	// SharedAccessSignature parts of an Azure connection string. A quote can be escaped, as in a
+	// JSON log line, where the value ends at the escaped closing quote.
 	{
-		regexp.MustCompile(`(?i)\b([a-z0-9_.-]*(?:password|passwd|secret|token|credential|accountkey|sharedaccesssignature)[a-z0-9_.-]*)(["']?\s*[=:]\s*["']?)([^\s"'&,;}]+)`),
+		regexp.MustCompile(`(?i)\b([a-z0-9_.-]*(?:password|passwd|secret|token|credential|accountkey|sharedaccesssignature)[a-z0-9_.-]*)(\\?["']?\s*[=:]\s*\\?["']?)((?:[^\s"'&,;}\\]|\\[^\s"'])+)`),
 		"${1}${2}" + Mask,
 	},
 	// The signature of an Azure SAS URL.
@@ -66,15 +67,31 @@ func Config(config string) (masked any, secrets []string, err error) {
 	return scrubStrings(masked, secrets), secrets, nil
 }
 
-// Text removes the given credential values and any credential that matches a known pattern.
+// Text removes the given credential values, also in their JSON-escaped form, and any credential
+// that matches a known pattern.
 func Text(text string, secrets []string) string {
 	for _, secret := range secrets {
 		text = strings.ReplaceAll(text, secret, Mask)
+		// A JSON log line writes a quote in a secret as \" and a backslash as \\.
+		if escaped := jsonEscaped(secret); escaped != secret {
+			text = strings.ReplaceAll(text, escaped, Mask)
+		}
 	}
 	for _, pattern := range textPatterns {
 		text = pattern.re.ReplaceAllString(text, pattern.repl)
 	}
 	return text
+}
+
+// jsonEscaped is text as it appears inside a JSON string, without the quotes.
+func jsonEscaped(text string) string {
+	var buf strings.Builder
+	encoder := json.NewEncoder(&buf)
+	encoder.SetEscapeHTML(false)
+	// A string always encodes.
+	_ = encoder.Encode(text)
+	encoded := strings.TrimSuffix(buf.String(), "\n")
+	return encoded[1 : len(encoded)-1]
 }
 
 func maskValue(value any, secrets map[string]struct{}) any {

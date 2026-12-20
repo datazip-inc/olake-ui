@@ -291,6 +291,10 @@ func TestText(t *testing.T) {
 		{"AWS secret in env style", "AWS_SECRET_ACCESS_KEY=ice-Secret-11 rejected", nil, "ice-Secret-11", "rejected"},
 		{"JSON echo of a config", `bad config: {"jdbc_password":"jdbc-Pass-12","jdbc_url":"x"}`, nil, "jdbc-Pass-12", `"jdbc_url":"x"`},
 		{"bearer token", "401 Authorization: Bearer rest-bearer-13-abcdef", nil, "rest-bearer-13-abcdef", "401"},
+		{"quoted password in a JSON log line", `{"message":"connect failed: password=\"hunter22\" host=db"}`, nil, "hunter22", `password=\"***\" host=db"}`},
+		{"JSON echo in a JSON log line", `{"message":"config {\"password\":\"hunter22\"}"}`, nil, "hunter22", `{\"password\":\"***\"}"}`},
+		{"escaped backslash in a value", `{"message":"password=\"ab\\cd\" ok"}`, nil, "cd", `password=\"***\" ok"}`},
+		{"known secret with a quote and a backslash in a JSON log line", `{"message":"auth with pa\"ss\\word failed"}`, []string{`pa"ss\word`}, "word", `{"message":"auth with *** failed"}`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
