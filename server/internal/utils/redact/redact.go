@@ -35,10 +35,10 @@ var textPatterns = []struct {
 	// AWS access key IDs.
 	{regexp.MustCompile(`\b(AKIA|ASIA)[A-Z0-9]{16}\b`), Mask},
 	// key=value and key: value pairs whose key names a credential, including the AccountKey and
-	// SharedAccessSignature parts of an Azure connection string. A quote can be escaped, as in a
-	// JSON log line, where the value ends at the escaped closing quote.
+	// SharedAccessSignature parts of an Azure connection string. A quote can be escaped any number of
+	// times, as in a JSON log line, and the value ends at the escaped closing quote.
 	{
-		regexp.MustCompile(`(?i)\b([a-z0-9_.-]*(?:password|passwd|secret|token|credential|accountkey|sharedaccesssignature)[a-z0-9_.-]*)(\\?["']?\s*[=:]\s*\\?["']?)((?:[^\s"'&,;}\\]|\\[^\s"'])+)`),
+		regexp.MustCompile(`(?i)\b([a-z0-9_.-]*(?:password|passwd|secret|token|credential|accountkey|sharedaccesssignature)[a-z0-9_.-]*)(\\*["']?\s*[=:]\s*\\*["']?)((?:[^\s"'&,;}\\]|\\+[^\s"'\\])+)`),
 		"${1}${2}" + Mask,
 	},
 	// The signature of an Azure SAS URL.
@@ -67,14 +67,26 @@ func Config(config string) (masked any, secrets []string, err error) {
 	return scrubStrings(masked, secrets), secrets, nil
 }
 
-// Text removes the given credential values, also in their JSON-escaped form, and any credential
-// that matches a known pattern.
+// jsonEscapeLevels is how many times a secret can be JSON-escaped in the text Text masks.
+const jsonEscapeLevels = 3
+
+// Text removes the given credential values, also JSON-escaped up to jsonEscapeLevels times, and any
+// credential that matches a known pattern.
 func Text(text string, secrets []string) string {
 	for _, secret := range secrets {
-		text = strings.ReplaceAll(text, secret, Mask)
-		// A JSON log line writes a quote in a secret as \" and a backslash as \\.
-		if escaped := jsonEscaped(secret); escaped != secret {
-			text = strings.ReplaceAll(text, escaped, Mask)
+		// A JSON log line writes a quote as \" and a backslash as \\, and a log that holds another log's
+		// JSON lines, such as worker.log, escapes them again. The most escaped form goes first, since a
+		// less escaped one can be part of it, as x\ is part of x\\.
+		forms := []string{secret}
+		for range jsonEscapeLevels {
+			escaped := jsonEscaped(forms[len(forms)-1])
+			if escaped == forms[len(forms)-1] {
+				break
+			}
+			forms = append(forms, escaped)
+		}
+		for i := len(forms) - 1; i >= 0; i-- {
+			text = strings.ReplaceAll(text, forms[i], Mask)
 		}
 	}
 	for _, pattern := range textPatterns {

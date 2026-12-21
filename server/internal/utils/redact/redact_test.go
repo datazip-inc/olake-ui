@@ -295,6 +295,10 @@ func TestText(t *testing.T) {
 		{"JSON echo in a JSON log line", `{"message":"config {\"password\":\"hunter22\"}"}`, nil, "hunter22", `{\"password\":\"***\"}"}`},
 		{"escaped backslash in a value", `{"message":"password=\"ab\\cd\" ok"}`, nil, "cd", `password=\"***\" ok"}`},
 		{"known secret with a quote and a backslash in a JSON log line", `{"message":"auth with pa\"ss\\word failed"}`, []string{`pa"ss\word`}, "word", `{"message":"auth with *** failed"}`},
+		{"quoted password escaped twice, as in worker.log", `{"message":"failed: {\"message\":\"password=\\\"hunter22\\\" host=db\"}"}`, nil, "hunter22", `password=\\\"***\\\" host=db\"}"}`},
+		{"JSON echo escaped twice", `{"message":"failed: {\"message\":\"config {\\\"password\\\":\\\"hunter22\\\"}\"}"}`, nil, "hunter22", `{\\\"password\\\":\\\"***\\\"}`},
+		{"known secret with a quote and a backslash escaped twice", `{"message":"failed: {\"message\":\"auth with pa\\\"ss\\\\word failed\"}"}`, []string{`pa"ss\word`}, "word", `auth with *** failed`},
+		{"known secret ending in a backslash, escaped once", `{"message":"auth with hunter\\ failed"}`, []string{`hunter\`}, "hunter", `{"message":"auth with *** failed"}`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
