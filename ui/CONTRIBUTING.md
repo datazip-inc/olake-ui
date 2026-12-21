@@ -16,6 +16,7 @@ Thank you for your interest in contributing to Olake Frontend! This document pro
   - [TypeScript Guidelines](#typescript-guidelines)
   - [React Best Practices](#react-best-practices)
   - [Styling Guidelines](#styling-guidelines)
+- [Code Quality](#code-quality)
 - [Testing](#testing)
 - [Documentation](#documentation)
 - [Issue Reporting](#issue-reporting)
@@ -29,8 +30,8 @@ We expect all contributors to follow our Code of Conduct. Please be respectful a
 
 ### Prerequisites
 
-- Node.js (LTS version)
-- pnpm (for package management)
+- Node.js 22
+- pnpm 11.24.0 (`packageManager` in `package.json`)
 - Git
 
 ### Setting Up the Development Environment
@@ -38,27 +39,24 @@ We expect all contributors to follow our Code of Conduct. Please be respectful a
 1. Clone the repository:
    ```bash
    git clone https://github.com/datazip-inc/olake-ui.git
-   cd ui
+   cd olake-ui/ui
    ```
-
-#### Common Steps
-
-After setting up your local repository using either method above:
-
-4. Install dependencies:
+2. Install dependencies:
    ```bash
    pnpm install
    ```
-5. Start the development server:
+3. Start the development server:
    ```bash
-   pnpm dev
+   VITE_IS_DEV=true pnpm dev
    ```
+   It serves the UI on http://localhost:5173 and, with `VITE_IS_DEV=true`, sends API calls to the backend on http://localhost:8000; see the root [CONTRIBUTING.md](../CONTRIBUTING.md) to start it.
 
 ## Development Workflow
 
 ### Branching Strategy
 
-- `master` - Production-ready code
+- `master` - Released code; maintainers merge `staging` into it at release
+- `staging` - Integration branch; branch off it and open every pull request against it
 - Feature branches - Named as `feat/your-feature-name`
 - Bug fix branches - Named as `fix/bug-description`
 - Refactor branches - Named as `refactor/refactor_types`
@@ -75,6 +73,10 @@ We follow the [Conventional Commits](https://www.conventionalcommits.org/) speci
 - `perf:` - Performance improvements
 - `test:` - Adding or fixing tests
 - `chore:` - Changes to the build process or auxiliary tools
+- `build:`, `ci:`, `revert:` - Build, CI and revert changes
+
+A scope is optional: `fix(jobs): keep the log cursor`.
+The commit-msg hook (installed by `make pre-commit`) checks commit messages against this format, and CI checks every PR title against it.
 
 Example:
 
@@ -88,17 +90,17 @@ feat: add user authentication component
    ```bash
    git checkout staging
    git pull upstream staging
-   git checkout feature/your-feature-name
+   git checkout feat/your-feature-name
    git rebase staging
    ```
 2. Ensure your code passes all linting and formatting checks:
    ```bash
    pnpm lint
-   pnpm format
+   pnpm format:check
    ```
 3. Push your branch to your fork:
    ```bash
-   git push origin feature/your-feature-name
+   git push origin feat/your-feature-name
    ```
 4. Create a pull request against the `staging` branch of the original repository
 5. Ensure your PR description clearly describes the changes and references any related issues
@@ -149,6 +151,7 @@ Before submitting your code, ensure it meets our quality standards:
 ## Testing
 
 - Write tests for new features and bug fixes
+- Playwright end-to-end tests live in `tests/`; see [tests/README.md](tests/README.md) to run them
 - Ensure all tests pass before submitting a PR
 - Aim for good test coverage
 
