@@ -15,6 +15,22 @@ const toError = (error: unknown, fallback: string): Error => {
 	return new Error(error instanceof Error ? error.message : fallback)
 }
 
+// OperationError is a long-running operation that ran and failed. It keeps the operation's ID,
+// which names the failed run when the user reports it.
+export class OperationError extends Error {
+	readonly operationId: string
+
+	constructor(message: string, operationId: string) {
+		super(message)
+		this.name = "OperationError"
+		this.operationId = operationId
+	}
+}
+
+// operationIdOf returns the ID of the operation behind a failure, when there is one.
+export const operationIdOf = (error: unknown): string | undefined =>
+	error instanceof OperationError ? error.operationId : undefined
+
 // The server holds each status poll for up to 10s and answers as soon as the operation
 // closes, so this loop needs no delay of its own.
 export async function awaitOperation<T>(
@@ -41,7 +57,7 @@ export async function awaitOperation<T>(
 			}
 		}
 		if (status.status === "failed") {
-			throw new Error(status.error || "Operation failed")
+			throw new OperationError(status.error || "Operation failed", operationId)
 		}
 	}
 }
