@@ -316,7 +316,7 @@ func (s Service) triggerSync(ctx context.Context, projectID string, jobID int) e
 		return fmt.Errorf("failed to read schedule: %s", err)
 	}
 	if temporal.AgentSyncStarting(desc) {
-		return temporal.ErrSyncStarting
+		return constants.ErrSyncStarting
 	}
 	return s.temporal.TriggerSchedule(ctx, projectID, jobID)
 }

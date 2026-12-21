@@ -32,6 +32,16 @@ var (
 	ReportSendTimeout           = 3 * time.Minute
 	DefaultListWorkflowPageSize = 500
 
+	// AgentSyncPauseNote is the pause note on a job's schedule while an agent sync starts. For that
+	// moment the schedule's sync input carries the agent flag, and a run started from it copies the
+	// flag. The worker checks for the same note before it lifts the pause.
+	AgentSyncPauseNote = "agent sync starting"
+	// AgentSyncStartedNote replaces AgentSyncPauseNote when the pause is lifted.
+	AgentSyncStartedNote  = "agent sync started"
+	AgentSyncPollInterval = 250 * time.Millisecond
+	// AgentSyncStartTimeout bounds the wait for the schedule to start or skip the agent's run.
+	AgentSyncStartTimeout = 5 * time.Second
+
 	// versions
 	DefaultSpecVersion               = "v0.2.0"
 	DefaultClearDestinationVersion   = "v0.3.0"

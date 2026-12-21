@@ -22,6 +22,12 @@ var (
 	ErrStreamsFormat = errors.New("invalid streams format")
 	// ErrClearDestinationRunning rejects a job update while the job's clear-destination runs
 	ErrClearDestinationRunning = errors.New("clear-destination is in progress, cannot update job")
+	// ErrSyncStarting refuses a sync while an agent sync holds the job's schedule
+	ErrSyncStarting = errors.New("a sync is starting, try again")
+	// ErrSyncRunning refuses an agent sync while a run of the job is going
+	ErrSyncRunning = errors.New("a sync is already running")
+	// ErrSchedulePaused refuses an agent sync while the job's schedule is paused for another reason
+	ErrSchedulePaused = errors.New("the job's schedule is paused, try again later")
 
 	// Issue report errors
 	ErrInvalidReport     = errors.New("invalid report")
