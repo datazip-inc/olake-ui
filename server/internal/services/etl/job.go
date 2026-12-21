@@ -296,15 +296,29 @@ func (s Service) SyncJob(ctx context.Context, projectID string, jobID int) (inte
 	if telemetry.IsAIAgent(ctx) {
 		err = s.temporal.RunSyncAsAIAgent(ctx, job)
 	} else {
-		err = s.temporal.TriggerSchedule(ctx, projectID, jobID)
+		err = s.triggerSync(ctx, projectID, jobID)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("failed to trigger sync: %s", err)
+		// the handler prefixes it with "failed to trigger sync"
+		return nil, err
 	}
 
 	return map[string]any{
 		"message": "sync triggered successfully",
 	}, nil
+}
+
+// triggerSync triggers the job's schedule, unless an agent sync is starting: its flag is on the
+// schedule's sync input, so a run started now would copy it.
+func (s Service) triggerSync(ctx context.Context, projectID string, jobID int) error {
+	desc, err := s.temporal.DescribeSchedule(ctx, projectID, jobID)
+	if err != nil {
+		return fmt.Errorf("failed to read schedule: %s", err)
+	}
+	if temporal.AgentSyncStarting(desc) {
+		return temporal.ErrSyncStarting
+	}
+	return s.temporal.TriggerSchedule(ctx, projectID, jobID)
 }
 
 func (s Service) CancelJobRun(ctx context.Context, projectID string, jobID int) error {

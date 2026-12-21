@@ -850,7 +850,7 @@ POST, before any operation starts.
 - **Endpoint**: `/api/v1/project/:projectid/jobs/:id/sync`
 - **Method**: POST
 - **Description**: Sync the job
-- **Headers**: `Authorization: Bearer <token>`
+- **Headers**: `Authorization: Bearer <token>`; an AI agent also sends `X-OLAKE-AI-AGENT-NAME: <agent name>`
 - **Response**:
 
   ```json
@@ -859,6 +859,12 @@ POST, before any operation starts.
     "message": "string"
   }
   ```
+
+- **Agent syncs**: with `X-OLAKE-AI-AGENT-NAME`, the run starts through the job's schedule, marked as agent-driven. For about a second, while the run starts, the schedule is paused with the note `agent sync starting`.
+- **Errors** (status 500, `message` starts with `failed to trigger sync:`):
+  - `a sync is starting, try again`: an agent sync is starting on this job. Retry after a second.
+  - `a sync is already running`: agent syncs only. A run of the job is going, so no agent run starts.
+  - `the job's schedule is paused, try again later`: agent syncs only. The schedule is paused for a reason other than an agent sync, such as a clear destination.
 
 ### Activate/Inactivate Job
 
