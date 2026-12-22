@@ -12,6 +12,7 @@ permissions:
 jobs:
   validate-jira-ticket:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Validate Jira Ticket
         uses: actions/github-script@v9
