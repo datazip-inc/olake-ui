@@ -7,10 +7,10 @@ import (
 
 	"github.com/datazip-inc/olake-ui/server/internal/constants"
 	"github.com/datazip-inc/olake-ui/server/internal/models"
+	"github.com/datazip-inc/olake-ui/server/internal/utils"
 	"github.com/datazip-inc/olake-ui/server/internal/utils/logger"
 	"github.com/datazip-inc/olake-ui/server/internal/utils/telemetry"
 	commonpb "go.temporal.io/api/common/v1"
-	enumspb "go.temporal.io/api/enums/v1"
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/converter"
 	sdktemporal "go.temporal.io/sdk/temporal"
@@ -24,10 +24,18 @@ const (
 	agentRunSkipped
 )
 
-// AgentSyncStarting reports whether an agent sync holds the schedule: paused with
-// constants.AgentSyncPauseNote, while its sync input carries the agent flag.
-func AgentSyncStarting(desc *client.ScheduleDescription) bool {
-	return desc.Schedule.State.Paused && desc.Schedule.State.Note == constants.AgentSyncPauseNote
+// TriggerSync starts one sync of the job for a user, by triggering its schedule. It refuses while an
+// agent sync is starting: the agent flag is on the schedule's sync input, so a run started then
+// would copy it.
+func (t *Temporal) TriggerSync(ctx context.Context, projectID string, jobID int) error {
+	desc, err := t.DescribeSchedule(ctx, projectID, jobID)
+	if err != nil {
+		return fmt.Errorf("failed to read schedule: %s", err)
+	}
+	if agentSyncStarting(desc) {
+		return constants.ErrSyncStarting
+	}
+	return t.TriggerSchedule(ctx, projectID, jobID)
 }
 
 // RunSyncAsAIAgent starts one sync of the job through its schedule, with the run marked as started
@@ -37,7 +45,7 @@ func AgentSyncStarting(desc *client.ScheduleDescription) bool {
 // A run copies the schedule's sync input when it starts, so the input carries the agent flag only
 // while the agent's run starts:
 //  1. One update sets the flag and pauses the schedule with constants.AgentSyncPauseNote:
-//     cron starts nothing, and SyncJob refuses "Sync now".
+//     cron starts nothing, and TriggerSync refuses "Sync now".
 //  2. A trigger, which runs even while the schedule is paused, starts the run with the flag.
 //  3. Once the schedule shows the run started or skipped, one update clears the flag and lifts
 //     the pause.
@@ -72,7 +80,7 @@ func (t *Temporal) RunSyncAsAIAgent(ctx context.Context, job *models.Job) error 
 	}
 
 	// read the counters once the flag is on, so a run counted after this one carries it
-	desc, err := handle.Describe(ctx)
+	desc, err := t.DescribeSchedule(ctx, job.ProjectID, job.ID)
 	if err != nil {
 		return finishAgentSync(ctx, handle, job.ID, fmt.Errorf("failed to read schedule: %s", err))
 	}
@@ -81,7 +89,7 @@ func (t *Temporal) RunSyncAsAIAgent(ctx context.Context, job *models.Job) error 
 		return finishAgentSync(ctx, handle, job.ID, constants.ErrSyncRunning)
 	}
 
-	if err := handle.Trigger(ctx, client.ScheduleTriggerOptions{Overlap: enumspb.SCHEDULE_OVERLAP_POLICY_SKIP}); err != nil {
+	if err := t.TriggerSchedule(ctx, job.ProjectID, job.ID); err != nil {
 		return finishAgentSync(ctx, handle, job.ID, fmt.Errorf("failed to trigger schedule: %s", err))
 	}
 
@@ -96,6 +104,12 @@ func (t *Temporal) RunSyncAsAIAgent(ctx context.Context, job *models.Job) error 
 	}
 }
 
+// agentSyncStarting reports whether an agent sync holds the schedule: paused with
+// constants.AgentSyncPauseNote, while its sync input carries the agent flag.
+func agentSyncStarting(desc *client.ScheduleDescription) bool {
+	return desc.Schedule.State.Paused && desc.Schedule.State.Note == constants.AgentSyncPauseNote
+}
+
 // startAgentSync sets flagged, the job's sync input with the agent flag, as the schedule's action
 // and pauses the schedule with constants.AgentSyncPauseNote. A running sync or any pause refuses
 // it: a pause with another note is the user's or a clear destination's, and lifting it later would
@@ -104,7 +118,7 @@ func startAgentSync(desc *client.ScheduleDescription, flagged *client.ScheduleWo
 	switch {
 	case len(desc.Info.RunningWorkflows) > 0:
 		return constants.ErrSyncRunning
-	case AgentSyncStarting(desc):
+	case agentSyncStarting(desc):
 		return constants.ErrSyncStarting
 	case desc.Schedule.State.Paused:
 		return constants.ErrSchedulePaused
@@ -128,16 +142,19 @@ func endAgentSync(schedule *client.Schedule) bool {
 }
 
 // finishAgentSync clears the agent flag and lifts the agent sync's pause in one update, then
-// returns result. If the update fails after the run started, the worker clears them instead.
+// returns result. It tries the update 3 times: when no run started, nothing else clears them. If it
+// still fails after the run started, the worker clears them instead.
 func finishAgentSync(ctx context.Context, handle client.ScheduleHandle, jobID int, result error) error {
-	err := handle.Update(ctx, client.ScheduleUpdateOptions{
-		DoUpdate: func(input client.ScheduleUpdateInput) (*client.ScheduleUpdate, error) {
-			if !endAgentSync(&input.Description.Schedule) {
-				return nil, sdktemporal.ErrSkipScheduleUpdate
-			}
-			return &client.ScheduleUpdate{Schedule: &input.Description.Schedule}, nil
-		},
-	})
+	err := utils.RetryWithBackoff(func() error {
+		return handle.Update(ctx, client.ScheduleUpdateOptions{
+			DoUpdate: func(input client.ScheduleUpdateInput) (*client.ScheduleUpdate, error) {
+				if !endAgentSync(&input.Description.Schedule) {
+					return nil, sdktemporal.ErrSkipScheduleUpdate
+				}
+				return &client.ScheduleUpdate{Schedule: &input.Description.Schedule}, nil
+			},
+		})
+	}, 3, time.Second)
 	if err != nil {
 		logger.Errorf("failed to clear the agent flag from the schedule of job_id[%d]: %s", jobID, err)
 		if result != nil {

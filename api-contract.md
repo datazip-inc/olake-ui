@@ -13,8 +13,9 @@ An AI agent (Claude Code, Cursor, Codex, Copilot or any other) that calls this A
 the header `X-OLAKE-AI-AGENT-NAME: <agent name>` on every call, for example `X-OLAKE-AI-AGENT-NAME: claude-code`.
 Any non-empty value counts. OLake reports it as `is_ai_agent`, and the value (lower-cased; `other` when it
 is not `[a-z0-9._-]` of at most 32 characters) as `ai_agent_name`, in its anonymous usage stats, including
-on a sync the agent starts (scheduled syncs are not counted). It changes nothing else, and has no
-effect when telemetry is turned off. Details: [AGENTS.md](AGENTS.md).
+on a sync the agent starts (scheduled syncs are not counted). When telemetry is turned off, nothing is
+reported. Apart from the usage stats, the header changes only sync calls: see [Job Sync](#job-sync).
+Details: [AGENTS.md](AGENTS.md).
 
 ## Async operations
 
