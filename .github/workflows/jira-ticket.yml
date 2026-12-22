@@ -1,0 +1,40 @@
+name: Jira Ticket Check
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  validate-jira-ticket:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate Jira Ticket
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const pr = context.payload.pull_request;
+
+            // A staging -> master PR ships commits whose own PRs named their tickets.
+            if (pr.base.ref === 'master') return;
+
+            // Jira and the OLake SOP app link a PR by the keys in its title and branch, never its body.
+            if ([pr.title, pr.head.ref].some((text) => /\bOL-\d+\b/.test(text))) return;
+
+            // Only a datazip.io author needs a ticket, by their profile's public email or their own commits' emails on this PR.
+            const { data: author } = await github.rest.users.getByUsername({ username: pr.user.login });
+            const commits = await github.paginate(github.rest.pulls.listCommits, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: pr.number,
+              per_page: 100,
+            });
+            const emails = [author.email, ...commits.filter((c) => c.author?.login === pr.user.login).map((c) => c.commit.author?.email)];
+            if (!emails.some((email) => /@datazip\.io$/i.test(email || ''))) return;
+
+            core.setFailed(
+              'Jira Ticket Required: Please put the OL ticket key, such as OL-123, in the PR title or branch name. Jira and the OLake SOP app link a PR by the keys there.'
+            );
