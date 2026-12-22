@@ -17,6 +17,9 @@ jobs:
       - name: Validate Jira Ticket
         uses: actions/github-script@v9
         with:
+          # A transient GitHub error is retried; a missing or deleted issue is an answer.
+          retries: 3
+          retry-exempt-status-codes: '400,401,403,404,410,422'
           script: |
             const pr = context.payload.pull_request;
 
