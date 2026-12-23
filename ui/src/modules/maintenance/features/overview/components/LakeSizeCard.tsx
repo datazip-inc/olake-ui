@@ -11,8 +11,9 @@ type Props = {
 // Total data size of the lake, with the catalogs and tables it spans.
 const LakeSizeCard: React.FC<Props> = ({ summary, filtered }) => {
 	const { value, unit } = splitBytes(summary.totalSize)
-	// Tables with compaction on.
-	const activeTables = summary.tableCount - summary.compactionOff
+	// Compaction only: Fusion's summary has no count of tables with cleanup on, so this is not
+	// the Tables list's "Active", which means compaction or cleanup.
+	const compactionOn = summary.tableCount - summary.compactionOff
 
 	return (
 		<div className="flex min-h-[260px] flex-col overflow-hidden rounded-[14px] border border-olake-border bg-white">
@@ -39,7 +40,7 @@ const LakeSizeCard: React.FC<Props> = ({ summary, filtered }) => {
 					</p>
 					<p className="flex items-center gap-[7px] text-sm leading-[18px] text-olake-success-text">
 						<span className="size-2.5 rounded-full bg-olake-success ring-2 ring-olake-success/20" />
-						{pluralize(activeTables, "Active table")} under maintenance
+						{pluralize(compactionOn, "table")} with compaction on
 					</p>
 				</div>
 			</div>
