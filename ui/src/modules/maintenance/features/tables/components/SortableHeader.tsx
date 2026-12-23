@@ -11,8 +11,9 @@ const SortableHeader: React.FC<{
 	order: SortOrder
 	onClick: () => void
 }> = ({ label, active, order, onClick }) => {
+	// Phosphor names these the other way round: SortAscendingIcon draws the down arrow.
 	const Icon =
-		active && order === SORT_ORDER.DESC ? SortDescendingIcon : SortAscendingIcon
+		active && order === SORT_ORDER.DESC ? SortAscendingIcon : SortDescendingIcon
 	return (
 		<button
 			type="button"
