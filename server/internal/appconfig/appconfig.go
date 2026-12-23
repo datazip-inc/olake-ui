@@ -1,11 +1,16 @@
 package appconfig
 
 import (
+	"context"
+	"errors"
+	"io/fs"
 	"os"
 	"strings"
 	"sync"
+	"testing"
 	"time"
 
+	"github.com/moby/moby/client"
 	"github.com/spf13/viper"
 )
 
@@ -42,6 +47,7 @@ type Config struct {
 	ContainerRegistryTLSSkipVerify bool
 	ContainerRegistryCACert        string
 	MetricsEnabled                 bool
+	EnableIngestion                bool // false = Fusion-only install: no Temporal, no ingestion routes
 	EnableOptimization             bool
 	OptimizationGroup              string
 	OptimizationBaseURL            string
@@ -67,6 +73,7 @@ type Config struct {
 	OlakeS3AccessKeyID             string
 	OlakeS3SecretAccessKey         string
 	OlakeS3Endpoint                string
+	ReportURL                      string // OLake relay that forwards issue reports to the maintainers
 }
 
 // load reads config/app.yaml and the environment once, on first use, so importing this package
@@ -92,16 +99,28 @@ func loadConfig() Config {
 	// Prometheus /metrics is on by default; METRICS_ENABLED=false turns the route off.
 	v.SetDefault("METRICS_ENABLED", true)
 
+	// Ingestion is on unless ENABLE_INGESTION=false (Fusion-only installs). The default matters for
+	// config files written before this setting existed.
+	v.SetDefault("ENABLE_INGESTION", true)
+
 	// GitOps file mode reads manifests from here; mount them at this path.
 	v.SetDefault("OLAKE_GITOPS_FILE_DIR", "/etc/olake/gitops")
 
 	// Resources whose config has secret references are re-checked this often for rotated secrets.
 	v.SetDefault("OLAKE_GITOPS_SECRETS_REFRESH_INTERVAL", "1h")
 
+	// Issue reports go to OLake's relay, which posts them to the maintainers' Slack channel.
+	v.SetDefault("OLAKE_REPORT_URL", "https://analytics.olake.io/report")
+
 	// Note: config priority: env variables -> file (app.yaml)
 	v.SetConfigFile("./config/app.yaml")
 	if err := v.ReadInConfig(); err != nil {
-		panic(err)
+		// The path is relative to the working directory, which for a test is its package's folder,
+		// where there is no config file. Tests run on the defaults and the environment; the server
+		// fails fast, since without the file it would start half configured.
+		if !(testing.Testing() && errors.Is(err, fs.ErrNotExist)) {
+			panic(err)
+		}
 	}
 
 	// load environment variables
@@ -143,7 +162,8 @@ func loadConfig() Config {
 
 		MetricsEnabled: v.GetBool("METRICS_ENABLED"),
 
-		EnableOptimization:         v.GetBool("ENABLE_OPTIMIZATION"),
+		EnableIngestion:            moduleEnabled(v, "ENABLE_INGESTION", "ingestion"),
+		EnableOptimization:         moduleEnabled(v, "ENABLE_OPTIMIZATION", "optimization"),
 		OptimizationGroup:          strings.TrimSpace(v.GetString("OPTIMIZATION_GROUP")),
 		OptimizationBaseURL:        strings.TrimSpace(v.GetString("OPTIMIZATION_BASE_URL")),
 		OptimizationUsername:       strings.TrimSpace(v.GetString("USERNAME")),
@@ -162,6 +182,8 @@ func loadConfig() Config {
 		OlakeS3SecretAccessKey: strings.TrimSpace(v.GetString("OLAKE_S3_SECRET_ACCESS_KEY")),
 		OlakeS3Endpoint:        strings.TrimSpace(v.GetString("OLAKE_S3_ENDPOINT")),
 
+		ReportURL: strings.TrimSpace(v.GetString("OLAKE_REPORT_URL")),
+
 		GitOpsSecretsRefreshInterval:   v.GetDuration("OLAKE_GITOPS_SECRETS_REFRESH_INTERVAL"),
 		GitOpsSecretsAWSRegion:         strings.TrimSpace(v.GetString("OLAKE_GITOPS_SECRETS_AWS_REGION")),
 		GitOpsSecretsAWSAccessKeyID:    strings.TrimSpace(v.GetString("OLAKE_GITOPS_SECRETS_AWS_ACCESS_KEY_ID")),
@@ -171,4 +193,29 @@ func loadConfig() Config {
 		GitOpsSecretsAzureClientID:     strings.TrimSpace(v.GetString("OLAKE_GITOPS_SECRETS_AZURE_CLIENT_ID")),
 		GitOpsSecretsAzureClientSecret: strings.TrimSpace(v.GetString("OLAKE_GITOPS_SECRETS_AZURE_CLIENT_SECRET")),
 	}
+}
+
+// how long the "auto" module check waits for Docker
+const moduleLookupTimeout = 10 * time.Second
+
+// moduleEnabled reads a module switch. "auto" turns the module on when a Docker container labelled
+// olake.module=<module> exists, running or not: docker compose only creates the services of the
+// profiles that run, and after a reboot Docker may start olake-ui before them.
+func moduleEnabled(v *viper.Viper, key, module string) bool {
+	if !strings.EqualFold(strings.TrimSpace(v.GetString(key)), "auto") {
+		return v.GetBool(key)
+	}
+	cli, err := client.New(client.FromEnv)
+	if err != nil {
+		return false
+	}
+	defer cli.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), moduleLookupTimeout)
+	defer cancel()
+	res, err := cli.ContainerList(ctx, client.ContainerListOptions{
+		All:     true,
+		Limit:   1,
+		Filters: make(client.Filters).Add("label", "olake.module="+module),
+	})
+	return err == nil && len(res.Items) > 0
 }
