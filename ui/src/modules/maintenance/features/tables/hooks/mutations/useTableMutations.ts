@@ -80,11 +80,14 @@ export const useUpdateTableConfig = (
 	const invalidateAfterConfigWrite = useInvalidateAfterConfigWrite()
 
 	return useMutation({
-		// A failed save wrote nothing, so there is nothing to read again.
-		onSuccess: result =>
-			result.success
-				? invalidateAfterConfigWrite([{ catalog, database, name: tableName }])
-				: undefined,
+		// A failed save is read back too: one that timed out may still have been applied. It is not
+		// waited for, so the caller handles the failure before the refetched config arrives.
+		onSuccess: result => {
+			const refetched = invalidateAfterConfigWrite([
+				{ catalog, database, name: tableName },
+			])
+			return result.success ? refetched : undefined
+		},
 		mutationFn: (payload: UpdateTableConfigApiRequest) =>
 			tableService.updateTableConfig(catalog, database, tableName, payload),
 	})

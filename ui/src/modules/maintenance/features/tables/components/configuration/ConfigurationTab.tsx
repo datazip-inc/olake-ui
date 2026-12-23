@@ -151,7 +151,8 @@ const ConfigurationTab: React.FC<Props> = ({ table }) => {
 	const canSave = isDirty && !configError
 
 	// The save stays pending until the table's settings are read again, so the form already
-	// shows the saved config when it ends. A failed save puts the form's baseline back.
+	// shows the saved config when it ends. A failed save puts the form's baseline back before
+	// its refetch lands: edits that were not applied stay, those that were no longer count.
 	const handleSave = () => {
 		const submitted = form
 		const loadedBefore = loadedRef.current
@@ -248,7 +249,8 @@ const ConfigurationTab: React.FC<Props> = ({ table }) => {
 				error={(errorLogs ?? []).join("\n")}
 				onAction={() => {
 					setErrorLogs(null)
-					handleSave()
+					// The refetch can show that the failed save was applied after all.
+					if (canSave) handleSave()
 				}}
 				actionButtonText="Retry"
 			/>
