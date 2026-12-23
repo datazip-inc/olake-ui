@@ -95,14 +95,14 @@ const PinnedPointPanel: React.FC<Props> = ({
 							››
 						</Button>
 					</Space.Compact>
-					{run && (
-						<Button
-							size="small"
-							onClick={() => onOpenRun(run.processId)}
-						>
-							Open run
-						</Button>
-					)}
+					{/* Always there, so the pager does not move from one point to the next. */}
+					<Button
+						size="small"
+						disabled={!run}
+						onClick={() => run && onOpenRun(run.processId)}
+					>
+						Open run
+					</Button>
 				</div>
 			</div>
 
