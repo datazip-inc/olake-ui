@@ -337,27 +337,28 @@ export const buildHistoryChangeCards = (
 		),
 		checkCard(HEALTH_CHECK.SNAPSHOT_BUILDUP),
 	]
-	const run = after.run
-	if (!run) return cards
+	// A run without health on record from both sides has no totals to compare.
+	const { before: totalsBefore, after: totalsAfter } = after.run ?? {}
+	if (!totalsBefore || !totalsAfter) return cards
 
 	return [
 		...cards,
 		buildCountChangeCard(
 			"Data files",
-			run.before.dataFiles,
-			run.after.dataFiles,
+			totalsBefore.dataFiles,
+			totalsAfter.dataFiles,
 			formatCount,
 		),
 		buildCountChangeCard(
 			"Small files",
-			run.before.smallFiles,
-			run.after.smallFiles,
+			totalsBefore.smallFiles,
+			totalsAfter.smallFiles,
 			formatCount,
 		),
 		buildCountChangeCard(
 			"Table size",
-			run.before.dataSize,
-			run.after.dataSize,
+			totalsBefore.dataSize,
+			totalsAfter.dataSize,
 			formatBytes,
 		),
 	]

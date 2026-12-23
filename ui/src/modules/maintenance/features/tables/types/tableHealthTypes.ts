@@ -72,8 +72,9 @@ export interface FusionHistoryPoint {
 	run: {
 		processId: string
 		type: RunType
-		before: FusionHistoryRunTotals
-		after: FusionHistoryRunTotals
+		// null when Fusion has no health on record from that side of the run.
+		before: FusionHistoryRunTotals | null
+		after: FusionHistoryRunTotals | null
 	} | null
 }
 
