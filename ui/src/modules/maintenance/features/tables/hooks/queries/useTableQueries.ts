@@ -20,6 +20,7 @@ import type {
 	GetTableFilesApiResponse,
 	GetTableListApiResponse,
 	HistoryRangeDays,
+	Table,
 	TableFilesQuery,
 	TableListQuery,
 	TablePageQuery,
@@ -50,13 +51,19 @@ export const useTableList = (query: TableListQuery) => {
 	})
 }
 
-// The loaded pages as one list. Defined once, so react-query runs it only when the pages change.
+// The loaded pages as one list, each table once: scores change between two page requests, so a
+// table can move from one page to the next and come back twice. Its first row keeps its place.
+// Defined once, so react-query runs it only when the pages change.
 const selectActionRequiredTables = (
 	data: InfiniteData<GetTableListApiResponse>,
 ) => {
 	const pages = data.pages.map(mapGetTableListResponseToTables)
+	const tablesById = new Map<string, Table>()
+	for (const table of pages.flatMap(page => page.tables)) {
+		if (!tablesById.has(table.id)) tablesById.set(table.id, table)
+	}
 	return {
-		tables: pages.flatMap(page => page.tables),
+		tables: [...tablesById.values()],
 		total: pages[pages.length - 1]?.total ?? 0,
 	}
 }
