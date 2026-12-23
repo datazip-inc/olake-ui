@@ -28,10 +28,6 @@ export const TABLE_DETAIL_QUERY_PARAM = {
 	SCHEDULE: "schedule",
 } as const
 
-// Rows per page of the Runs tab and of the Table details lists.
-export const RUNS_PAGE_SIZE = 20
-export const TABLE_DETAILS_PAGE_SIZE = 20
-
 // How far back the Runs tab asks Fusion for runs: as long as Fusion keeps them.
 export const RUNS_RANGE_DAYS = 7
 

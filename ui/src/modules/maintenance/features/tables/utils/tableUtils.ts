@@ -17,13 +17,6 @@ export const getTableId = ({ catalog, database, name }: TableRef): string =>
 export const getTotalPages = (total: number, pageSize: number): number =>
 	Math.max(1, Math.ceil(total / pageSize))
 
-// Rows a paged list holds the height of: a full page only while there are more pages, so the
-// pager stays put from one page to the next and a short list is not padded out.
-export const getReservedPageSize = (
-	totalPages: number,
-	pageSize: number,
-): number | undefined => (totalPages > 1 ? pageSize : undefined)
-
 // Page number kept in a URL query param: 1 when the param is absent or not a page number.
 export const getPageParam = (params: URLSearchParams, key: string): number => {
 	const page = Number.parseInt(params.get(key) ?? "", 10)

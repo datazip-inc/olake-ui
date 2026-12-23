@@ -1,12 +1,12 @@
 import { useSearchParams } from "react-router"
 
 import {
+	PAGE_SIZE,
 	RUN_HISTORY_QUERY_PARAM,
 	RUN_STATUS,
 	RUN_STATUS_FILTER_STATUSES,
 	RUN_TYPE_FILTER,
 	RUN_TYPE_FILTER_PROCESS_TYPES,
-	RUNS_PAGE_SIZE,
 	RUNS_RANGE_DAYS,
 	TABLE_DETAIL_QUERY_PARAM,
 } from "../constants"
@@ -56,7 +56,6 @@ export const useRunHistoryFilters = (table: TableRef) => {
 	const activeFilter = getStatusFilter(searchParams)
 	const activeTypeFilter = getTypeFilter(searchParams)
 	const currentPage = getPageParam(searchParams, RUN_HISTORY_QUERY_PARAM.PAGE)
-	const pageSize = RUNS_PAGE_SIZE
 	const openedRunId =
 		searchParams.get(TABLE_DETAIL_QUERY_PARAM.RUN) ?? undefined
 
@@ -66,7 +65,7 @@ export const useRunHistoryFilters = (table: TableRef) => {
 		database: table.database,
 		tableName: table.name,
 		page: openedRunId ? 1 : currentPage,
-		pageSize,
+		pageSize: PAGE_SIZE,
 		status: openedRunId ? undefined : RUN_STATUS_FILTER_STATUSES[activeFilter],
 		runType: openedRunId
 			? undefined
@@ -122,7 +121,6 @@ export const useRunHistoryFilters = (table: TableRef) => {
 		activeTypeFilter,
 		currentPage,
 		setCurrentPage,
-		pageSize,
 		openedRunId,
 		showAllRuns,
 		query,

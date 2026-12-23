@@ -10,6 +10,8 @@ import type {
 	TableSource,
 } from "../types"
 
+// Rows per page of every list: the Tables list, the Runs tab and the Table details lists. Few
+// enough that the pager stays on screen, and the row count DataTable reserves height for.
 export const PAGE_SIZE = 6
 
 export const RUN_STATUS = {

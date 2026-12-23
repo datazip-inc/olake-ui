@@ -9,6 +9,7 @@ import { getRunLogsPath } from "@/modules/maintenance/common/utils"
 
 import RunExpandedRow from "./RunExpandedRow"
 import {
+	PAGE_SIZE,
 	RUN_LOGS_TYPE_QUERY_PARAM,
 	RUN_STATUS,
 	RUN_STATUS_FILTER_OPTIONS,
@@ -23,7 +24,7 @@ import {
 	useTableRuns,
 } from "../../hooks"
 import type { TableRef, TableRun } from "../../types"
-import { getReservedPageSize, getRunColumns, getTotalPages } from "../../utils"
+import { getRunColumns, getTotalPages } from "../../utils"
 import FilterChips from "../FilterChips"
 
 type Props = {
@@ -40,7 +41,6 @@ const RunsTab: React.FC<Props> = ({ table }) => {
 		activeTypeFilter,
 		currentPage,
 		setCurrentPage,
-		pageSize,
 		openedRunId,
 		showAllRuns,
 		query,
@@ -65,7 +65,7 @@ const RunsTab: React.FC<Props> = ({ table }) => {
 	const isRunNotFound =
 		!!openedRunId && isAxiosError(error) && error.response?.status === 404
 	const total = data?.total ?? 0
-	const totalPages = getTotalPages(total, pageSize)
+	const totalPages = getTotalPages(total, PAGE_SIZE)
 
 	// The run opened from the chart starts expanded; a new filter or page closes the open row.
 	useEffect(() => {
@@ -150,7 +150,6 @@ const RunsTab: React.FC<Props> = ({ table }) => {
 					loading={isPending}
 					className={isFetching && !isPending ? "opacity-60" : undefined}
 					minWidth={1040}
-					pageSize={getReservedPageSize(totalPages, pageSize)}
 					// Only a successful run expands: it is the one with an impact and run details.
 					isRowClickable={row => row.status === RUN_STATUS.SUCCESS}
 					onRowClick={row =>
