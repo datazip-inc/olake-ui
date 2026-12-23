@@ -37,8 +37,8 @@ const LegendLine: React.FC<{ label: string }> = ({ label }) => (
 				x2={18}
 				y1={1}
 				y2={1}
-				strokeWidth={2}
-				className="stroke-olake-body"
+				strokeWidth={1.5}
+				className="stroke-olake-chart-line"
 			/>
 		</svg>
 		{label}

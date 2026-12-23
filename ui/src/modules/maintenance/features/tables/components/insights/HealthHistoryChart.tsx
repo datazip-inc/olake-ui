@@ -231,9 +231,9 @@ const HealthHistoryChart: React.FC<Props> = ({
 						<path
 							d={path}
 							fill="none"
-							strokeWidth={1.5}
+							strokeWidth={1.25}
 							strokeLinejoin="round"
-							className="stroke-olake-body"
+							className="stroke-olake-chart-line"
 						/>
 
 						{/* Snapshots committed by a compaction run */}

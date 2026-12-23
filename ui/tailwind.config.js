@@ -40,6 +40,8 @@ export default {
 					"healthy-band": "#F1FAF4",
 					"warning-band": "#FDF7EC",
 					"critical-band": "#FDF1F1",
+					// health chart line and its legend swatch
+					"chart-line": "#9BA1AA",
 				},
 				primary: {
 					DEFAULT: "#203FDD",
