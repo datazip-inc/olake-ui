@@ -21,6 +21,7 @@ import {
 import {
 	RUN_HISTORY_QUERY_PARAM,
 	RUN_STATUS,
+	RUN_TYPE_FILTER,
 	TABLE_DETAIL_QUERY_PARAM,
 	TABLE_DETAIL_TAB,
 	TABLE_DETAIL_TAB_ITEMS,
@@ -170,10 +171,11 @@ const TableDetail: React.FC = () => {
 									[TABLE_DETAIL_QUERY_PARAM.SCHEDULE]: schedule,
 								})
 							}
-							// Failed runs are the ones the chart cannot show.
+							// Failed compaction runs: the ones the chart counts but cannot show.
 							onViewRuns={() =>
 								openTab(TABLE_DETAIL_TAB.RUNS, {
 									[RUN_HISTORY_QUERY_PARAM.STATUS]: RUN_STATUS.FAILED,
+									[RUN_HISTORY_QUERY_PARAM.TYPE]: RUN_TYPE_FILTER.COMPACTION,
 								})
 							}
 							onOpenRun={processId =>
