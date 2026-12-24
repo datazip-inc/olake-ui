@@ -54,11 +54,11 @@ RUN apk update && apk add --no-cache docker-cli
 WORKDIR /app/olake-ui
 
 # Create directories for applications
-RUN mkdir -p conf config /opt/frontend/dist
+RUN mkdir -p config /opt/frontend/dist
 
 # Copy built artifacts from builder stages
 COPY --from=go-builder /app/olake-server ./olake-server
-COPY server/conf/app.yaml ./config/app.yaml
+COPY server/config/app.yaml ./config/app.yaml
 COPY server/internal/services/optimization/resources/spec.json ./server/internal/services/optimization/resources/spec.json
 COPY --from=node-builder /app/ui/dist /opt/frontend/dist
 
