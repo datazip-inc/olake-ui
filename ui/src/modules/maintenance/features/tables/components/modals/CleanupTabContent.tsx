@@ -92,8 +92,10 @@ const CleanupTabContent: React.FC<CleanupTabContentProps> = ({
 				label="Minimum snapshots to keep"
 				tooltip={`Cleanup never drops below this many snapshots, even if they are older than the limit. Fusion requires at least ${MIN_SNAPSHOTS_TO_KEEP_LOWEST}.`}
 			>
+				{/* Not Fusion's floor: the input would silently raise a lower number to it, where the
+				    validation says what is wrong. */}
 				<InputNumber
-					min={MIN_SNAPSHOTS_TO_KEEP_LOWEST}
+					min={1}
 					precision={0}
 					value={value.minSnapshotsToKeep || null}
 					onChange={minSnapshotsToKeep =>
