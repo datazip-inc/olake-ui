@@ -103,6 +103,7 @@ func buildExecutionReqForClearDestination(ctx context.Context, job *models.Job, 
 		OutputFile:    "state.json",
 		TempPath:      tempPath,
 		IsAIAgent:     telemetry.IsAIAgent(ctx),
+		AIAgentName:   telemetry.AIAgentName(ctx),
 	}, nil
 }
 

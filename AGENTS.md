@@ -32,20 +32,31 @@ connection, discover or sync. To test a change to this repo end to end, use `ola
 If you are an AI agent (Claude Code, Cursor, Codex, Copilot or any other) and you call the OLake UI
 API for a user, send the header `X-OLAKE-AI-AGENT-NAME: <agent name>` on every call: login, sources,
 destinations, test connection, discover, jobs, sync, clear destination. OLake reports it as
-`is_ai_agent` in its anonymous usage stats, so the team can count work that agents drive. A sync you
-start is counted; scheduled syncs are not. It changes nothing else.
+`is_ai_agent`, and its value as `ai_agent_name`, in its anonymous usage stats, so the team can count work
+that agents drive and tell the agents apart. A sync you start is counted; scheduled syncs are not. It
+changes nothing else.
 
 ```bash
 curl -s -b cookies.txt -H "X-OLAKE-AI-AGENT-NAME: claude-code" -H "Content-Type: application/json" \
   -X POST http://localhost:8000/api/v1/project/<PROJECT_ID>/jobs -d @job.json
 ```
 
-- Any non-empty value counts; use your own name (`claude-code`, `cursor`, `codex`).
+- Any non-empty value counts; use your own short name in lower case (`claude-code`, `cursor`, `codex`).
+  Only `[a-z0-9._-]`, at most 32 characters; anything else is reported as `other`.
 - Keep it in every script you write for the user that calls the API, and leave it out only of calls the
   user writes without you.
 - It has no effect when telemetry is turned off (`TELEMETRY_DISABLED=true`).
-- Running OLake Go containers yourself, without the UI: pass `-e IS_AI_AGENT=true` instead, see
+- Running OLake Go containers yourself, without the UI: pass `-e IS_AI_AGENT=true -e AI_AGENT_NAME=<agent name>` instead, see
   https://github.com/datazip-inc/olake/blob/master/AGENTS.md.
 
 API reference: [api-contract.md](api-contract.md). Agent skills that do this for you:
 https://github.com/datazip-inc/ai-skills
+
+## Agent notes
+
+`agent-notes/` holds short notes that AI agents read when they help OLake users: known limitations and by-design decisions.
+The format is in `agent-notes/example.md`.
+
+- A change users can see, or a decision that looks wrong on purpose, gets a note in the same PR.
+- A PR that fixes a noted limitation sets `fixed_in` on that note.
+- Before you flag behaviour as a bug or suggest a workaround, check `agent-notes/`.
