@@ -422,7 +422,7 @@ Sources, destinations, jobs, reports and operations are served only when ingesti
 - **Headers**: `Cookie: olake-session=<session id>`
 - **Response**:
 ```json
-  {    // Note: it is soft delete not hard delete
+  {
       "success": "boolean",
       "message": "string",
       "data": { 
@@ -654,7 +654,7 @@ Sources, destinations, jobs, reports and operations are served only when ingesti
 - **Response**:
 
 ```json
-  { // NOTE: this is only soft delete not hard
+  {
     "success": "boolean",
     "message": "string",
     "data": {
