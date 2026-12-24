@@ -1348,7 +1348,7 @@ Served only when optimization is on (`ENABLE_OPTIMIZATION`). Every route needs t
 - `GET /api/opt/v1/catalog/resources/spec`: the catalog form spec, `data: { "spec": object }`.
 - `POST /api/opt/v1/catalog`: create a catalog; the body is the catalog config as JSON.
 - `GET /api/opt/v1/catalog/:catalog`: the catalog's config.
-- `PUT /api/opt/v1/catalog/:catalog`: update a catalog; the body is the catalog config as JSON.
+- `PUT /api/opt/v1/catalog/:catalog`: update a catalog; the body is the catalog config as JSON. Its `catalog_name` must be the same as `:catalog`: the server updates the catalog named in the body and ignores the path.
 - `DELETE /api/opt/v1/catalog/:catalog`: delete a catalog.
 - `GET /api/opt/v1/:catalog/:database/tables`: the database's tables with their size, health score, last minor, major, full and snapshot expiry runs, and whether optimization is enabled.
 - `PUT /api/opt/v1/:catalog/:database/tables/config`: set optimization properties on tables:
