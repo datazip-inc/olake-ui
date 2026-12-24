@@ -1,0 +1,44 @@
+name: Unit Tests
+
+on:
+  pull_request:
+    paths:
+      - "server/**/*.go"
+      - "server/go.mod"
+      - "server/go.sum"
+      - ".github/workflows/unit-tests.yml"
+  push:
+    branches:
+      - master
+    paths:
+      - "server/**/*.go"
+      - "server/go.mod"
+      - "server/go.sum"
+      - ".github/workflows/unit-tests.yml"
+
+permissions:
+  contents: read
+
+# A new push to a pull request cancels its older run; pushes to master each get their own group.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  unit-tests:
+    name: Run Unit Tests
+    runs-on: ubuntu-latest
+    env:
+      TELEMETRY_DISABLED: "true"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: "server/go.mod"
+          cache-dependency-path: "server/go.sum"
+
+      # TestDinDIntegration needs Docker-in-Docker and runs in integration-test.yml after approval.
+      - name: Run Unit Tests
+        working-directory: ./server
+        run: go test -race -count=1 -skip TestDinDIntegration ./...

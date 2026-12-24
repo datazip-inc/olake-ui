@@ -31,3 +31,7 @@ export interface ReleasesResponse {
 export interface OptimizationStatusResponse {
 	enabled: boolean
 }
+
+export interface IngestionStatusResponse {
+	enabled: boolean
+}

@@ -168,7 +168,7 @@ jobs:
           sparse-checkout: |
             Dockerfile
             .dockerignore
-            server/conf/app.yaml
+            server/config/app.yaml
             server/internal/services/optimization/resources/spec.json
           sparse-checkout-cone-mode: false
 

@@ -10,7 +10,7 @@ FROM docker:29-cli AS docker-cli
 
 # The official binary keeps debug info (~14 MB). Strip it on the build platform with
 # binutils for the target arch, so this also runs natively (no QEMU).
-FROM --platform=$BUILDPLATFORM alpine:3.24 AS docker-cli-strip
+FROM --platform=$BUILDPLATFORM alpine:3.25 AS docker-cli-strip
 ARG TARGETARCH
 ARG BUILDARCH
 COPY --from=docker-cli /usr/local/bin/docker /docker
@@ -27,7 +27,7 @@ RUN set -eux; \
     fi; \
     "$strip_bin" --strip-all -o /docker-stripped /docker
 
-FROM alpine:3.24
+FROM alpine:3.25
 
 ARG APP_VERSION=unknown
 ARG TARGETOS
@@ -38,7 +38,7 @@ ENV APP_VERSION=${APP_VERSION}
 WORKDIR /app/olake-ui
 
 COPY --from=docker-cli-strip /docker-stripped /usr/local/bin/docker
-COPY server/conf/app.yaml ./config/app.yaml
+COPY server/config/app.yaml ./config/app.yaml
 COPY server/internal/services/optimization/resources/spec.json ./server/internal/services/optimization/resources/spec.json
 COPY ui/dist /opt/frontend/dist
 # --chmod: workflow artifacts drop the exec bit.

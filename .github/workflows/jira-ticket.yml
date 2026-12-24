@@ -1,0 +1,67 @@
+name: Jira Ticket Check
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize]
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+
+jobs:
+  validate-jira-ticket:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Validate Jira Ticket
+        uses: actions/github-script@v9
+        with:
+          # A transient GitHub error is retried; a missing or deleted issue is an answer.
+          retries: 3
+          retry-exempt-status-codes: '400,401,403,404,410,422'
+          script: |
+            const pr = context.payload.pull_request;
+
+            // A staging -> master PR ships commits whose own PRs named their tickets, and a bot's PR has none to name.
+            if (pr.base.ref === 'master' || pr.user.type === 'Bot') return;
+
+            // Jira and olake-jira-bot link a PR by the OL keys in its title, branch and description.
+            if ([pr.title, pr.head.ref, pr.body || ''].some((text) => /\bOL-\d+\b/.test(text))) return;
+
+            // A datazip.io author, by their profile's public email or their own commits' emails on this PR, needs an OL ticket.
+            const { data: author } = await github.rest.users.getByUsername({ username: pr.user.login });
+            const commits = await github.paginate(github.rest.pulls.listCommits, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: pr.number,
+              per_page: 100,
+            });
+            const emails = [author.email, ...commits.filter((c) => c.author?.login === pr.user.login).map((c) => c.commit.author?.email)];
+            if (emails.some((email) => /@datazip\.io$/i.test(email || ''))) {
+              core.setFailed(
+                'Jira Ticket Required: Please name the OL ticket, such as OL-123, in the PR title, branch name or description.'
+              );
+              return;
+            }
+
+            // Anyone else names an issue of this org in the description, as #123, datazip-inc/olake-ui#123 or the issue's link.
+            const body = pr.body || '';
+            const owner = context.repo.owner.toLowerCase();
+            const refs = [
+              ...[...body.matchAll(/https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/issues\/(\d+)/g)].map((m) => m.slice(1)),
+              ...[...body.matchAll(/(?<![\w./-])([\w.-]+)\/([\w.-]+)#(\d+)\b/g)].map((m) => m.slice(1)),
+              ...[...body.matchAll(/(?<![\w/#&])#(\d+)\b/g)].map((m) => [owner, context.repo.repo, m[1]]),
+            ].filter(([refOwner]) => refOwner.toLowerCase() === owner);
+            for (const [, repo, number] of refs.slice(0, 20)) {
+              try {
+                const { data: issue } = await github.rest.issues.get({ owner: context.repo.owner, repo, issue_number: Number(number) });
+                if (!issue.pull_request) return;
+              } catch (e) {
+                // A number with no issue behind it, or a deleted one, names nothing.
+                if (![404, 410].includes(e.status)) throw e;
+              }
+            }
+            core.setFailed(
+              'GitHub Issue Required: Please name the GitHub issue this PR is for in the description, such as "Fixes #123". If there is none yet, open one first.'
+            );

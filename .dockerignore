@@ -2,5 +2,5 @@
 *
 !dist/linux/
 !ui/dist/
-!server/conf/app.yaml
+!server/config/app.yaml
 !server/internal/services/optimization/resources/spec.json

@@ -27,6 +27,7 @@ server/olake-server
 /dist/
 olake-data/
 amoro-logs/
+fusion-logs/
 /server/temporal-worker/
 olake-gitops/
 
@@ -56,6 +57,7 @@ ui/playwright-report/
 ui/blob-report/
 ui/tests/.auth/
 CLAUDE.local.md
+CLAUDE/*
 
 # CocoIndex Code (ccc)
 /.cocoindex_code/
@@ -64,3 +66,4 @@ CLAUDE.local.md
 # Local dev notes (not committed)
 # ----------------------------
 examples/
+CLAUDE/
