@@ -105,9 +105,8 @@ const Tables: React.FC = () => {
 	usePageClamp({
 		page: filters.page,
 		totalPages,
-		total,
 		setPage: filters.setPage,
-		enabled: !isPlaceholderData,
+		enabled: !!data && !isPlaceholderData,
 	})
 
 	// A refetch of the same page that came back with fewer tables unselects the rows it listed

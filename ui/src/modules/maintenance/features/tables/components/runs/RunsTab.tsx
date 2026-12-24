@@ -72,14 +72,14 @@ const RunsTab: React.FC<Props> = ({ table }) => {
 		setExpandedRunId(openedRunId ?? null)
 	}, [openedRunId, activeFilter, activeTypeFilter, currentPage])
 
-	// The list shrank (or a URL names a page past the end): go to the last page. An opened run
-	// is a list of one and leaves the page for when all runs show again.
+	// The list shrank (or a URL names a page past the end): go to page 1, since Fusion gives no
+	// total for such a page. An opened run is a list of one and leaves the page for when all runs
+	// show again.
 	usePageClamp({
 		page: currentPage,
 		totalPages,
-		total,
 		setPage: setCurrentPage,
-		enabled: !openedRunId && !isPlaceholderData,
+		enabled: !openedRunId && !!data && !isPlaceholderData,
 	})
 
 	// The run kind rides along so the logs page can tell a cleanup run from a compaction run;
