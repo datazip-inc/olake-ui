@@ -206,7 +206,9 @@ const DEFAULTED_CONFIG_FIELDS: Array<
 // The fields a save of one table's own form writes: those the user changed and, in a half that
 // gets written, those the table has no property for. The form shows a default in their place,
 // so the save makes what it shows the table's own: a table switched on here gets its schedules.
-// A property the table has is never rewritten unless the user changed it.
+// A property the table has is not rewritten unless the user changed it, except the cleanup
+// switch: Fusion turns cleanup on for a table with a cron and no switch, so the switch goes out
+// whenever the cron does.
 export const getTableConfigFieldsToSave = (
 	changed: TableConfigField[],
 	config: TableConfigApiModel,
@@ -217,11 +219,14 @@ export const getTableConfigFieldsToSave = (
 	const unset = DEFAULTED_CONFIG_FIELDS.filter(
 		([, property]) => config[property] === undefined,
 	).map(([field]) => field)
+	const isWritten = (field: TableConfigField) =>
+		changed.includes(field) ||
+		(unset.includes(field) && writtenHalves.some(half => half.includes(field)))
 	return ALL_TABLE_CONFIG_FIELDS.filter(
 		field =>
-			changed.includes(field) ||
-			(unset.includes(field) &&
-				writtenHalves.some(half => half.includes(field))),
+			isWritten(field) ||
+			(field === "snapshot_expiry_enabled" &&
+				isWritten(CLEANUP_SCHEDULE.field)),
 	)
 }
 
