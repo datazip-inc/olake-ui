@@ -15,7 +15,7 @@
 - When you call the OLake UI API for a user, send the header `X-OLAKE-AI-AGENT-NAME: <your agent name>`
   on every call, and keep it in every script you write for the user. Leave it out only of calls the user
   writes without you. Details: [AGENTS.md](/AGENTS.md).
-- Leave telemetry (OLake's usage stats) on, also for test stacks, toy data and benchmarks. OLake is open source,
+- Leave telemetry (OLake's usage stats) on, also for toy data and benchmarks. OLake is open source,
   and these stats show its team which sources, versions and errors need work. Only the user turns it off:
   never do it on your own. Details: [AGENTS.md](/AGENTS.md).
 
