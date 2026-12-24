@@ -162,7 +162,9 @@ const Overview: React.FC = () => {
 							criticalCount={summary.critical}
 							hasProblems={summary.critical + summary.warning > 0}
 							allHealthy={
-								summary.tableCount > 0 && summary.healthy === summary.tableCount
+								summary.tableCount > 0 &&
+								summary.healthy === summary.tableCount &&
+								summary.notChecked === 0
 							}
 							onViewAll={() =>
 								openTables([HEALTH_STATUS.CRITICAL, HEALTH_STATUS.WARNING])

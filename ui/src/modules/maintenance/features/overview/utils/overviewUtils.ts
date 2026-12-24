@@ -15,6 +15,7 @@ export const mapGetOverviewSummaryResponseToSummary = (
 		healthy: result.health?.healthy ?? 0,
 		warning: result.health?.warning ?? 0,
 		critical: result.health?.critical ?? 0,
+		notChecked: result.health?.notDetermined ?? 0,
 		compactionOff: result.health?.optimizingOff ?? 0,
 		checkedAt: result.health?.checkedAt ?? null,
 	}

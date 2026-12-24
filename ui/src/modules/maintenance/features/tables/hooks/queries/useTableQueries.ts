@@ -100,8 +100,11 @@ export const useActionRequiredTables = (catalogs: string[], enabled = true) => {
 	})
 }
 
-// Tables with compaction off that still have cleanup on. Fusion's summary counts only the
-// compactionOff ones, so these are counted from the list; with none off, nothing is fetched.
+// Tables with compaction off that still have cleanup on, counted from the table list. Tables not
+// checked yet are left out, as the summary leaves them out of compactionOff; the list has them
+// last, so compactionOff rows cover every checked one. With none off, nothing is fetched.
+// TODO: once Fusion's overview summary sends a maintenance-on count (compaction or cleanup), read
+// that in LakeSizeCard and remove this hook: it loads every compaction-off table for one number.
 export const useCleanupOnlyCount = (
 	catalogs: string[],
 	compactionOff: number,
@@ -124,7 +127,11 @@ export const useCleanupOnlyCount = (
 			)
 			return pages
 				.flatMap(page => mapGetTableListResponseToTables(page).tables)
-				.filter(table => table.maintenanceActive).length
+				.filter(
+					table =>
+						table.maintenanceActive &&
+						table.healthStatus !== HEALTH_STATUS.NOT_DETERMINED,
+				).length
 		},
 		...MAINTENANCE_QUERY_DEFAULTS,
 	})

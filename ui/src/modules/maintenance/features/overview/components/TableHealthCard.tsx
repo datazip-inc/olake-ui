@@ -54,6 +54,8 @@ const TableHealthCard: React.FC<Props> = ({ summary, onSelectStatus }) => (
 				{pluralize(summary.tableCount, "table")}
 				{summary.compactionOff > 0 &&
 					`, including ${summary.compactionOff.toLocaleString("en-US")} with compaction off`}
+				{summary.notChecked > 0 &&
+					` · ${summary.notChecked.toLocaleString("en-US")} not checked yet`}
 			</span>
 		</div>
 
