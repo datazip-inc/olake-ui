@@ -9,7 +9,6 @@ import type { ColumnDef } from "@/common/components"
 
 import { FilterChips, RunMetricsSidebar } from "../components"
 import {
-	RUN_LOGS_TYPE_QUERY_PARAM,
 	RUN_STATUS_FILTER_OPTIONS,
 	RUN_TYPE_FILTER_OPTIONS,
 } from "../constants"
@@ -148,13 +147,9 @@ const RunHistory: React.FC = () => {
 		setMetricsSidebarOpen(true)
 		setMetricsRows(row.metrics)
 	}
-	// The run kind rides along so the logs page can tell an expiry run from a compaction run;
-	// the current filters ride along too so the back link can restore them.
-	const getRunLogsPath = (run: TableRun) => {
-		const params = new URLSearchParams(searchParams)
-		params.set(RUN_LOGS_TYPE_QUERY_PARAM, run.runType)
-		return `/maintenance/tables/${encodeURIComponent(decodedCatalog)}/${encodeURIComponent(decodedDatabase)}/${encodeURIComponent(decodedTableName)}/runs/${encodeURIComponent(run.runId)}/logs?${params.toString()}`
-	}
+	// The current filters ride along so the logs page's back link can restore them.
+	const getRunLogsPath = (run: TableRun) =>
+		`/maintenance/tables/${encodeURIComponent(decodedCatalog)}/${encodeURIComponent(decodedDatabase)}/${encodeURIComponent(decodedTableName)}/runs/${encodeURIComponent(run.runId)}/logs?${searchParams.toString()}`
 
 	const columns = getColumns(handleMetricsClick, run =>
 		navigate(getRunLogsPath(run)),
