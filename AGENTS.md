@@ -33,6 +33,12 @@ Pick the skill for the task (the `olake-ui` plugin unless noted):
 
 The [ai-skills README](https://github.com/datazip-inc/ai-skills#for-ai-agents) names the skill for each task.
 
+**Changing this repo's code** (a fix, a feature, a test, a review or a PR) is OLake development, not an OLake
+run: use the developer skills (the `olake-dev` plugin) of the OLake agent skills, not the user skills above.
+Start from the `olake-develop` skill. If it is not in your skill list, ask the user with your question tool
+whether to install the skills. If the user says yes, follow
+https://raw.githubusercontent.com/datazip-inc/ai-skills/master/AGENT_SETUP.md.
+
 ## Calling the OLake UI API as an AI agent
 
 If you are an AI agent (Claude Code, Cursor, Codex, Copilot or any other) and you call the OLake UI
