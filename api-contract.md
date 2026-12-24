@@ -674,8 +674,10 @@ Sources, destinations, jobs, reports and operations are served only when ingesti
 - **Streams format**: send the catalog as `streams_config`, or as `available_streams_config` +
   `selected_streams_config` (always both; source version ≥ `MinStreamsV2Version`). An invalid
   catalog format returns `400`.
-- **Source and destination**: send the `id` of an existing one to use it as stored; its other fields are
-  then ignored. Without `id` the server creates a new one, and a name already in use fails with `500`.
+- **Source and destination**: send the `id` of an existing one to use it as stored. Send the source's
+  `version` along with its `id`: the v2 catalog check reads it from the request, and fails with `400`
+  without it. The other fields are then ignored. Without `id` the server creates a new one, and a name
+  already in use fails with `500`.
 - **Request Body**:
 
   ```json
@@ -816,8 +818,10 @@ Sources, destinations, jobs, reports and operations are served only when ingesti
   `selected_streams_config` (always both; source version ≥ `MinStreamsV2Version`). A job that
   stores `available_streams_config` + `selected_streams_config` cannot switch back to
   `streams_config`. An invalid catalog format returns `400`.
-- **Source and destination**: send the `id` of an existing one to use it as stored; its other fields are
-  then ignored. Without `id` the server creates a new one, and a name already in use fails with `500`.
+- **Source and destination**: send the `id` of an existing one to use it as stored. Send the source's
+  `version` along with its `id`: the v2 catalog check reads it from the request, and fails with `400`
+  without it. The other fields are then ignored. Without `id` the server creates a new one, and a name
+  already in use fails with `500`.
 - **Request Body**:
 
   ```json
