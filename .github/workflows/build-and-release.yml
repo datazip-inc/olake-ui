@@ -68,7 +68,6 @@ jobs:
           else
             case "$ENVIRONMENT" in
               master) ref=master ;;
-              dev) ref=ci/workerReleaseIssues ;;
               *) ref=staging ;;
             esac
           fi
