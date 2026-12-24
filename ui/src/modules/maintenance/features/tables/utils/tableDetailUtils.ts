@@ -90,8 +90,9 @@ export const mapTableDetailsResponseToTableStructure = (
 }
 
 // Files are listed from the table's data/ or metadata/ folder down; the warehouse prefix is noise.
+// The last such folder counts: a table or a warehouse folder can be named "data" too.
 const shortenFilePath = (path: string): string => {
-	const match = path.match(/\/((?:data|metadata)\/.*)$/)
+	const match = path.match(/^.*\/((?:data|metadata)\/.*)$/)
 	return match ? match[1] : path
 }
 
