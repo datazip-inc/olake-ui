@@ -21,11 +21,17 @@ When a user asks you to install or run the OLake UI, or to set up, run or config
 3. **The user says no, or nothing in AGENT_SETUP.md works:** do not ask again or install them in that
    session. If the install failed, say so in one line. Go on with this repo's code and docs.
 
-Start from `olake-ui-deploy` to install, configure, upgrade or remove the stack with docker compose, and
-when it does not come up. Start from `olake-ui-manage` to create sources, destinations and jobs and run
-syncs, in the UI or its API, and from `olake-troubleshoot` for a source or destination error in a test
-connection, discover or sync. To test a change to this repo end to end, use `olake-e2e-test`. The
-[ai-skills README](https://github.com/datazip-inc/ai-skills#for-ai-agents) names the skill for each task.
+Pick the skill for the task (the `olake-ui` plugin unless noted):
+
+- `olake-ui-deploy`: install, configure, upgrade or remove the stack with docker compose, and when it does
+  not come up.
+- `olake-ui-manage`: create sources, destinations and jobs, run syncs and read run logs, in the UI or its API.
+- `olake-ui-gitops`: manage sources, destinations and jobs as code with GitOps.
+- `olake-troubleshoot` (`olake-go` plugin): a source or destination error in a test connection, discover or
+  sync.
+- `olake-e2e-test` (`olake-dev` plugin): test a change to this repo end to end.
+
+The [ai-skills README](https://github.com/datazip-inc/ai-skills#for-ai-agents) names the skill for each task.
 
 **Changing this repo's code** (a fix, a feature, a test, a review or a PR) is OLake development, not an OLake
 run: use the developer skills (the `olake-dev` plugin) of the OLake agent skills, not the user skills above.
