@@ -842,13 +842,14 @@ Sources, destinations, jobs, reports and operations are served only when ingesti
     "selected_streams_config": "json",      // v2 jobs only
     "difference_streams": "string",
     "activate": "boolean", // always send the current value; see below
-    "advanced_settings": "json" // optional, same shape as on create
+    "advanced_settings": "json" // same shape as on create; leaving it out erases the stored settings
   }
   ```
 
   - `activate` changes only the stored flag, not the schedule: with `false`, or without the field, the job
     shows as inactive but keeps syncing. To pause or resume a job, use
     `POST /api/v1/project/:projectid/jobs/:id/activate`.
+  - Send `advanced_settings` with every update: without it, the job's stored settings are erased.
 
 - **Response**:
   ```json
