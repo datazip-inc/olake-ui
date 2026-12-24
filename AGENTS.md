@@ -33,10 +33,6 @@ Pick the skill for the task (the `olake-ui` plugin unless noted):
 
 The [ai-skills README](https://github.com/datazip-inc/ai-skills#for-ai-agents) names the skill for each task.
 
-Install commands, once the user says yes (AGENT_SETUP.md has the options for each agent):
-`npx skills add datazip-inc/ai-skills`. Claude Code users can also install the plugin:
-`/plugin marketplace add datazip-inc/ai-skills`, then `/plugin install olake-ui@olake-ai-skills`.
-
 ## Calling the OLake UI API as an AI agent
 
 If you are an AI agent (Claude Code, Cursor, Codex, Copilot or any other) and you call the OLake UI
