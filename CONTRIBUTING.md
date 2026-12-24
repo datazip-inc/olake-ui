@@ -41,6 +41,8 @@ To contribute to this project, we need you to sign the [**Contributor License Ag
    make pre-commit
    ```
    This points Git at `.githooks/`: before each commit the hooks run golangci-lint, `pnpm lint` and `pnpm format:check`, and check that the commit message follows Conventional Commits.
+   The hook needs `golangci-lint` on your PATH and aborts every commit without it, even a frontend-only one.
+   Run `make golangci` once to install it, and add `$(go env GOPATH)/bin` to your PATH.
 
 6. **Commit Changes**  
    ```bash
@@ -78,6 +80,7 @@ You can also change the local PostgreSQL connection or any other settings based 
 - **Go**: the version in `server/go.mod`
 - **Node.js** 22 and **pnpm** 11.24.0 (`ui/package.json`)
 - **Docker** and **Docker Compose**
+- **golangci-lint**, for the pre-commit hook: `make golangci` installs it in `$(go env GOPATH)/bin`, which must be on your PATH
 
 ### Start Services
 1. **Temporal Services**  
