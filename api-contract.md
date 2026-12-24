@@ -746,7 +746,7 @@ Sources, destinations, jobs, reports and operations are served only when ingesti
         "frequency": "string",
         "last_run_time": "timestamp",
         "last_run_state": "string",
-        "last_run_type": "string", // "sync" or "clear-destination"
+        "last_run_type": "string", // "sync" or "clear"
         "last_run_id": "string",   // workflow ID of the last run; opens its logs
         "created_at": "timestamp",
         "updated_at": "timestamp",
@@ -990,7 +990,7 @@ Sources, destinations, jobs, reports and operations are served only when ingesti
         "start_time": "timestamp",
         "runtime": "string",   // for example "1m30s"
         "status": "string",
-        "job_type": "string"   // "sync" or "clear-destination"
+        "job_type": "string"   // "sync" or "clear"
       }
     ]
   }
