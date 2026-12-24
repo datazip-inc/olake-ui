@@ -4,7 +4,7 @@ linters-settings:
       main:
         deny:
           - pkg: "github.com/sirupsen/logrus"
-            desc: "logging is allowed only by beego logger"
+            desc: "use the zerolog logger in internal/utils/logger"
   dupl:
     threshold: 100
   exhaustive:

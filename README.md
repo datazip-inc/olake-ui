@@ -91,9 +91,9 @@ The stack automatically creates an initial admin user on first startup. To chang
 
 ```yaml
 x-signup-defaults:
-username: &defaultUsername "your-custom-username"
-password: &defaultPassword "your-secure-password"
-email: &defaultEmail "your-email@example.com"
+  username: &defaultUsername "your-custom-username"
+  password: &defaultPassword "your-secure-password"
+  email: &defaultEmail "your-email@example.com"
 ```
 
 **Custom Data Directory:**
@@ -130,13 +130,13 @@ x-encryption:
 ### Troubleshooting
 
 - If there are any file permission error, ensure the host persistence/config directory is writable by Docker.
-- For complete logs, use:
+- For the OLake UI logs, use:
   ```bash
-  docker-compose logs -f
+  docker logs -f olake-ui
   ```
-- For logs specific to a service, use:
+- For the logs of another service, use its container name (`olake-temporal-worker`, `temporal`, `temporal-postgresql`, `olake-fusion`):
   ```bash
-  docker compose logs -f <service_name>
+  docker logs -f <container_name>
   ```
 
 ### Updating OLake UI Version
