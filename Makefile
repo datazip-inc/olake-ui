@@ -109,10 +109,6 @@ start-backend:
 start-temporal:
 	cd $(SERVER_DIR) &&  docker compose down && $(BACKEND_ENV_VARS) docker compose up -d
 
-# Start Temporal Go worker
-start-temporal-server:
-	cd $(SERVER_DIR) && $(BACKEND_ENV_VARS)  go run ./cmd/temporal-worker/main.go
-
 # Create a user with specified username, password and email (e.g. make create-user username=admin password=admin123 email=admin@example.com)
 create-user:
 	@curl -s -X POST http://localhost:8000/signup -H "Content-Type: application/json" -d "{\"username\":\"$(username)\",\"password\":\"$(password)\",\"email\":\"$(email)\"}" | grep -q "\"success\":true" && echo "User $(username) created successfully" || echo "Failed to create user $(username)"

@@ -9,7 +9,7 @@ assignees: ''
 
 ## Environment
 
-- **Deploy method**: for instance  `docker-compose.yml` or `built from sources`
+- **Deploy method**: for instance `docker-compose-v1.yml`, the Helm chart or `built from sources`
 - **Olake-UI version**:  for instance `0.0.1`
 - **OS**: for instance `Mac OS BigSur` or `Ubuntu 20.04` or `Windows 10`
 - **Cloud Provider**: for instance `AWS EC2` or `AWS Lightsail` or `GCP`
