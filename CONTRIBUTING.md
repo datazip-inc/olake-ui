@@ -124,7 +124,7 @@ Without `pull_policy: never`, Compose tries to pull the local tag and fails.
 - Go unit tests: `cd server && go test -race -skip TestDinDIntegration ./...` (`TestDinDIntegration` is the Docker-in-Docker integration test)
 - Go lint: `make golangci`
 - Frontend lint and format: `make frontend-lint` and `make frontend-format-check`
-- Playwright tests, against the full docker compose stack on port 8000: `cd ui && pnpm exec playwright test tests/flows/job-end-to-end.spec.ts` (see `ui/tests/README.md`)
+- Playwright tests: `tests/flows/job-end-to-end.spec.ts` runs in the CI integration test, which also starts the source Postgres, Iceberg Postgres and MinIO it needs (see `ui/tests/README.md`)
 
 ## Getting Help
 

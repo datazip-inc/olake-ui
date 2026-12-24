@@ -183,7 +183,8 @@ import { test, expect } from "../fixtures/base.fixture"
 The tests run against a running OLake UI stack on http://localhost:8000 (`baseURL` in `playwright.config.ts`) with the `admin` / `password` user.
 The root `docker-compose-v1.yml` starts that stack and creates that user.
 Run the commands from `ui/`, and install the browser once with `pnpm exec playwright install chromium`.
-The CI integration test (`server/tests`) runs `tests/flows/job-end-to-end.spec.ts` this way.
+That stack is not enough for `tests/flows/job-end-to-end.spec.ts`: it also needs a source Postgres (port 5433), an Iceberg Postgres (5432) and MinIO (9000), all at `172.17.0.2`.
+Only the CI integration test starts them, from the compose files in `server/tests/`, so the spec normally runs only in CI.
 Only `job-end-to-end.spec.ts` loads today: the other specs import modules that no longer exist (`../setup/test-env`, `../fixtures/auth.fixture`), so run that file rather than the whole suite.
 
 ```bash
