@@ -847,9 +847,8 @@ Sources, destinations, jobs, reports and operations are served only when ingesti
   }
   ```
 
-  - `activate` changes only the stored flag, not the schedule: with `false`, or without the field, the job
-    shows as inactive but keeps syncing. To pause or resume a job, use
-    `POST /api/v1/project/:projectid/jobs/:id/activate`.
+  - `activate`: always send the job's current value. This call does not pause or resume the schedule; use
+    `POST /api/v1/project/:projectid/jobs/:id/activate` for that.
   - Send `advanced_settings` with every update: without it, the job's stored settings are erased.
 
 - **Response**:
