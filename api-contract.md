@@ -673,18 +673,22 @@ Sources, destinations, jobs, reports and operations are served only when ingesti
 - **Streams format**: send the catalog as `streams_config`, or as `available_streams_config` +
   `selected_streams_config` (always both; source version ≥ `MinStreamsV2Version`). An invalid
   catalog format returns `400`.
+- **Source and destination**: send the `id` of an existing one to use it as stored; its other fields are
+  then ignored. Without `id` the server creates a new one, and a name already in use fails with `500`.
 - **Request Body**:
 
   ```json
   {
     "name": "string",
     "source": {
+      "id": "integer", // of an existing source; without it a new one is created
       "name": "string",
       "type": "string",
       "config": "json",
       "version": "string"
     },
     "destination": {
+      "id": "integer", // of an existing destination; without it a new one is created
       "name": "string",
       "type": "string",
       "config": "json",
@@ -727,11 +731,13 @@ Sources, destinations, jobs, reports and operations are served only when ingesti
         "id": "int",
         "name": "string",
         "source": {
+          "id": "int",
           "name": "string",
           "type": "string",
           "version": "string"
         },
         "destination": {
+          "id": "int",
           "name": "string",
           "type": "string",
           "version": "string"
@@ -768,12 +774,14 @@ Sources, destinations, jobs, reports and operations are served only when ingesti
       "id": "int",
       "name": "string",
       "source": {
+        "id": "int",
         "name": "string",
         "type": "string",
         "config": "json",
         "version": "string"
       },
       "destination": {
+        "id": "int",
         "name": "string",
         "type": "string",
         "config": "json",
@@ -807,18 +815,22 @@ Sources, destinations, jobs, reports and operations are served only when ingesti
   `selected_streams_config` (always both; source version ≥ `MinStreamsV2Version`). A job that
   stores `available_streams_config` + `selected_streams_config` cannot switch back to
   `streams_config`. An invalid catalog format returns `400`.
+- **Source and destination**: send the `id` of an existing one to use it as stored; its other fields are
+  then ignored. Without `id` the server creates a new one, and a name already in use fails with `500`.
 - **Request Body**:
 
   ```json
   {
     "name": "string",
     "source": {
+      "id": "integer", // of an existing source; without it a new one is created
       "name": "string",
       "type": "string",
       "config": "json",
       "version": "string"
     },
     "destination": {
+      "id": "integer", // of an existing destination; without it a new one is created
       "name": "string",
       "type": "string",
       "config": "json",
