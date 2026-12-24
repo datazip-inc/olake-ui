@@ -1360,7 +1360,7 @@ Served only when optimization is on (`ENABLE_OPTIMIZATION`). Every route needs t
       "minor_cron": "string",
       "major_cron": "string",
       "full_cron": "string",
-      "target_file_size": "integer",
+      "target_file_size": "integer", // in MB
       "enabled_for_optimization": "string",
       "snapshot_expiry_enabled": "string",
       "snapshot_expiry_cron": "string",
@@ -1371,6 +1371,23 @@ Served only when optimization is on (`ENABLE_OPTIMIZATION`). Every route needs t
   ```
 
   Omitted `sql_input` fields leave the table's value unchanged.
+
+  Response:
+
+  ```json
+  {
+    "success": "boolean",
+    "message": "string",
+    "data": {
+      "sessionId": "string",
+      "success": "boolean",
+      "logs": ["string"]
+    }
+  }
+  ```
+
+  The call answers `200` with the outer `success: true` even when the SQL failed. Check `data.success` and
+  `data.logs`: Fusion can report a failed query as finished, and then only the logs show the error.
 - Any other `/api/opt/v1/*` path is forwarded to Fusion's `/api/ams/v1/*` API, and its JSON answer is returned as `data`.
 
 ## Internal
