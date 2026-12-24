@@ -36,10 +36,11 @@ We expect all contributors to follow our Code of Conduct. Please be respectful a
 
 ### Setting Up the Development Environment
 
-1. Clone the repository:
+1. Fork the repository, clone your fork and add the main repo as `upstream`:
    ```bash
-   git clone https://github.com/datazip-inc/olake-ui.git
+   git clone https://github.com/<your-username>/olake-ui.git
    cd olake-ui/ui
+   git remote add upstream https://github.com/datazip-inc/olake-ui.git
    ```
 2. Install dependencies:
    ```bash
@@ -88,10 +89,9 @@ feat: add user authentication component
 
 1. Update your feature branch with the latest changes from `staging`:
    ```bash
-   git checkout staging
-   git pull upstream staging
+   git fetch upstream
    git checkout feat/your-feature-name
-   git rebase staging
+   git rebase upstream/staging
    ```
 2. Ensure your code passes all linting and formatting checks:
    ```bash

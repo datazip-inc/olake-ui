@@ -22,13 +22,14 @@ To contribute to this project, we need you to sign the [**Contributor License Ag
    ```bash
    git clone https://github.com/<your-username>/olake-ui.git
    cd olake-ui
+   git remote add upstream https://github.com/datazip-inc/olake-ui.git
    ```
 
 3. **Create a Branch**  
-   Branch off `staging`:
+   Branch off the main repo's `staging` (a fork usually has only `master`):
    ```bash
-   git checkout staging
-   git checkout -b feat/my-feature
+   git fetch upstream
+   git checkout --no-track -b feat/my-feature upstream/staging
    ```
 
 4. **Make Changes**  
