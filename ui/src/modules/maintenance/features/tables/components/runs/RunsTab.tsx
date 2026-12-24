@@ -127,9 +127,11 @@ const RunsTab: React.FC<Props> = ({ table }) => {
 						</div>
 					</div>
 				)}
-				<span className="text-xs leading-5 text-olake-text-tertiary">
-					Last {RUNS_RANGE_DAYS} days · click a run for its details
-				</span>
+				{!openedRunId && (
+					<span className="text-xs leading-5 text-olake-text-tertiary">
+						Last {RUNS_RANGE_DAYS} days · click a run for its details
+					</span>
+				)}
 			</div>
 
 			{isError && !isRunNotFound ? (

@@ -59,7 +59,7 @@ export const useRunHistoryFilters = (table: TableRef) => {
 	const openedRunId =
 		searchParams.get(TABLE_DETAIL_QUERY_PARAM.RUN) ?? undefined
 
-	// The opened run is asked for by its id alone: no filters, first page.
+	// The opened run is asked for by its id alone, however old it is: no filters, first page.
 	const query: TableRunsQuery = {
 		catalog: table.catalog,
 		database: table.database,
@@ -70,7 +70,7 @@ export const useRunHistoryFilters = (table: TableRef) => {
 		runType: openedRunId
 			? undefined
 			: RUN_TYPE_FILTER_PROCESS_TYPES[activeTypeFilter],
-		days: RUNS_RANGE_DAYS,
+		days: openedRunId ? undefined : RUNS_RANGE_DAYS,
 		processId: openedRunId,
 	}
 
