@@ -44,7 +44,8 @@ POST, before any operation starts.
 
 `POST /login` sets the session cookie `olake-session` (HttpOnly, 30 days).
 Every `/api/...` route needs that cookie and returns `401` without it.
-When the server runs with `SESSION_ON=false`, no route checks it.
+When the server runs with `SESSION_ON=false`, no route checks it, but there is no signed-in user either:
+creating or updating a source, destination or job, activating a job, and `/auth/check` still return `401`.
 
 ### Login
 
