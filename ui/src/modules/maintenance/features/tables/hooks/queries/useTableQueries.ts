@@ -41,6 +41,9 @@ import {
 // Rows the Action Required card loads per page.
 const ACTION_REQUIRED_PAGE_SIZE = 5
 
+// Rows per request when tables are counted from the list: the most Fusion allows.
+const COUNT_PAGE_SIZE = 500
+
 export const useTableList = (query: TableListQuery) => {
 	return useQuery({
 		queryKey: tableKeys.list(query),
@@ -93,6 +96,36 @@ export const useActionRequiredTables = (catalogs: string[], enabled = true) => {
 		},
 		select: selectActionRequiredTables,
 		enabled,
+		...MAINTENANCE_QUERY_DEFAULTS,
+	})
+}
+
+// Tables with compaction off that still have cleanup on. Fusion's summary counts only the
+// compactionOff ones, so these are counted from the list; with none off, nothing is fetched.
+export const useCleanupOnlyCount = (
+	catalogs: string[],
+	compactionOff: number,
+) => {
+	return useQuery({
+		queryKey: tableKeys.cleanupOnlyCount(catalogs, compactionOff),
+		queryFn: async () => {
+			const pages = await Promise.all(
+				Array.from(
+					{ length: Math.ceil(compactionOff / COUNT_PAGE_SIZE) },
+					(_, index) =>
+						tableService.getTableList({
+							...DEFAULT_TABLE_SORT,
+							catalogs,
+							optimizing: false,
+							page: index + 1,
+							pageSize: COUNT_PAGE_SIZE,
+						}),
+				),
+			)
+			return pages
+				.flatMap(page => mapGetTableListResponseToTables(page).tables)
+				.filter(table => table.maintenanceActive).length
+		},
 		...MAINTENANCE_QUERY_DEFAULTS,
 	})
 }

@@ -1,19 +1,26 @@
+import clsx from "clsx"
+
 import { pluralize, splitBytes } from "@/modules/maintenance/common/utils"
+import { useCleanupOnlyCount } from "@/modules/maintenance/features/tables/hooks"
 
 import type { OverviewSummary } from "../types"
 
 type Props = {
 	summary: OverviewSummary
-	// Whether the page is narrowed to some catalogs.
-	filtered: boolean
+	// Catalogs the page is narrowed to; empty means every catalog.
+	catalogs: string[]
 }
 
 // Total data size of the lake, with the catalogs and tables it spans.
-const LakeSizeCard: React.FC<Props> = ({ summary, filtered }) => {
+const LakeSizeCard: React.FC<Props> = ({ summary, catalogs }) => {
 	const { value, unit } = splitBytes(summary.totalSize)
-	// Compaction only: Fusion's summary has no count of tables with cleanup on, so this is not
-	// the Tables list's "Active", which means compaction or cleanup.
-	const compactionOn = summary.tableCount - summary.compactionOff
+	const { data: cleanupOnly } = useCleanupOnlyCount(
+		catalogs,
+		summary.compactionOff,
+	)
+	// Compaction or cleanup on, the same rule as the Tables list's "Active".
+	const maintenanceOn =
+		summary.tableCount - summary.compactionOff + (cleanupOnly ?? 0)
 
 	return (
 		<div className="flex min-h-[260px] flex-col overflow-hidden rounded-[14px] border border-olake-border bg-white">
@@ -22,7 +29,7 @@ const LakeSizeCard: React.FC<Props> = ({ summary, filtered }) => {
 					Lake Size
 				</span>
 				<span className="text-sm leading-[18px] text-olake-text-tertiary">
-					{filtered
+					{catalogs.length > 0
 						? "Across the selected catalogs"
 						: "Across all connected catalogs"}
 				</span>
@@ -38,9 +45,15 @@ const LakeSizeCard: React.FC<Props> = ({ summary, filtered }) => {
 						<span className="size-1 rounded-full bg-olake-text-disabled" />
 						<span>{pluralize(summary.tableCount, "Table")}</span>
 					</p>
-					<p className="flex items-center gap-[7px] text-sm leading-[18px] text-olake-success-text">
+					{/* Hidden, with its space kept, until the count is known. */}
+					<p
+						className={clsx(
+							"flex items-center gap-[7px] text-sm leading-[18px] text-olake-success-text",
+							cleanupOnly === undefined && "invisible",
+						)}
+					>
 						<span className="size-2.5 rounded-full bg-olake-success ring-2 ring-olake-success/20" />
-						{pluralize(compactionOn, "table")} with compaction on
+						{pluralize(maintenanceOn, "table")} with maintenance on
 					</p>
 				</div>
 			</div>

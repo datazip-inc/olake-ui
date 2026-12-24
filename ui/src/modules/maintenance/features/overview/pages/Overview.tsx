@@ -152,7 +152,7 @@ const Overview: React.FC = () => {
 						/>
 						<LakeSizeCard
 							summary={summary}
-							filtered={!!selectedCatalog}
+							catalogs={catalogFilter}
 						/>
 					</div>
 

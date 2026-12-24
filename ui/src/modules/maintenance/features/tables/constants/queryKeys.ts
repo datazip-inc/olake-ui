@@ -16,6 +16,14 @@ export const tableKeys = {
 	// Pages of the Overview's Action Required card.
 	actionRequired: (catalogs: string[]) =>
 		[...tableKeys.lists(), "actionRequired", catalogs] as const,
+	// Count behind the Overview's "tables with maintenance on".
+	cleanupOnlyCount: (catalogs: string[], compactionOff: number) =>
+		[
+			...tableKeys.lists(),
+			"cleanupOnlyCount",
+			catalogs,
+			compactionOff,
+		] as const,
 
 	table: (catalog: string, database: string, tableName: string) =>
 		[...tableKeys.all(), "table", catalog, database, tableName] as const,
