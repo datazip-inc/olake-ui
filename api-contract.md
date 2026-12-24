@@ -701,9 +701,9 @@ Sources, destinations, jobs, reports and operations are served only when ingesti
       "index_required": "boolean",
       "target_query_engines": ["string"]
     },
-    "streams_config": "json",               // legacy jobs
-    "available_streams_config": "json",     // v2 jobs only
-    "selected_streams_config": "json"       // v2 jobs only
+    "streams_config": "string",             // legacy jobs; JSON-encoded catalog
+    "available_streams_config": "string",   // v2 jobs only; JSON-encoded catalog
+    "selected_streams_config": "string"     // v2 jobs only; JSON-encoded catalog
   }
   ```
 
@@ -837,9 +837,9 @@ Sources, destinations, jobs, reports and operations are served only when ingesti
       "version": "string"
     },
     "frequency": "string",
-    "streams_config": "json",               // legacy jobs
-    "available_streams_config": "json",     // v2 jobs only
-    "selected_streams_config": "json",      // v2 jobs only
+    "streams_config": "string",             // legacy jobs; JSON-encoded catalog
+    "available_streams_config": "string",   // v2 jobs only; JSON-encoded catalog
+    "selected_streams_config": "string",    // v2 jobs only; JSON-encoded catalog
     "difference_streams": "string",
     "activate": "boolean", // always send the current value; see below
     "advanced_settings": "json" // same shape as on create; leaving it out erases the stored settings
@@ -907,8 +907,8 @@ Sources, destinations, jobs, reports and operations are served only when ingesti
   ```
 
 - **Response**: `202` with `operation_id` (see [Async operations](#async-operations)). The operation
-  result is below; each field is a catalog file exactly as the CLI wrote it, so a client can send it
-  back unchanged on job create/update.
+  result is below; each field is a catalog file as a JSON object, exactly as the CLI wrote it. Job create
+  and update take each catalog as a JSON-encoded string (`JSON.stringify` it first); an object gets a `400`.
   - `streams_config`: `streams.json`, `{ streams, selected_streams }`; `selected_streams` entries are
     fully written out.
   - `available_streams`: `available_streams.json`, which holds `streams`.
