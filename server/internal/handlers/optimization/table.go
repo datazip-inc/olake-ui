@@ -7,21 +7,6 @@ import (
 	"github.com/datazip-inc/olake-ui/server/internal/utils"
 )
 
-func (h *Handler) GetTablesWithDetails(c *gin.Context) {
-	catalog, database, ok := h.requiredCatalogAndDatabase(c)
-	if !ok {
-		return
-	}
-
-	tables, err := h.opt.GetTablesWithDetails(c.Request.Context(), catalog, database)
-	if err != nil {
-		utils.ErrorResponse(c, upstreamStatus(err), err.Error(), err)
-		return
-	}
-
-	utils.SuccessResponse(c, "Successfully fetched tables with details", tables)
-}
-
 // SetProperties configures the same optimization properties on multiple tables (one terminal batch).
 func (h *Handler) SetProperties(c *gin.Context) {
 	catalog, database, ok := h.requiredCatalogAndDatabase(c)

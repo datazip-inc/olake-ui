@@ -14,9 +14,16 @@ export const KNOWN_CRON_TRIGGER_INTERVALS: Set<string> = new Set(
 	),
 )
 
-// Defaults the UI writes when the Status toggle switches a never-configured table on.
+// Schedules the configuration forms start from for a table that has none, and that switching a
+// feature on fills in while every one of its schedules is Never.
 export const LITE_DEFAULT_TRIGGER_INTERVAL = "0 * * * *"
 export const MEDIUM_DEFAULT_TRIGGER_INTERVAL = "0 */8 * * *"
 export const FULL_DEFAULT_TRIGGER_INTERVAL = ""
 export const CLEANUP_DEFAULT_TRIGGER_INTERVAL = "0 */12 * * *"
 export const DEFAULT_TARGET_FILE_SIZE = 512
+
+// The Custom box's placeholder per schedule, which is saved when the box is left empty.
+export const LITE_CUSTOM_DEFAULT_CRON = "*/5 * * * *"
+export const MEDIUM_CUSTOM_DEFAULT_CRON = "*/30 * * * *"
+export const FULL_CUSTOM_DEFAULT_CRON = "0 * * * *"
+export const CLEANUP_CUSTOM_DEFAULT_CRON = "0 * * * *"

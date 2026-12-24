@@ -27,7 +27,7 @@ func (s *Service) GetCatalog(ctx context.Context, catalogName string) (*models.C
 }
 
 func (s *Service) getCatalogInOpt(ctx context.Context, catalogName string) (*dto.CatalogRequest, error) {
-	path := fmt.Sprintf(constants.OptPathCatalogDetail, catalogName)
+	path := fmt.Sprintf(constants.OptPathCatalogDetail, url.PathEscape(catalogName))
 	var result dto.CatalogRequest
 	if err := s.DoInto(ctx, http.MethodGet, path, url.Values{}, nil, &result); err != nil {
 		return nil, fmt.Errorf("failed to get catalog in optimization %s: %w", catalogName, err)
@@ -71,7 +71,7 @@ func (s *Service) UpdateCatalog(ctx context.Context, configJSON string) (string,
 
 	retainProperties(req, existing)
 
-	path := fmt.Sprintf(constants.OptPathCatalogDetail, req.Name)
+	path := fmt.Sprintf(constants.OptPathCatalogDetail, url.PathEscape(req.Name))
 	if err := s.DoExec(ctx, http.MethodPut, path, url.Values{}, req); err != nil {
 		return "", fmt.Errorf("failed to update catalog %s in optimization: %w", req.Name, err)
 	}
@@ -96,7 +96,7 @@ func retainProperties(req, existing *dto.CatalogRequest) {
 }
 
 func (s *Service) DeleteCatalog(ctx context.Context, catalogName string) (string, error) {
-	path := fmt.Sprintf(constants.OptPathCatalogDetail, catalogName)
+	path := fmt.Sprintf(constants.OptPathCatalogDetail, url.PathEscape(catalogName))
 	if err := s.DoExec(ctx, http.MethodDelete, path, url.Values{}, nil); err != nil {
 		return "", fmt.Errorf("failed to delete catalog %s: %w", catalogName, err)
 	}
