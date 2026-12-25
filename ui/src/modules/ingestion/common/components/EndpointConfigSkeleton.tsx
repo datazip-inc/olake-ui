@@ -11,23 +11,29 @@ const SkeletonField = () => (
 )
 
 const EndpointConfigSkeleton = () => (
-    <div className="mb-6 rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
-        <div className="mb-6 space-y-3">
-            <SkeletonLine width="w-48" />
-            <SkeletonLine width="w-2/3" />
-        </div>
+    <div role="status" aria-live="polite">
+        <span className="sr-only">Loading schema...</span>
 
-        <div className="space-y-6">
-            <SkeletonField />
-            <SkeletonField />
+        <div aria-hidden="true">
+            <div className="mb-6 rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
+                <div className="mb-6 space-y-3">
+                    <SkeletonLine width="w-48" />
+                    <SkeletonLine width="w-2/3" />
+                </div>
 
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                <SkeletonField />
-                <SkeletonField />
+                <div className="space-y-6">
+                    <SkeletonField />
+                    <SkeletonField />
+
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                        <SkeletonField />
+                        <SkeletonField />
+                    </div>
+
+                    <SkeletonField />
+                    <SkeletonField />
+                </div>
             </div>
-
-            <SkeletonField />
-            <SkeletonField />
         </div>
     </div>
 )
