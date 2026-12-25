@@ -47,8 +47,8 @@ ARG APP_VERSION=unknown
 # Make version available at runtime
 ENV APP_VERSION=${APP_VERSION}
 
-# Install docker-cli
-RUN apk update && apk add --no-cache docker-cli
+# Install docker-cli. The base image can lag behind Alpine package fixes, so upgrade first.
+RUN apk upgrade --no-cache && apk add --no-cache docker-cli
 
 # Set working directory
 WORKDIR /app/olake-ui
