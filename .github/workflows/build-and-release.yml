@@ -56,7 +56,39 @@ jobs:
     timeout-minutes: 20
     outputs:
       sha: ${{ steps.ref.outputs.sha }}
+      version_tag: ${{ steps.tags.outputs.version }}
+      latest_tag: ${{ steps.tags.outputs.latest }}
     steps:
+      # Fail before anything is built if the version does not fit the environment.
+      #   master:  v1.2.3       -> v1.2.3, latest
+      #   staging: v1.2.3-rc1   -> stag-v1.2.3-rc1, stag-latest
+      #   other:   any tag      -> dev-<version>, dev-latest
+      - name: Resolve image tags
+        id: tags
+        env:
+          ENVIRONMENT: ${{ inputs.environment }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          case "$ENVIRONMENT" in
+            master)
+              [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] \
+                || { echo "::error::Version '$VERSION' must be semantic (e.g. v1.0.0) for master"; exit 1; }
+              version_tag="$VERSION"; latest_tag="latest" ;;
+            staging)
+              [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-[a-zA-Z0-9_.-]+$ ]] \
+                || { echo "::error::Version '$VERSION' must look like v1.0.0-rc1 for staging"; exit 1; }
+              version_tag="stag-$VERSION"; latest_tag="stag-latest" ;;
+            *)
+              [[ "$VERSION" =~ ^[a-zA-Z0-9_.-]+$ ]] \
+                || { echo "::error::Version '$VERSION' has characters not allowed in a Docker tag"; exit 1; }
+              version_tag="dev-$VERSION"; latest_tag="dev-latest" ;;
+          esac
+          {
+            echo "version=$version_tag"
+            echo "latest=$latest_tag"
+          } >> "$GITHUB_OUTPUT"
+          echo "Image tags: ${version_tag} and ${latest_tag}"
+
       - name: Resolve ref
         id: resolve
         env:
@@ -128,36 +160,6 @@ jobs:
     env:
       IMAGE: ${{ secrets.DOCKER_REPO || 'olakego' }}
     steps:
-      # Fail before anything is built if the version does not fit the environment.
-      #   master:  v1.2.3       -> v1.2.3, latest
-      #   staging: v1.2.3-rc1   -> stag-v1.2.3-rc1, stag-latest
-      #   other:   any tag      -> dev-<version>, dev-latest
-      - name: Resolve image tags
-        id: tags
-        env:
-          ENVIRONMENT: ${{ inputs.environment }}
-          VERSION: ${{ inputs.version }}
-        run: |
-          case "$ENVIRONMENT" in
-            master)
-              [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] \
-                || { echo "::error::Version '$VERSION' must be semantic (e.g. v1.0.0) for master"; exit 1; }
-              version_tag="$VERSION"; latest_tag="latest" ;;
-            staging)
-              [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-[a-zA-Z0-9_.-]+$ ]] \
-                || { echo "::error::Version '$VERSION' must look like v1.0.0-rc1 for staging"; exit 1; }
-              version_tag="stag-$VERSION"; latest_tag="stag-latest" ;;
-            *)
-              [[ "$VERSION" =~ ^[a-zA-Z0-9_.-]+$ ]] \
-                || { echo "::error::Version '$VERSION' has characters not allowed in a Docker tag"; exit 1; }
-              version_tag="dev-$VERSION"; latest_tag="dev-latest" ;;
-          esac
-          {
-            echo "version=$version_tag"
-            echo "latest=$latest_tag"
-          } >> "$GITHUB_OUTPUT"
-          echo "Publishing ${IMAGE}:${version_tag} and ${IMAGE}:${latest_tag}"
-
       # Only the files the Dockerfile copies are needed from the repo.
       - name: Checkout code
         uses: actions/checkout@v4
@@ -196,5 +198,5 @@ jobs:
           push: true
           build-args: APP_VERSION=${{ inputs.version }}
           tags: |
-            ${{ env.IMAGE }}:${{ steps.tags.outputs.version }}
-            ${{ env.IMAGE }}:${{ steps.tags.outputs.latest }}
+            ${{ env.IMAGE }}:${{ needs.build.outputs.version_tag }}
+            ${{ env.IMAGE }}:${{ needs.build.outputs.latest_tag }}
