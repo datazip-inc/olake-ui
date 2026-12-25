@@ -48,6 +48,7 @@ import {
 	ENTITY_TYPES,
 	SETUP_TYPES,
 } from "@/modules/ingestion/common/constants"
+import { useCheckReport } from "@/modules/ingestion/common/hooks"
 import { validationService } from "@/modules/ingestion/common/services/validationService"
 import { SetupType } from "@/modules/ingestion/common/types"
 import { getConnectorInLowerCase } from "@/modules/ingestion/common/utils"
@@ -113,6 +114,7 @@ const CreateDestination: React.FC = () => {
 	const versions = versionsData?.version ?? []
 	const createDestinationMutation = useCreateDestination()
 	const testDestinationMutation = useTestDestinationConnection()
+	const checkReport = useCheckReport("create")
 
 	// Fetch spec via TanStack Query
 	const {
@@ -278,7 +280,9 @@ const CreateDestination: React.FC = () => {
 			setTestConnectionError({
 				message: testResult.data?.connection_result.message || "",
 				logs: testResult.data?.logs || [],
+				operation_id: testResult.operation_id,
 			})
+			checkReport.recordFailure("destination", newDestinationData)
 			setShowFailureModal(true)
 		}
 	}
@@ -597,9 +601,9 @@ const CreateDestination: React.FC = () => {
 			<TestConnectionFailureModal
 				open={showFailureModal}
 				onClose={() => setShowFailureModal(false)}
-				onEdit={() => setShowFailureModal(false)}
 				connectionType="destination"
 				testConnectionError={testConnectionError}
+				report={checkReport.report}
 			/>
 			<EntitySavedModal
 				open={showEntitySavedModal}

@@ -52,6 +52,7 @@ import {
 	ENTITY_TYPES,
 	DISPLAYED_JOBS_COUNT,
 } from "@/modules/ingestion/common/constants"
+import { useCheckReport } from "@/modules/ingestion/common/hooks"
 import { Entity, EntityType } from "@/modules/ingestion/common/types"
 import {
 	getConnectorImage,
@@ -113,6 +114,7 @@ const DestinationEdit: React.FC = () => {
 	const updateDestinationMutation = useUpdateDestination(destinationId ?? "")
 	const deleteDestinationMutation = useDeleteDestination()
 	const testDestinationMutation = useTestDestinationConnection()
+	const checkReport = useCheckReport("edit")
 	const { mutate: activateJob } = useActivateJob()
 
 	// Spec query for selected connector and version.
@@ -233,8 +235,10 @@ const DestinationEdit: React.FC = () => {
 	const handleConfirmEdit = async () => {
 		setShowEditModal(false)
 		setShowTestingModal(true)
+		const destinationData = getDestinationData()
 		const testResult = await testDestinationMutation.mutateAsync({
-			destination: getDestinationData(),
+			destination: destinationData,
+			existing: true,
 		})
 		if (
 			testResult.data?.connection_result.status ===
@@ -253,7 +257,9 @@ const DestinationEdit: React.FC = () => {
 			setTestConnectionError({
 				message: testResult.data?.connection_result.message || "",
 				logs: testResult.data?.logs || [],
+				operation_id: testResult.operation_id,
 			})
+			checkReport.recordFailure("destination", destinationData)
 			setShowFailureModal(true)
 		}
 	}
@@ -267,8 +273,10 @@ const DestinationEdit: React.FC = () => {
 		}
 
 		setShowTestingModal(true)
+		const destinationData = getDestinationData()
 		const testResult = await testDestinationMutation.mutateAsync({
-			destination: getDestinationData(),
+			destination: destinationData,
+			existing: true,
 		})
 		if (
 			testResult.data?.connection_result.status ===
@@ -288,7 +296,9 @@ const DestinationEdit: React.FC = () => {
 			setTestConnectionError({
 				message: testResult.data?.connection_result.message || "",
 				logs: testResult.data?.logs || [],
+				operation_id: testResult.operation_id,
 			})
+			checkReport.recordFailure("destination", destinationData)
 			setShowFailureModal(true)
 		}
 	}
@@ -694,9 +704,9 @@ const DestinationEdit: React.FC = () => {
 			<TestConnectionFailureModal
 				open={showFailureModal}
 				onClose={() => setShowFailureModal(false)}
-				onEdit={() => setShowFailureModal(false)}
 				connectionType="destination"
 				testConnectionError={testConnectionError}
+				report={checkReport.report}
 			/>
 			<EntityEditModal
 				entityType={ENTITY_TYPES.DESTINATION as EntityType}

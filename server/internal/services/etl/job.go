@@ -292,7 +292,13 @@ func (s Service) SyncJob(ctx context.Context, projectID string, jobID int) (inte
 		return nil, fmt.Errorf("job is paused, please unpause to run sync")
 	}
 
-	if err := s.temporal.TriggerSchedule(ctx, projectID, jobID); err != nil {
+	// only a run an agent triggers is agent-driven; scheduled runs never are, whoever created the job
+	if telemetry.IsAIAgent(ctx) {
+		err = s.temporal.RunSyncAsAIAgent(ctx, job)
+	} else {
+		err = s.temporal.TriggerSchedule(ctx, projectID, jobID)
+	}
+	if err != nil {
 		return nil, fmt.Errorf("failed to trigger sync: %s", err)
 	}
 
@@ -515,7 +521,7 @@ func (s Service) GetJobTasks(ctx context.Context, projectID string, jobID int) (
 	}
 
 	var tasks []dto.JobTask
-	query := fmt.Sprintf("WorkflowId BETWEEN 'sync-%s-%d-' AND 'sync-%s-%d-z'", projectID, job.ID, projectID, job.ID)
+	query := jobRunsFilter(projectID, job.ID)
 
 	resp, err := s.temporal.ListWorkflow(ctx, &workflowservice.ListWorkflowExecutionsRequest{
 		Query: query,
@@ -619,6 +625,7 @@ func (s Service) buildJobResponse(job *models.Job, lastRun *JobLastRunInfo, incl
 		jobResp.LastRunTime = lastRun.StartTime.Format(time.RFC3339)
 		jobResp.LastRunState = lastRun.Status.String()
 		jobResp.LastRunType = utils.Ternary(lastRun.OperationType == temporal.Sync, "sync", "clear").(string)
+		jobResp.LastRunID = lastRun.WorkflowID
 	}
 
 	if job.AdvancedSettings != nil && *job.AdvancedSettings != "" && *job.AdvancedSettings != "{}" {

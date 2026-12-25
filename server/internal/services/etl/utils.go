@@ -45,21 +45,22 @@ func fetchLatestJobRunsByJobIDs(ctx context.Context, tempClient *temporal.Tempor
 	// Using BETWEEN with 'z' suffix.
 	// 'z' sorts after all digits/hyphens in standard collation, ensuring we capture the full range.
 	query := fmt.Sprintf("WorkflowId BETWEEN 'sync-%s-' AND 'sync-%s-z'", projectID, projectID)
+	opFilter := ""
 	if len(opTypes) > 0 && opTypes[0] != "" {
 		// Runs predating the OperationType search attribute are missed by this
 		// filter — same limitation syncWorkflowOperationType handles.
-		query += fmt.Sprintf(" AND OperationType = '%s'", opTypes[0])
+		opFilter = fmt.Sprintf(" AND OperationType = '%s'", opTypes[0])
 	}
 
 	result := make(map[int]JobLastRunInfo, len(jobs))
-	var nextPageToken []byte
 
-	// Paginate through visibility results until we have the latest run for each job (or pages end).
-	for {
+	// The first round reads the project's latest runs. Later rounds ask only for the jobs still
+	// missing, by schedule ID, so a job with no run in retention cannot force a full history scan.
+	for round := 0; ; round++ {
+		before := len(result)
 		resp, err := tempClient.ListWorkflow(ctx, &workflowservice.ListWorkflowExecutionsRequest{
-			Query:         query,
-			PageSize:      int32(constants.DefaultListWorkflowPageSize),
-			NextPageToken: nextPageToken,
+			Query:    query + opFilter,
+			PageSize: int32(constants.DefaultListWorkflowPageSize),
 		})
 		if err != nil {
 			return nil, fmt.Errorf("failed to list workflows: %s", err)
@@ -100,14 +101,28 @@ func fetchLatestJobRunsByJobIDs(ctx context.Context, tempClient *temporal.Tempor
 			}
 		}
 
-		// break if no more executions are available.
-		if len(resp.NextPageToken) == 0 {
+		// break if no more executions are available, or a round for the missing jobs found none of them.
+		if len(resp.NextPageToken) == 0 || (round > 0 && len(result) == before) {
 			break
 		}
-		nextPageToken = resp.NextPageToken
+
+		// next round: only the jobs that still have no run.
+		missing := make([]string, 0, len(jobIDSet)-len(result))
+		for _, job := range jobs {
+			if _, exists := result[job.ID]; !exists {
+				_, scheduleID := tempClient.WorkflowAndScheduleID(projectID, job.ID)
+				missing = append(missing, fmt.Sprintf("'%s'", scheduleID))
+			}
+		}
+		query = fmt.Sprintf("TemporalScheduledById IN (%s)", strings.Join(missing, ", "))
 	}
 
 	return result, nil
+}
+
+// jobRunsFilter matches one job's runs by schedule ID.
+func jobRunsFilter(projectID string, jobID int) string {
+	return fmt.Sprintf("TemporalScheduledById = 'schedule-sync-%s-%d'", projectID, jobID)
 }
 
 func cancelAllJobWorkflows(ctx context.Context, tempClient *temporal.Temporal, jobs []*models.Job, projectID string) error {
@@ -119,8 +134,8 @@ func cancelAllJobWorkflows(ctx context.Context, tempClient *temporal.Temporal, j
 	var conditions []string
 	for _, job := range jobs {
 		conditions = append(conditions, fmt.Sprintf(
-			"(WorkflowId BETWEEN 'sync-%s-%d-' AND 'sync-%s-%d-z' AND OperationType != '%s')",
-			projectID, job.ID, projectID, job.ID, temporal.ClearDestination,
+			"(%s AND OperationType != '%s')",
+			jobRunsFilter(projectID, job.ID), temporal.ClearDestination,
 		))
 	}
 
@@ -208,8 +223,8 @@ func syncWorkflowOperationType(execution *workflowpb.WorkflowExecutionInfo) temp
 // isWorkflowRunning checks if workflows of a specific type are running
 func isWorkflowRunning(ctx context.Context, tempClient *temporal.Temporal, projectID string, jobID int, opType temporal.Command) (bool, []*workflowpb.WorkflowExecutionInfo, error) {
 	query := fmt.Sprintf(
-		"WorkflowId BETWEEN 'sync-%s-%d-' AND 'sync-%s-%d-z' AND OperationType = '%s' AND ExecutionStatus = 'Running'",
-		projectID, jobID, projectID, jobID, opType,
+		"%s AND OperationType = '%s' AND ExecutionStatus = 'Running'",
+		jobRunsFilter(projectID, jobID), opType,
 	)
 
 	resp, err := tempClient.ListWorkflow(ctx, &workflowservice.ListWorkflowExecutionsRequest{

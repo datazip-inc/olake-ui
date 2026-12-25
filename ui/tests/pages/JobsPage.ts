@@ -144,11 +144,15 @@ export class JobsPage extends BasePage {
 		// Find the refresh button using test id
 		const refreshButton = this.page.getByTestId("refresh-logs-button")
 
-		// Poll every 5 seconds for up to the LONG timeout
+		// Poll every 5 seconds for up to the LONG timeout.
+		// The worker logs "successfully cleaned up and persisted state" as the last
+		// step of every sync, so it is always the bottom row. The logs list is
+		// virtualized: rows further up (e.g. the CLI's "Total records read:") are
+		// not in the DOM once the list scrolls to the bottom.
 		await pollToClickAndVerifyText(
 			this.page,
 			refreshButton,
-			"Sync completed, wait 5 seconds cleanup in progress...",
+			"successfully cleaned up and persisted state",
 		)
 
 		// Wait 5 seconds after the message appears as requested

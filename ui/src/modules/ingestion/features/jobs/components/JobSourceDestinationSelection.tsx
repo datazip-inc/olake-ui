@@ -7,6 +7,7 @@ import { Select, Button, Spin, Tooltip } from "antd"
 import { useState, useEffect } from "react"
 import { useNavigate } from "react-router"
 
+import { trackEvent, AnalyticsEvent } from "@/core/analytics"
 import {
 	sourceConnectorOptions,
 	destinationConnectorOptions,
@@ -156,7 +157,10 @@ const JobSourceDestinationSelection: React.FC = () => {
 							<Button
 								type="default"
 								icon={<PlusIcon className="size-4" />}
-								onClick={() => navigate("/sources/new")}
+								onClick={() => {
+									trackEvent(AnalyticsEvent.CreateSourceClicked)
+									navigate("/sources/new")
+								}}
 								className="flex items-center gap-1"
 							>
 								New Source
@@ -231,7 +235,10 @@ const JobSourceDestinationSelection: React.FC = () => {
 							<Button
 								type="default"
 								icon={<PlusIcon className="size-4" />}
-								onClick={() => navigate("/destinations/new")}
+								onClick={() => {
+									trackEvent(AnalyticsEvent.CreateDestinationClicked)
+									navigate("/destinations/new")
+								}}
 								className="flex items-center gap-1"
 							>
 								New Destination

@@ -10,6 +10,7 @@ import (
 	"github.com/datazip-inc/olake-ui/server/internal/constants"
 	"github.com/datazip-inc/olake-ui/server/internal/models"
 	"github.com/datazip-inc/olake-ui/server/internal/utils"
+	"github.com/datazip-inc/olake-ui/server/internal/utils/telemetry"
 	enumspb "go.temporal.io/api/enums/v1"
 	workflowservice "go.temporal.io/api/workflowservice/v1"
 	"go.temporal.io/sdk/client"
@@ -162,6 +163,19 @@ func (t *Temporal) TriggerSchedule(ctx context.Context, projectID string, jobID 
 	return t.Client.ScheduleClient().GetHandle(ctx, scheduleID).Trigger(ctx, client.ScheduleTriggerOptions{
 		Overlap: enumspb.SCHEDULE_OVERLAP_POLICY_SKIP,
 	})
+}
+
+// RunSyncAsAIAgent starts one sync of the job marked as agent-driven, leaving its schedule as it is.
+func (t *Temporal) RunSyncAsAIAgent(ctx context.Context, job *models.Job) error {
+	workflowID, _ := t.WorkflowAndScheduleID(job.ProjectID, job.ID)
+	req := buildExecutionReqForSync(job, workflowID)
+	req.IsAIAgent = true
+	req.AIAgentName = telemetry.AIAgentName(ctx)
+	_, err := t.Client.ExecuteWorkflow(ctx, client.StartWorkflowOptions{
+		ID:        fmt.Sprintf("%s-%s", workflowID, time.Now().UTC().Format(time.RFC3339)),
+		TaskQueue: t.taskQueue,
+	}, RunSyncWorkflow, *req)
+	return err
 }
 
 // cancelWorkflow cancels a workflow execution

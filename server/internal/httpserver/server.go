@@ -33,6 +33,7 @@ func New(cfg *appconfig.Config, h *handlers.Handler) *Server {
 		SkipPaths: []string{"/health", "/metrics"},
 	}))
 	s.engine.Use(gin.Recovery())
+	s.engine.Use(handlers.AIAgentMiddleware())
 
 	s.configureRequestLimits(cfg)
 	s.configureBaseRoutes(cfg, h)
@@ -114,7 +115,8 @@ func (s *Server) configureBaseRoutes(cfg *appconfig.Config, h *handlers.Handler)
 	// GET /metrics — real route so it beats the frontend catch-all, and outside the
 	// /api auth group. When METRICS_ENABLED=false the route returns "disabled" 404,
 	// so a disabled endpoint is distinguishable from an unreachable/undeployed one.
-	if cfg.MetricsEnabled {
+	// The metrics describe sync runs, so they are also off when ingestion is disabled.
+	if cfg.MetricsEnabled && cfg.EnableIngestion {
 		s.engine.GET("/metrics", h.ETL.Metrics)
 	} else {
 		s.engine.GET("/metrics", func(c *gin.Context) {

@@ -35,6 +35,10 @@ type ExecutionRequest struct {
 	OutputFile    string        `json:"output_file"` // to get the output file from the workflow
 
 	TempPath string `json:"temp_path"`
+	// IsAIAgent marks work an AI agent started; the worker forwards it to telemetry as is_ai_agent.
+	IsAIAgent bool `json:"is_ai_agent,omitempty"`
+	// AIAgentName names that agent (claude-code, codex); the worker forwards it to telemetry as ai_agent_name.
+	AIAgentName string `json:"ai_agent_name,omitempty"`
 }
 
 type JobConfig struct {
@@ -220,6 +224,8 @@ func (t *Temporal) startDiscoverWorkflow(ctx context.Context, sourceType, versio
 		Args:          args,
 		WorkflowID:    workflowID,
 		Timeout:       GetWorkflowTimeout(Discover),
+		IsAIAgent:     telemetry.IsAIAgent(ctx),
+		AIAgentName:   telemetry.AIAgentName(ctx),
 		OutputFile:    outputFile,
 	}
 	run, err := t.Client.ExecuteWorkflow(ctx, client.StartWorkflowOptions{ID: workflowID, TaskQueue: t.taskQueue}, ExecuteWorkflow, req)
@@ -297,6 +303,8 @@ func (t *Temporal) StartDriverSpecs(ctx context.Context, projectID, destinationT
 		WorkflowID:    workflowID,
 		JobID:         0,
 		Timeout:       GetWorkflowTimeout(Spec),
+		IsAIAgent:     telemetry.IsAIAgent(ctx),
+		AIAgentName:   telemetry.AIAgentName(ctx),
 		OutputFile:    "",
 	}
 
@@ -348,6 +356,8 @@ func (t *Temporal) StartVerifyDriverCredentials(ctx context.Context, projectID, 
 		Configs:       nil,
 		WorkflowID:    workflowID,
 		Timeout:       GetWorkflowTimeout(Check),
+		IsAIAgent:     telemetry.IsAIAgent(ctx),
+		AIAgentName:   telemetry.AIAgentName(ctx),
 	}
 
 	workflowOptions := client.StartWorkflowOptions{
@@ -465,6 +475,8 @@ func (t *Temporal) StartStreamDifference(ctx context.Context, job *models.Job, o
 		WorkflowID:    workflowID,
 		JobID:         job.ID,
 		Timeout:       GetWorkflowTimeout(Discover),
+		IsAIAgent:     telemetry.IsAIAgent(ctx),
+		AIAgentName:   telemetry.AIAgentName(ctx),
 		OutputFile:    outputFile,
 	}
 

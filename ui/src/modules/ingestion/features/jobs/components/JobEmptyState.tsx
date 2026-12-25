@@ -7,6 +7,8 @@ import {
 import type { ReactNode } from "react"
 import { useNavigate } from "react-router"
 
+import { trackEvent, AnalyticsEvent } from "@/core/analytics"
+
 const StepCard = ({
 	step,
 	title,
@@ -103,6 +105,7 @@ const JobEmptyState = () => {
 				</p>
 				<button
 					onClick={() => {
+						trackEvent(AnalyticsEvent.CreateSourceClicked)
 						navigate("/sources/new")
 					}}
 					className="flex h-10 min-w-[172px] items-center justify-center gap-2 rounded-lg bg-brand-blue px-6 text-base text-white transition-opacity hover:opacity-95"
