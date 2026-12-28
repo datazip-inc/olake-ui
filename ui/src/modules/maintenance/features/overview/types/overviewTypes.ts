@@ -9,8 +9,6 @@ export interface GetOverviewSummaryApiResponse {
 			healthy: number
 			warning: number
 			critical: number
-			// Tables with no health yet; the other counts leave them out.
-			notDetermined?: number
 			optimizingOff: number
 			// Oldest check among the counted tables, epoch milliseconds.
 			checkedAt: number | null
@@ -26,8 +24,6 @@ export interface OverviewSummary {
 	healthy: number
 	warning: number
 	critical: number
-	// Tables with no health yet; not in tableCount or any other count here.
-	notChecked: number
 	// Tables with compaction off; they are still scored.
 	compactionOff: number
 	checkedAt: number | null

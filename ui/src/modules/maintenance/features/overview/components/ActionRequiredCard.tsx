@@ -26,7 +26,7 @@ type Props = {
 	criticalCount: number
 	// False when no table is Critical or Warning: the list is then not fetched at all.
 	hasProblems: boolean
-	// True only when there are tables and every one of them is checked and healthy.
+	// True only when there are tables and every one of them is healthy.
 	allHealthy: boolean
 	onViewAll: () => void
 	onViewTable: (table: Table) => void
