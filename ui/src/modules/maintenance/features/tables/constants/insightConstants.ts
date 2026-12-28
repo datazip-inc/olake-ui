@@ -143,6 +143,11 @@ export const SUGGESTED_RUN_CONFIG: Partial<
 		section: MAINTENANCE_TAB.OPTIMIZE,
 		schedule: "major_cron",
 	},
+	[RUN_TYPE.FULL]: {
+		label: `Configure ${RUN_TYPE_LABEL.FULL}`,
+		section: MAINTENANCE_TAB.OPTIMIZE,
+		schedule: "full_cron",
+	},
 	[RUN_TYPE.EXPIRY]: {
 		label: `Configure ${RUN_TYPE_LABEL.EXPIRY}`,
 		section: MAINTENANCE_TAB.CLEANUP,
