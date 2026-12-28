@@ -27,7 +27,18 @@ RUN set -eux; \
     fi; \
     "$strip_bin" --strip-all -o /docker-stripped /docker
 
-FROM alpine:3.25
+# The base image can lag behind Alpine's package fixes. Upgrade its files for the target arch
+# on the build platform. --no-scripts: install scripts would run target binaries.
+FROM alpine:3.25 AS base
+
+FROM --platform=$BUILDPLATFORM alpine:3.25 AS base-upgrade
+COPY --from=base / /rootfs
+RUN apk upgrade --no-cache --no-scripts --root /rootfs
+
+FROM scratch
+
+COPY --from=base-upgrade /rootfs /
+ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
 ARG APP_VERSION=unknown
 ARG TARGETOS
