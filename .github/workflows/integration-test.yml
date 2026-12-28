@@ -56,6 +56,26 @@ jobs:
         working-directory: ./server
         run: go mod download
 
+      # pnpm version comes from the packageManager field in ui/package.json.
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          package_json_file: ui/package.json
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      # The test builds the olake-ui image from the local Dockerfile, which only copies prebuilt
+      # artifacts. Build them for this runner's architecture (the Docker-in-Docker host).
+      - name: Build UI and server binaries
+        run: |
+          make dist PLATFORMS="linux/$(go env GOARCH)"
+          # The test mounts this checkout and runs pnpm in a container, where the store path differs.
+          # pnpm refuses a node_modules folder linked to another store, so let the test create its own.
+          rm -rf ui/node_modules
+
       - name: Run Docker In Docker Container Tests
         working-directory: ./server
         run: go test -v ./tests -timeout 0 -run 'TestDinDIntegration'

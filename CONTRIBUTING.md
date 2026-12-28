@@ -112,7 +112,8 @@ In a separate terminal tab/window:
 
 The Temporal worker that runs test connection, discover and sync lives in the [olake-helm](https://github.com/datazip-inc/olake-helm) repo (`worker/`).
 This setup has no worker, so those tasks do not run.
-To test them, build this repo's image (`docker build -t olakego/ui:<tag> .`) and run it in the full stack from `docker-compose-v1.yml`, with a compose override file that sets that image and `pull_policy: never` for the `olake-ui` service.
+To test them, build this repo's image (`make dist`, then `docker build -t olakego/ui:<tag> .`) and run it in the full stack from `docker-compose-v1.yml`, with a compose override file that sets that image and `pull_policy: never` for the `olake-ui` service.
+`make dist` builds the UI and the server binaries on your machine (it needs Go, Node.js and pnpm). The Dockerfile only copies them, so `docker build` fails without it.
 Without `pull_policy: never`, Compose tries to pull the local tag and fails.
 
 ### Access Services
