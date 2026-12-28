@@ -101,6 +101,8 @@ export interface FusionRun {
 	// Health and table totals around the run; null for runs that committed nothing.
 	before?: FusionRunTotals | null
 	after?: FusionRunTotals | null
+	// Snapshot the run committed; null for runs that committed nothing (cleanup, cancelled).
+	committedSnapshotId?: string | null
 	// Files the run read and wrote; all zero for runs that rewrote nothing.
 	inputFiles?: FusionRunFiles | null
 	outputFiles?: FusionRunFiles | null

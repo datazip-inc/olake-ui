@@ -1,3 +1,5 @@
+import { Tooltip } from "antd"
+
 import type { RunImpactItem } from "../../types"
 
 // What one run did, shown under its row: table totals before and after a compaction,
@@ -12,10 +14,23 @@ const RunImpactPanel: React.FC<{ items: RunImpactItem[] }> = ({ items }) => (
 				<span className="text-xs leading-[18px] text-olake-text-tertiary">
 					{item.label}
 				</span>
-				<span className="truncate text-sm leading-5 text-olake-text">
-					{item.before !== undefined && <>{item.before} → </>}
-					<span className="font-medium">{item.after}</span>
-				</span>
+				<Tooltip
+					title={
+						item.before !== undefined
+							? `${item.before} → ${item.after}`
+							: item.after
+					}
+				>
+					<span className="flex min-w-0 gap-1 text-sm leading-5 text-olake-text">
+						{item.before !== undefined && (
+							<>
+								<span className="min-w-0 truncate">{item.before}</span>
+								<span className="shrink-0">→</span>
+							</>
+						)}
+						<span className="min-w-0 truncate font-medium">{item.after}</span>
+					</span>
+				</Tooltip>
 			</div>
 		))}
 	</div>

@@ -17,7 +17,6 @@ import type {
 	TableRun,
 } from "../types"
 import { formatCount } from "./formatUtils"
-import { shortenSnapshotId } from "./tableUtils"
 
 const DEFAULT_RUN_STATUS_CONFIG = {
 	Icon: WarningCircleIcon,
@@ -96,10 +95,12 @@ const runTypeToLabel: Record<RunType, TableRun["type"]> = {
 export const getRunTypeLabel = (runType: RunType): TableRun["type"] =>
 	runTypeToLabel[runType]
 
-// Table totals before and after a run, in the order the expanded row lists them.
+// Table totals before and after a run, in the order the expanded row lists them. The snapshot
+// after is the one the run committed, when Fusion sends it: `after` is what the next check saw.
 const mapRunTotalsToImpact = (
 	before: FusionRunTotals,
 	after: FusionRunTotals,
+	committedSnapshotId?: string | null,
 ): RunImpactItem[] => [
 	{
 		label: "Data files",
@@ -133,8 +134,8 @@ const mapRunTotalsToImpact = (
 	},
 	{
 		label: "Snapshot",
-		before: shortenSnapshotId(before.snapshotId),
-		after: shortenSnapshotId(after.snapshotId),
+		before: before.snapshotId,
+		after: committedSnapshotId ?? after.snapshotId,
 	},
 ]
 
@@ -171,7 +172,7 @@ const mapRunToImpact = (run: FusionRun): RunImpactItem[] => {
 		return mapExpirySummaryToImpact(run.summary)
 	}
 	return run.before && run.after
-		? mapRunTotalsToImpact(run.before, run.after)
+		? mapRunTotalsToImpact(run.before, run.after, run.committedSnapshotId)
 		: []
 }
 
@@ -293,7 +294,9 @@ export const mapGetTableRunsResponseToTableRuns = (
 				skipReason: getRunSkipReason(run),
 				scoreBefore: isCompaction ? (run.before?.score ?? null) : null,
 				scoreAfter: isCompaction ? (run.after?.score ?? null) : null,
-				snapshotId: isCompaction ? run.after?.snapshotId : undefined,
+				snapshotId: isCompaction
+					? (run.committedSnapshotId ?? run.after?.snapshotId)
+					: undefined,
 				impact: mapRunToImpact(run),
 				details: mapRunToDetails(run),
 			}
