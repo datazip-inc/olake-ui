@@ -195,9 +195,41 @@ func (s *Service) getTableDetails(ctx context.Context, catalog, database, table 
 	return result, err
 }
 
-// fetchLatestProcessInfo fetches the latest optimizing process info for a specific type
+// fetchLatestProcessInfo fetches the latest optimizing process info for a specific type.
+// A skipped run does not hide the last real run: when the newest run is SKIPPED, the
+// latest SUCCESS and FAILED runs are fetched too and the newer of them is returned,
+// with the skipped run attached as LatestSkipped. Expiry is out of scope.
 func (s *Service) fetchLatestProcessInfo(ctx context.Context, catalog, database, table, processType string) (*dto.OptimizationInfo, error) {
-	result, err := s.getLatestOptimizingProcessByType(ctx, catalog, database, table, processType)
+	latest, err := s.fetchLatestProcessByStatus(ctx, catalog, database, table, processType, "")
+	if err != nil {
+		return nil, err
+	}
+	if latest.Status != "SKIPPED" || processType == constants.OptProcessTypeExpiry {
+		return latest, nil
+	}
+
+	var real *dto.OptimizationInfo
+	for _, status := range []string{"SUCCESS", "FAILED"} {
+		run, err := s.fetchLatestProcessByStatus(ctx, catalog, database, table, processType, status)
+		if errors.Is(err, errNoProcess) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if real == nil || run.FinishTime > real.FinishTime {
+			real = run
+		}
+	}
+	if real == nil {
+		return latest, nil
+	}
+	real.LatestSkipped = latest
+	return real, nil
+}
+
+func (s *Service) fetchLatestProcessByStatus(ctx context.Context, catalog, database, table, processType, status string) (*dto.OptimizationInfo, error) {
+	result, err := s.getLatestOptimizingProcessByType(ctx, catalog, database, table, processType, status)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get latest %s optimizing process for %s.%s.%s: %w", processType, catalog, database, table, err)
 	}
@@ -218,22 +250,25 @@ func (s *Service) fetchLatestProcessInfo(ctx context.Context, catalog, database,
 	}
 
 	finishTime, _ := process["finishTime"].(float64)
-	status, _ := process["status"].(string)
+	processStatus, _ := process["status"].(string)
 	runID, _ := process["processId"].(string)
 
 	return &dto.OptimizationInfo{
 		FinishTime: int64(finishTime),
-		Status:     status,
+		Status:     processStatus,
 		RunID:      runID,
 	}, nil
 }
 
-// returns the latest optimizing process for a specific type
-func (s *Service) getLatestOptimizingProcessByType(ctx context.Context, catalog, database, table, processType string) (map[string]interface{}, error) {
+// returns the latest optimizing process for a specific type, optionally filtered by status
+func (s *Service) getLatestOptimizingProcessByType(ctx context.Context, catalog, database, table, processType, status string) (map[string]interface{}, error) {
 	path := fmt.Sprintf(constants.OptPathTableOptimizingProcesses, catalog, database, table)
 
 	params := url.Values{}
 	params.Set("type", processType)
+	if status != "" {
+		params.Set("status", status)
+	}
 	params.Set("page", "1")
 	params.Set("pageSize", "1")
 

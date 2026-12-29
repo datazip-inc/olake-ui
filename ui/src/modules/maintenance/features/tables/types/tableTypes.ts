@@ -27,6 +27,8 @@ export interface FusionLatestRun {
 	finish_time: number
 	status: RunStatus
 	runID?: string
+	// Newest skipped run after this one, when skipped runs followed the last real run.
+	latest_skipped?: FusionLatestRun | null
 }
 
 export interface FusionTable {
@@ -133,6 +135,7 @@ export type LatestRun = {
 	lastRun: string
 	status: RunStatus
 	runID?: string
+	latestSkipped?: LatestRun
 } | null
 export type RunTypeLabel = ValueOf<typeof RUN_TYPE_LABEL>
 

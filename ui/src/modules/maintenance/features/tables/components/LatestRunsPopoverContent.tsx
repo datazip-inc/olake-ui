@@ -35,6 +35,11 @@ const LatestRunsPopoverContent: React.FC<Props> = ({ runs }) => (
 									never run
 								</p>
 							)}
+							{run?.latestSkipped?.lastRun && (
+								<p className="text-[10px] leading-normal text-olake-text-tertiary">
+									skipped {run.latestSkipped.lastRun}
+								</p>
+							)}
 						</div>
 						{cfg && (
 							<div className="flex items-center gap-1">

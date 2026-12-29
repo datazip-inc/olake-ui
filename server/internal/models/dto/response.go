@@ -313,6 +313,9 @@ type OptimizationInfo struct {
 	FinishTime int64  `json:"finish_time,omitempty"`
 	Status     string `json:"status,omitempty"`
 	RunID      string `json:"runID,omitempty"`
+	// LatestSkipped is set when newer runs were skipped: this run is the latest
+	// real run, and LatestSkipped is the newest skipped run after it.
+	LatestSkipped *OptimizationInfo `json:"latest_skipped,omitempty"`
 }
 
 // TableProperties represents the response from setting table properties

@@ -166,6 +166,7 @@ const mapLatestRun = (run: FusionLatestRun | null): LatestRun => {
 		status: run.status,
 		runID: run.runID,
 		lastRun: getRelativeTimeString(run.finish_time),
+		latestSkipped: mapLatestRun(run.latest_skipped ?? null),
 	}
 }
 
