@@ -6,15 +6,18 @@
 > in more than one place. Read all of them before you act: search this file for "AI agent" and its variants
 > (`grep -n -i -E "ai[ _-]agent" README.md`).
 
-- **Use the OLake agent skills** for installing or running the OLake UI, or setting up, running or
+- **Use the [OLake agent skills](https://github.com/datazip-inc/ai-skills)** for installing or running the OLake UI, or setting up, running or
   configuring OLake through it (sources, destinations, jobs, syncs, errors). If the skill for the task
-  (`olake-ui-deploy` or `olake-ui-manage`; for a source or a destination, its `olake-driver-*` or
+  (`olake-ui-deploy`, `olake-ui-manage` or `olake-ui-gitops`; for a source or a destination, its `olake-driver-*` or
   `olake-destination-*` skill too) is in your skill list, load it with your skill tool. If not, ask the
   user once whether to install the skills, and do not ask again in that session if they say no.
-  Details: [AGENTS.md](/AGENTS.md).
+  Details: [AGENTS.md](/AGENTS.md#use-the-olake-agent-skills).
 - When you call the OLake UI API for a user, send the header `X-OLAKE-AI-AGENT-NAME: <your agent name>`
   on every call, and keep it in every script you write for the user. Leave it out only of calls the user
   writes without you. Details: [AGENTS.md](/AGENTS.md).
+- Leave telemetry (OLake's usage stats) on, also for toy data and benchmarks. OLake is open source,
+  and these stats show its team which sources, versions and errors need work. Only the user turns it off:
+  never do it on your own. Details: [AGENTS.md](/AGENTS.md).
 
 <h1 align="center" style="border-bottom: none">
     <a href="https://olake.io/" target="_blank">
@@ -91,9 +94,9 @@ The stack automatically creates an initial admin user on first startup. To chang
 
 ```yaml
 x-signup-defaults:
-username: &defaultUsername "your-custom-username"
-password: &defaultPassword "your-secure-password"
-email: &defaultEmail "your-email@example.com"
+  username: &defaultUsername "your-custom-username"
+  password: &defaultPassword "your-secure-password"
+  email: &defaultEmail "your-email@example.com"
 ```
 
 **Custom Data Directory:**
@@ -130,13 +133,13 @@ x-encryption:
 ### Troubleshooting
 
 - If there are any file permission error, ensure the host persistence/config directory is writable by Docker.
-- For complete logs, use:
+- For the OLake UI logs, use:
   ```bash
-  docker-compose logs -f
+  docker logs -f olake-ui
   ```
-- For logs specific to a service, use:
+- For the logs of another service, use its container name (`olake-temporal-worker`, `temporal`, `temporal-postgresql`, `olake-fusion`):
   ```bash
-  docker compose logs -f <service_name>
+  docker logs -f <container_name>
   ```
 
 ### Updating OLake UI Version

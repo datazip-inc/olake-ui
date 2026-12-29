@@ -4,8 +4,8 @@ React + TypeScript + Ant Design + Tailwind CSS + Vite
 
 ## Requirements
 
-- A latest LTS version of [Node.js](https://nodejs.org/en/download/).
-- [pnpm](https://pnpm.io/installation), a fast, disk-space-efficient package manager for Node.js.
+- [Node.js](https://nodejs.org/en/download/) 22, the version the Docker image builds with.
+- [pnpm](https://pnpm.io/installation) 11.24.0, pinned in `packageManager` in `package.json`.
 
 ## Running the project locally
 
@@ -21,8 +21,12 @@ pnpm install
 3. Start the development server:
 
 ```bash
-pnpm dev
+VITE_IS_DEV=true pnpm dev
 ```
+
+It serves the UI on http://localhost:5173.
+`VITE_IS_DEV=true` sends API calls to the backend on port 8000 (`src/config/apiConfig.ts`); without it they go to the UI's own host and port.
+`make start-frontend` from the repo root runs the same command; the root [CONTRIBUTING.md](../CONTRIBUTING.md) starts the backend.
 
 ### Build and preview
 
@@ -77,7 +81,6 @@ To add a new module, create `src/modules/<name>/index.ts`, register it in `src/c
 
 ```text
 ui/
-├── public/                          # Static assets (e.g. favicon)
 ├── tests/                           # Playwright E2E tests (see tests/README.md)
 │
 ├── src/
@@ -91,6 +94,7 @@ ui/
 │   │   ├── components/              # Reusable UI (DataTable, modals, form widgets)
 │   │   ├── constants/
 │   │   ├── hooks/
+│   │   ├── services/                # Shared API services (operations, reports)
 │   │   ├── types/
 │   │   └── utils/
 │   │
@@ -150,7 +154,7 @@ ui/
 - **TanStack Query** (`@tanstack/react-query`): Server-state management, caching, and data synchronization.
 - **Axios**: HTTP client for API requests.
 - **Zustand**: Client-side state management for auth and UI state.
-- **React Router DOM**: Client-side routing.
+- **React Router** (`react-router`): Client-side routing.
 - **Phosphor Icons** (`@phosphor-icons/react`): Icon library.
 - **React JSON Schema Form** (`@rjsf/*`): Dynamic form rendering from JSON Schema.
 - **clsx**: Conditional class name utility.

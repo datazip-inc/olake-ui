@@ -1,10 +1,10 @@
 # Olake Server API Contract
 
-### For now use olake as project id, later on it can be used to make multitenant system
+The UI uses `123` as the project id (`:projectid`); the server accepts any non-empty value. It is there for a later multi-tenant setup.
 
 ## Base URL
 ```
-http://localhost:8080
+http://localhost:8000
 ```
 
 ## AI agents
@@ -32,9 +32,9 @@ container. Their POST starts the work and returns `202`:
 
 The payload documented for those endpoints below is the operation result.
 
-- `GET /api/v1/project/:projectid/operations/:operationid?wait=N` — status. `wait` long-polls up to
+- `GET /api/v1/project/:projectid/operations/:operationid?wait=N`: status. `wait` long-polls up to
   N seconds (capped at 10). `data`: `{ "status": "running" | "succeeded" | "failed", "error": "string" }`.
-- `GET /api/v1/project/:projectid/operations/:operationid/result` — the result `data`. `409` while
+- `GET /api/v1/project/:projectid/operations/:operationid/result`: the result `data`. `409` while
   running, `404` for an unknown operation or one of another project, `500` when the operation failed.
 
 Request validation (for example the catalog format of a stream difference) still fails on the
@@ -42,11 +42,16 @@ POST, before any operation starts.
 
 ## Authentication
 
+`POST /login` sets the session cookie `olake-session` (HttpOnly, 30 days).
+Every `/api/...` route needs that cookie and returns `401` without it.
+When the server runs with `SESSION_ON=false`, no route checks it, but there is no signed-in user either:
+creating or updating a source, destination or job, activating a job, and `/auth/check` still return `401`.
+
 ### Login
 
 - **Endpoint**: `/login`
 - **Method**: POST
-- **Description**: Authenticate user and get access token
+- **Description**: Authenticate the user and set the `olake-session` cookie
 - **Request Body**:
   ```json
   {
@@ -92,33 +97,111 @@ POST, before any operation starts.
   ```
 
 ### Check Authentication
-- **Endpoint**: `/auth`
+- **Endpoint**: `/auth/check`
 - **Method**: GET
-- **Description**: Verify if user is authenticated
-- **Headers**: `Authorization: Bearer <token>` // we are using cookie currently so frontend take care accordingly
+- **Description**: Verify that the session cookie belongs to a valid user; `401` otherwise
+- **Headers**: `Cookie: olake-session=<session id>`
+- **Response**:
+  ```json
+  {
+    "success": "boolean",
+    "message": "string"
+  }
+  ```
+
+### Telemetry ID
+- **Endpoint**: `/telemetry-id`
+- **Method**: GET
+- **Description**: The anonymous telemetry user ID and the OLake UI version. No session needed.
 - **Response**:
   ```json
   {
     "success": "boolean",
     "message": "string",
     "data": {
-      "username": "string" // can be user id let us discuss, else let us store username in session
+      "user_id": "string",
+      "version": "string"
     }
   }
   ```
 
-## Sources
-### Get All Version Of Source 
-- **Endpoint**: `/api/v1/project/:projectid/sources/versions`
-- **Method**: GET
-- **Description**: Give spec based on source type
-- **Headers**: `Authorization: Bearer <token>`
+## Server
+
+These routes need no session.
+
+- `GET /health`: `{ "status": "ok" }`.
+- `GET /metrics`: Prometheus metrics about sync runs. Returns `404` when `METRICS_ENABLED=false` or ingestion is off.
+- `GET /swagger/*any`: the generated Swagger UI and spec (`server/docs/`).
+
+## Users
+
+### Create User
+- **Endpoint**: `/api/v1/users`
+- **Method**: POST
+- **Headers**: `Cookie: olake-session=<session id>`
 - **Request Body**:
   ```json
   {
-    "type":"string",
+    "username": "string",
+    "password": "string",
+    "email": "string"
   }
   ```
+- **Response**:
+  ```json
+  {
+    "success": "boolean",
+    "message": "string",
+    "data": {
+      "id": "integer",
+      "username": "string",
+      "email": "string"
+    }
+  }
+  ```
+
+### Get All Users
+- **Endpoint**: `/api/v1/users`
+- **Method**: GET
+- **Headers**: `Cookie: olake-session=<session id>`
+- **Response**: `data` is a list of `{ "id": "integer", "username": "string", "email": "string" }`.
+
+### Update User
+- **Endpoint**: `/api/v1/users/:id`
+- **Method**: PUT
+- **Headers**: `Cookie: olake-session=<session id>`
+- **Request Body**:
+  ```json
+  {
+    "username": "string",
+    "email": "string"
+  }
+  ```
+- **Response**: `data` is `{ "id": "integer", "username": "string", "email": "string" }`.
+
+### Delete User
+- **Endpoint**: `/api/v1/users/:id`
+- **Method**: DELETE
+- **Headers**: `Cookie: olake-session=<session id>`
+- **Response**:
+  ```json
+  {
+    "success": "boolean",
+    "message": "string"
+  }
+  ```
+
+## Sources
+
+Sources, destinations, jobs, reports and operations are served only when ingestion is on (`ENABLE_INGESTION`); a Fusion-only install returns `404` for them.
+
+### Get All Version Of Source 
+- **Endpoint**: `/api/v1/project/:projectid/sources/versions`
+- **Method**: GET
+- **Description**: List the released versions of a source connector
+- **Headers**: `Cookie: olake-session=<session id>`
+- **Query Parameters**:
+  - `type` _(required, string)_: source type, for example `postgres`
 - **Response**:
 
   ```json
@@ -133,27 +216,24 @@ POST, before any operation starts.
 ### Get Spec Of Source
 
 - **Endpoint**: `/api/v1/project/:projectid/sources/spec`
-- **Method**: GET
-- **Description**: Give spec based on source type
-- **Headers**: `Authorization: Bearer <token>`
+- **Method**: POST
+- **Description**: Give spec based on source type. With `available_query_engines: true` it returns the connector's query engine matrix instead of the UI spec.
+- **Headers**: `Cookie: olake-session=<session id>`
 - **Request Body**:
   ```json
   {
     "type":"string",
     "version": "string",
-    "type":"string",
-    "version": "string",
+    "available_query_engines": "boolean (optional)"
   }
   ```
-- **Response**:
+- **Response**: `202` with `operation_id` (see [Async operations](#async-operations)). Operation result:
 
   ```json
   {
     "success": "boolean",
     "message": "string",
     "data": {
-      "type": "string",
-      "version": "string",
       "spec": {
         "jsonschema": "object",
         "uischema": "string"
@@ -161,13 +241,14 @@ POST, before any operation starts.
     }
   }
   ```
+  When `available_query_engines` is set and the connector image is too old to support it, the POST answers `200` at once with `data: { "type", "version", "spec": null }`.
 
 ### Source Test Connection
 
 - **Endpoint**: `/api/v1/project/:projectid/sources/test`
 - **Method**: POST
 - **Description**: Test configured source configuration
-- **Headers**: `Authorization: Bearer <token>`
+- **Headers**: `Cookie: olake-session=<session id>`
 - **Request Body**:
 
   ```json
@@ -178,18 +259,18 @@ POST, before any operation starts.
   }
   ```
 
-- **Response**:
+- **Response**: `202` with `operation_id` (see [Async operations](#async-operations)). Operation result:
 
   ```json
 {
-   "success": boolean,
+   "success": "boolean",
   "message": "string",
   "data": {
     "connection_result": {
       "message": "string",
       "status": "string",
       "prerequisites": [ // optional, sources with CDC checks only
-        {"name": "string", "required": boolean, "passed": boolean, "current_value": "string", "recommended_value": "string", "description": "string", "error": "string (optional: why the check could not be evaluated)"}
+        {"name": "string", "required": "boolean", "passed": "boolean", "current_value": "string", "recommended_value": "string", "description": "string", "error": "string (optional: why the check could not be evaluated)"}
       ]
     },
     "logs": "json"
@@ -202,13 +283,13 @@ POST, before any operation starts.
 - **Endpoint**: `/api/v1/project/:projectid/sources`
 - **Method**: POST
 - **Description**: Create a new source
-- **Headers**: `Authorization: Bearer <token>`
+- **Headers**: `Cookie: olake-session=<session id>`
 - **Request Body**:
   ```json
   {
-    "name": "string",  // we have to make sure in database that it must also unique according to project id (for doubt let us discuss)
-    "type": "string", 
-    "version":"string", // this field need to be shown on frontend as well, we discussed at time of design as well
+    "name": "string",
+    "type": "string",
+    "version": "string",
     "config": "json"
   }
   ```
@@ -217,7 +298,7 @@ POST, before any operation starts.
   {
     "success": "boolean",
     "message": "string",
-    "data": { // whatever received send back
+    "data": { // the request body
         "name": "string",  
         "type": "string", 
         "version":"string", 
@@ -231,7 +312,7 @@ POST, before any operation starts.
 - **Endpoint**: `/api/v1/project/:projectid/sources`
 - **Method**: GET
 - **Description**: Retrieve all sources
-- **Headers**: `Authorization: Bearer <token>`
+- **Headers**: `Cookie: olake-session=<session id>`
 - **Response**:
   ```json
   {
@@ -255,20 +336,21 @@ POST, before any operation starts.
             "activate": "boolean",
             "last_run_time": "timestamp",
             "last_run_state": "string",
-            "dest_name": "string"
+            "destination_name": "string",
+            "destination_type": "string"
           }
         ]
       }
     ]
   }
-
+  ```
 
 ### Get Source
 
 - **Endpoint**: `/api/v1/project/:projectid/sources/:id`
 - **Method**: GET
 - **Description**: Retrieve a single source by id
-- **Headers**: `Authorization: Bearer <token>`
+- **Headers**: `Cookie: olake-session=<session id>`
 - **Response**:
 
   ```json
@@ -292,7 +374,8 @@ POST, before any operation starts.
           "activate": "boolean",
           "last_run_time": "timestamp",
           "last_run_state": "string",
-          "dest_name": "string"
+          "destination_name": "string",
+          "destination_type": "string"
         }
       ]
     }
@@ -305,7 +388,7 @@ POST, before any operation starts.
 - **Endpoint**: `/api/v1/project/:projectid/sources/:id`
 - **Method**: PUT
 - **Description**: Update an existing source
-- **Headers**: `Authorization: Bearer <token>`
+- **Headers**: `Cookie: olake-session=<session id>`
 - **Version**: a version below `MinStreamsV2Version` returns `400` when any job of the source
   stores `available_streams_config` + `selected_streams_config`.
 - **Request Body**:
@@ -336,14 +419,14 @@ POST, before any operation starts.
 - **Endpoint**: `/api/v1/project/:projectid/sources/:id`
 - **Method**: DELETE
 - **Description**: Delete a source
-- **Headers**: `Authorization: Bearer <token>`
+- **Headers**: `Cookie: olake-session=<session id>`
 - **Response**:
 ```json
-  {    // Note: it is soft delete not hard delete
+  {
       "success": "boolean",
       "message": "string",
       "data": { 
-        "name" :"string", // name of source deleted
+        "name": "string" // name of the deleted source
       }
   }
 ```
@@ -354,14 +437,10 @@ POST, before any operation starts.
 ### Get All Version Of Destinations 
 - **Endpoint**: `/api/v1/project/:projectid/destinations/versions`
 - **Method**: GET
-- **Description**: Give spec based on source type
-- **Headers**: `Authorization: Bearer <token>`
-- **Request Body**:
-  ```json
-  {
-    "type":"string",
-  }
-  ```
+- **Description**: List the released versions of a destination type
+- **Headers**: `Cookie: olake-session=<session id>`
+- **Query Parameters**:
+  - `type` _(required, string)_: destination type, for example `iceberg`
 - **Response**:
 
   ```json
@@ -375,9 +454,9 @@ POST, before any operation starts.
   ```
 ### Destination Spec
 - **Endpoint**: `/api/v1/project/:projectid/destinations/spec`
-- **Method**: GET
+- **Method**: POST
 - **Description**: Give spec based on destination type
-- **Headers**: `Authorization: Bearer <token>`
+- **Headers**: `Cookie: olake-session=<session id>`
 - **Request Body**:
   ```json
   {
@@ -385,14 +464,12 @@ POST, before any operation starts.
     "version": "string"
   }
   ```
-- **Response**:
+- **Response**: `202` with `operation_id` (see [Async operations](#async-operations)). Operation result:
   ```json
  {
     "success": "boolean",
     "message": "string",
     "data": {
-      "type": "string",
-      "version": "string",
       "spec": {
         "jsonschema": "object",
         "uischema": "string"
@@ -401,28 +478,28 @@ POST, before any operation starts.
   }
   ```
 
-// currently this is not avaialable in olake will build this
-
 ### Test Destination 
 
 - **Endpoint**: `/api/v1/project/:projectid/destinations/test`
 - **Method**: POST
 - **Description**: Test configured destination configuration
-- **Headers**: `Authorization: Bearer <token>`
+- **Headers**: `Cookie: olake-session=<session id>`
 - **Request Body**:
 
   ```json
   {
     "type": "string",
     "version": "string",
-    "config": "json"
+    "config": "json",
+    "source_type": "string (optional: the source driver whose image runs the test)",
+    "source_version": "string (optional)"
   }
   ```
 
-- **Response**:
+- **Response**: `202` with `operation_id` (see [Async operations](#async-operations)). Operation result:
   ```json
  {
-  "success": boolean,
+  "success": "boolean",
   "message": "string",
   "data": {
     "connection_result": {
@@ -439,7 +516,7 @@ POST, before any operation starts.
 - **Endpoint**: `/api/v1/project/:projectid/destinations`
 - **Method**: POST
 - **Description**: Create a new destination
-- **Headers**: `Authorization: Bearer <token>`
+- **Headers**: `Cookie: olake-session=<session id>`
 - **Request Body**:
   ```json
   {
@@ -469,7 +546,7 @@ POST, before any operation starts.
 - **Endpoint**: `/api/v1/project/:projectid/destinations`
 - **Method**: GET
 - **Description**: Retrieve all destinations
-- **Headers**: `Authorization: Bearer <token>`
+- **Headers**: `Cookie: olake-session=<session id>`
 - **Response**:
   ```json
 {
@@ -493,7 +570,8 @@ POST, before any operation starts.
             "activate": "boolean",
             "last_run_time": "timestamp",
             "last_run_state": "string",
-            "source_name": "string"
+            "source_name": "string",
+            "source_type": "string"
           }
         ]
       }
@@ -506,7 +584,7 @@ POST, before any operation starts.
 - **Endpoint**: `/api/v1/project/:projectid/destinations/:id`
 - **Method**: PUT
 - **Description**: Update an existing destination
-- **Headers**: `Authorization: Bearer <token>`
+- **Headers**: `Cookie: olake-session=<session id>`
 - **Request Body**:
   ```json
   {
@@ -535,7 +613,7 @@ POST, before any operation starts.
 - **Endpoint**: `/api/v1/project/:projectid/destinations/:id`
 - **Method**: GET
 - **Description**: Retrieve a single destination by id
-- **Headers**: `Authorization: Bearer <token>`
+- **Headers**: `Cookie: olake-session=<session id>`
 - **Response**:
 
   ```json
@@ -559,7 +637,8 @@ POST, before any operation starts.
           "activate": "boolean",
           "last_run_time": "timestamp",
           "last_run_state": "string",
-          "source_name": "string"
+          "source_name": "string",
+          "source_type": "string"
         }
       ]
     }
@@ -571,11 +650,11 @@ POST, before any operation starts.
 - **Endpoint**: `/api/v1/project/:projectid/destinations/:id`
 - **Method**: DELETE
 - **Description**: Delete a destination
-- **Headers**: `Authorization: Bearer <token>`
+- **Headers**: `Cookie: olake-session=<session id>`
 - **Response**:
 
 ```json
-  { // NOTE: this is only soft delete not hard
+  {
     "success": "boolean",
     "message": "string",
     "data": {
@@ -591,31 +670,43 @@ POST, before any operation starts.
 - **Endpoint**: `/api/v1/project/:projectid/jobs`
 - **Method**: POST
 - **Description**: Create a new job
-- **Headers**: `Authorization: Bearer <token>`
+- **Headers**: `Cookie: olake-session=<session id>`
 - **Streams format**: send the catalog as `streams_config`, or as `available_streams_config` +
   `selected_streams_config` (always both; source version ≥ `MinStreamsV2Version`). An invalid
   catalog format returns `400`.
+- **Source and destination**: send the `id` of an existing one to use it as stored. Send the source's
+  `version` along with its `id`: the v2 catalog check reads it from the request, and fails with `400`
+  without it. The other fields are then ignored. Without `id` the server creates a new one, and a name
+  already in use fails with `500`.
 - **Request Body**:
 
   ```json
   {
     "name": "string",
     "source": {
+      "id": "integer", // of an existing source; without it a new one is created
       "name": "string",
       "type": "string",
       "config": "json",
       "version": "string"
     },
     "destination": {
+      "id": "integer", // of an existing destination; without it a new one is created
       "name": "string",
       "type": "string",
-      "config": "string",
+      "config": "json",
       "version": "string"
     },
     "frequency": "string",
-    "streams_config": "json",               // legacy jobs
-    "available_streams_config": "json",     // v2 jobs only
-    "selected_streams_config": "json"       // v2 jobs only
+    "activate": "boolean (optional)",
+    "advanced_settings": {                  // optional
+      "max_discover_threads": "integer",
+      "index_required": "boolean",
+      "target_query_engines": ["string"]
+    },
+    "streams_config": "string",             // legacy jobs; JSON-encoded catalog
+    "available_streams_config": "string",   // v2 jobs only; JSON-encoded catalog
+    "selected_streams_config": "string"     // v2 jobs only; JSON-encoded catalog
   }
   ```
 
@@ -623,10 +714,7 @@ POST, before any operation starts.
   ```json
   {
     "success": "boolean",
-    "message": "string",
-    "data": {
-      // request body as it is 
-    }
+    "message": "string"
   }
   ```
 
@@ -635,7 +723,7 @@ POST, before any operation starts.
 - **Endpoint**: `/api/v1/project/:projectid/jobs`
 - **Method**: GET
 - **Description**: Retrieve all jobs
-- **Headers**: `Authorization: Bearer <token>`
+- **Headers**: `Cookie: olake-session=<session id>`
 - **Response**:
   ```json
   {
@@ -646,11 +734,13 @@ POST, before any operation starts.
         "id": "int",
         "name": "string",
         "source": {
+          "id": "int",
           "name": "string",
           "type": "string",
           "version": "string"
         },
         "destination": {
+          "id": "int",
           "name": "string",
           "type": "string",
           "version": "string"
@@ -658,13 +748,14 @@ POST, before any operation starts.
         "frequency": "string",
         "last_run_time": "timestamp",
         "last_run_state": "string",
-        "last_run_type": "string",
+        "last_run_type": "string", // "sync" or "clear"
+        "last_run_id": "string",   // workflow ID of the last run; opens its logs
         "created_at": "timestamp",
         "updated_at": "timestamp",
         "activate": "boolean",
         "created_by":  "string", // username 
-        "updated_by":  "string" // username
-      // can also send state but if it is required
+        "updated_by":  "string", // username
+        "advanced_settings": "json" // optional
       }
     ]
   }
@@ -675,7 +766,7 @@ POST, before any operation starts.
 - **Endpoint**: `/api/v1/project/:projectid/jobs/:id`
 - **Method**: GET
 - **Description**: Retrieve a single job by id
-- **Headers**: `Authorization: Bearer <token>`
+- **Headers**: `Cookie: olake-session=<session id>`
 - **Response**:
 
   ```json
@@ -686,12 +777,14 @@ POST, before any operation starts.
       "id": "int",
       "name": "string",
       "source": {
+        "id": "int",
         "name": "string",
         "type": "string",
         "config": "json",
         "version": "string"
       },
       "destination": {
+        "id": "int",
         "name": "string",
         "type": "string",
         "config": "json",
@@ -704,11 +797,13 @@ POST, before any operation starts.
       "last_run_time": "timestamp",
       "last_run_state": "string",
       "last_run_type": "string",
+      "last_run_id": "string",
       "created_at": "timestamp",
       "updated_at": "timestamp",
       "activate": "boolean",
       "created_by":  "string",
-      "updated_by":  "string"
+      "updated_by":  "string",
+      "advanced_settings": "json"
     }
   }
   ```
@@ -718,60 +813,53 @@ POST, before any operation starts.
 - **Endpoint**: `/api/v1/project/:projectid/jobs/:id`
 - **Method**: PUT
 - **Description**: Update an existing job
-- **Headers**: `Authorization: Bearer <token>`
+- **Headers**: `Cookie: olake-session=<session id>`
 - **Streams format**: send the catalog as `streams_config`, or as `available_streams_config` +
   `selected_streams_config` (always both; source version ≥ `MinStreamsV2Version`). A job that
   stores `available_streams_config` + `selected_streams_config` cannot switch back to
   `streams_config`. An invalid catalog format returns `400`.
+- **Source and destination**: send the `id` of an existing one to use it as stored. Send the source's
+  `version` along with its `id`: the v2 catalog check reads it from the request, and fails with `400`
+  without it. The other fields are then ignored. Without `id` the server creates a new one, and a name
+  already in use fails with `500`.
 - **Request Body**:
 
   ```json
   {
     "name": "string",
     "source": {
+      "id": "integer", // of an existing source; without it a new one is created
       "name": "string",
       "type": "string",
       "config": "json",
       "version": "string"
     },
     "destination": {
+      "id": "integer", // of an existing destination; without it a new one is created
       "name": "string",
       "type": "string",
       "config": "json",
       "version": "string"
     },
     "frequency": "string",
-    "streams_config": "json",               // legacy jobs
-    "available_streams_config": "json",     // v2 jobs only
-    "selected_streams_config": "json",      // v2 jobs only
+    "streams_config": "string",             // legacy jobs; JSON-encoded catalog
+    "available_streams_config": "string",   // v2 jobs only; JSON-encoded catalog
+    "selected_streams_config": "string",    // v2 jobs only; JSON-encoded catalog
     "difference_streams": "string",
-    "activate": "boolean" // send this to activate or deactivate job
+    "activate": "boolean", // always send the current value; see below
+    "advanced_settings": "json" // same shape as on create; leaving it out erases the stored settings
   }
   ```
+
+  - `activate`: always send the job's current value. This call does not pause or resume the schedule; use
+    `POST /api/v1/project/:projectid/jobs/:id/activate` for that.
+  - Send `advanced_settings` with every update: without it, the job's stored settings are erased.
 
 - **Response**:
   ```json
   {
     "success": "boolean",
-    "message": "string",
-    "data": {
-      "name": "string",
-      "source": {
-        "name": "string",
-        "type": "string",
-        "config": "json",
-        "version": "string"
-      },
-      "destination": {
-        "name": "string",
-        "type": "string",
-        "config": "json",
-        "version": "string"
-      },
-      "frequency": "string",
-      "streams_config": "json",
-      "activate": "boolean"
-    }
+    "message": "string"
   }
   ```
 
@@ -784,16 +872,13 @@ POST, before any operation starts.
 - **Endpoint**: `/api/v1/project/:projectid/jobs/:id`
 - **Method**: DELETE
 - **Description**: Delete a job
-- **Headers**: `Authorization: Bearer <token>`
+- **Headers**: `Cookie: olake-session=<session id>`
 - **Response**:
 
 ```json
 {
     "success": "boolean",
-    "message": "string",
-    "data": {
-      "name": "boolean"
-    }
+    "message": "string"
 }
 ```
 
@@ -808,7 +893,7 @@ POST, before any operation starts.
     them (version ≥ `MinStreamsV2Version`), otherwise `streams_config`.
   - Exactly one format is set; the fields of the other format are `null`. Check
     `available_streams` first, then fall back to `streams_config`.
-- **Headers**: `Authorization: Bearer <token>`
+- **Headers**: `Cookie: olake-session=<session id>`
 - **Request Body**:
 
   ```json
@@ -818,17 +903,20 @@ POST, before any operation starts.
     "version": "string",
     "config": "json",
     "job_id": "integer",
-    "job_name": "string"
+    "job_name": "string",
+    "max_discover_threads": "integer (optional)",
+    "target_query_engines": ["string"],     // optional; resend on every discover
+    "destination_config": "string (optional: narrows available_update_types to what the destination can apply)"
   }
   ```
 
 - **Response**: `202` with `operation_id` (see [Async operations](#async-operations)). The operation
-  result is below; each field is a catalog file exactly as the CLI wrote it, so a client can send it
-  back unchanged on job create/update.
-  - `streams_config`: `streams.json` — `{ streams, selected_streams }`; `selected_streams` entries are
+  result is below; each field is a catalog file as a JSON object, exactly as the CLI wrote it. Job create
+  and update take each catalog as a JSON-encoded string (`JSON.stringify` it first); an object gets a `400`.
+  - `streams_config`: `streams.json`, `{ streams, selected_streams }`; `selected_streams` entries are
     fully written out.
-  - `available_streams`: `available_streams.json` — holds `streams`.
-  - `selected_streams`: `selected_streams.json` — `{ selected_streams }`; entries are sparse
+  - `available_streams`: `available_streams.json`, which holds `streams`.
+  - `selected_streams`: `selected_streams.json`, `{ selected_streams }`; entries are sparse
     (`normalization`/`append_mode`/`update_type` fall back to `default_stream_properties`, absent
     `selected_columns` means all columns, `sync_mode`/`cursor_field`/`destination_*` override the
     stream's values).
@@ -850,73 +938,7 @@ POST, before any operation starts.
 - **Endpoint**: `/api/v1/project/:projectid/jobs/:id/sync`
 - **Method**: POST
 - **Description**: Sync the job
-- **Headers**: `Authorization: Bearer <token>`
-- **Response**:
-
-  ```json
-  {
-    "success": "boolean",
-    "message": "string"
-  }
-  ```
-
-### Activate/Inactivate Job
-
-- **Endpoint**: `/api/v1/project/:projectid/jobs/:id/activate`
-
-- **Method**: POST
-- **Description**: Update the activate status of job
-- **Headers**: `Authorization: Bearer <token>`
-- **Request Body**:
-
-  ```json
-  {
-   "activate":boolean
-  }
-  ```
-
-- **Response**:
-  ```json
-  {
-    "success": "boolean",
-    "message": "string",
-    "data": {
-      // request body as it is
-    }
-  }
-  ```
-
-### Job Tasks
-
-- **Endpoint**: `/api/v1/project/:projectid/jobs/:jobid/tasks`
-- **Method**: GET
-- **Description**: Give the History of jobs
-- **Headers**: `Authorization: Bearer <token>`
-
-- **Response**:
-
-  ```json
-  {
-    "success": "boolean",
-    "message": "string",
-    "data": [
-      {
-        "file_path": "string",
-        "start_time": "timestamp",
-        "runtime": "integer",
-        "status": "string",
-        "job_type": "string"
-      }
-    ]
-  }
-  ```
-### cancel Job workflow
-
-- **Endpoint**: `/api/v1/project/:projectid/jobs/:jobid/cancel`
-- **Method**: GET
-- **Description**: Cancel the job workflow
-- **Headers**: `Authorization: Bearer <token>`
-
+- **Headers**: `Cookie: olake-session=<session id>`
 - **Response**:
 
   ```json
@@ -929,39 +951,75 @@ POST, before any operation starts.
   }
   ```
 
-
 ### Activate/Inactivate Job
 
 - **Endpoint**: `/api/v1/project/:projectid/jobs/:id/activate`
+
 - **Method**: POST
 - **Description**: Update the activate status of job
-- **Headers**: `Authorization: Bearer <token>`
+- **Headers**: `Cookie: olake-session=<session id>`
 - **Request Body**:
 
   ```json
   {
-   "activate":boolean
+   "activate": "boolean"
   }
   ```
 
-  - **Response**:
+- **Response**:
+  ```json
+  {
+    "success": "boolean",
+    "message": "string"
+  }
+  ```
+
+### Job Tasks
+
+- **Endpoint**: `/api/v1/project/:projectid/jobs/:id/tasks`
+- **Method**: GET
+- **Description**: Give the History of jobs
+- **Headers**: `Cookie: olake-session=<session id>`
+
+- **Response**:
 
   ```json
   {
     "success": "boolean",
     "message": "string",
-    "data": {
-      "activate": "boolean"
-    }
+    "data": [
+      {
+        "file_path": "string",
+        "start_time": "timestamp",
+        "runtime": "string",   // for example "1m30s"
+        "status": "string",
+        "job_type": "string"   // "sync" or "clear"
+      }
+    ]
+  }
+  ```
+### cancel Job workflow
+
+- **Endpoint**: `/api/v1/project/:projectid/jobs/:id/cancel`
+- **Method**: GET
+- **Description**: Cancel the job workflow
+- **Headers**: `Cookie: olake-session=<session id>`
+
+- **Response**:
+
+  ```json
+  {
+    "success": "boolean",
+    "message": "string"
   }
   ```
 
 ### Fetch Job Task Logs
 
-- **Endpoint**: `/api/v1/project/:projectid/jobs/:jobid/tasks/:taskid/logs`
+- **Endpoint**: `/api/v1/project/:projectid/jobs/:id/tasks/:taskid/logs`
 - **Method**: POST
 - **Description**: Fetch logs for a specific job task with cursor-based pagination supporting both older and newer directions. Sync logs come from the connector (`olake.log`, or `connector-*` chunks in S3 storage mode); worker logs come from the worker that ran the job (`worker.log`, or `logs/worker/worker-*` chunks in S3 mode). With `source=all` both are merged by time.
-- **Headers**: `Authorization: Bearer <token>`
+- **Headers**: `Cookie: olake-session=<session id>`
 - **Query Params**:
   - `source` _(optional, string)_: `"all"` (default), `"sync"` or `"worker"`.
   - `cursor` _(optional, string)_: opaque cursor from a previous response (`older_cursor` / `newer_cursor`). Omit or send empty for tailing from the end.
@@ -973,7 +1031,8 @@ POST, before any operation starts.
   {
     "file_path": "string"
   }
-  
+  ```
+
 - **Response**:
 
   ```json
@@ -1006,9 +1065,9 @@ POST, before any operation starts.
 - **Endpoint**: `/api/v1/project/:projectid/jobs/:id/logs/download`
 - **Method**: GET
 - **Description**: Download all log files and state.json for a specific job task as a compressed tar.gz archive. The archive includes all files from the sync logs directory and the state.json file.
-- **Headers**: `Authorization: Bearer <token>`
+- **Headers**: `Cookie: olake-session=<session id>`
 - **Query Parameters**:
-  - `file_path` _(required, string)_: file path of the task
+  - `file_path` _(required, string)_: file path of the task (the `file_path` of a task from Job Tasks)
 
 - **Response**:  
   When requested, the browser will start downloading a file named `job-{id}-logs-{timestamp}.tar.gz`, which is a compressed archive containing all logs and the state file.  
@@ -1032,7 +1091,7 @@ POST, before any operation starts.
 - **Endpoint**: `/api/v1/project/:projectid/check-unique`
 - **Method**: POST
 - **Description**: Check if a name is unique for a given entity type (job, source, or destination)
-- **Headers**: `Authorization: Bearer <token>`
+- **Headers**: `Cookie: olake-session=<session id>`
 - **Request Body**:
 
   ```json
@@ -1049,10 +1108,12 @@ POST, before any operation starts.
     "success": "boolean",
     "message": "string",
     "data": {
-     "unique": "boolean"
+     "unique": "boolean" // always true; a taken name returns 409
     }
   }
   ```
+
+- **Errors**: `400` invalid request, `409` the name is already taken.
 
 
 ### Clear destination for a Job
@@ -1061,7 +1122,7 @@ POST, before any operation starts.
 - **Endpoint**: `/api/v1/project/:projectid/jobs/:id/clear-destination`
 - **Method**: POST
 - **Description**: clears the destination data
-- **Headers**: `Authorization: Bearer <token>`
+- **Headers**: `Cookie: olake-session=<session id>`
 
 - **Response**: 
 
@@ -1078,7 +1139,7 @@ POST, before any operation starts.
 - **Endpoint**: `/api/v1/project/:projectid/jobs/:id/clear-destination`
 - **Method**: GET
 - **Description**: Get the status of clear destination operation for a job
-- **Headers**: `Authorization: Bearer <token>`
+- **Headers**: `Cookie: olake-session=<session id>`
 
 - **Response**: 
 
@@ -1092,14 +1153,14 @@ POST, before any operation starts.
   }
   ```
   
-  ### Difference Streams
+### Difference Streams
 - **Endpoint**: `/api/v1/project/:projectid/jobs/:id/stream-difference`
 - **Method**: POST
 - **Description**: returns the stream difference between the job's saved catalog and the updated
   one. Send the updated catalog as `updated_streams_config` or as
   `updated_available_streams_config` + `updated_selected_streams_config`. An invalid catalog
   format returns `400` before any operation starts.
-- **Headers**: `Authorization: Bearer <token>`
+- **Headers**: `Cookie: olake-session=<session id>`
 - **Request Body**:
 
   ```json
@@ -1130,7 +1191,7 @@ POST, before any operation starts.
 - **Endpoint**: `/api/v1/project/:projectid/settings`
 - **Method**: GET
 - **Description**: Get system-level settings for a project (including webhook alert URL).
-- **Headers**: `Authorization: Bearer <token>`
+- **Headers**: `Cookie: olake-session=<session id>`
 
 - **Response**:
 
@@ -1153,7 +1214,7 @@ POST, before any operation starts.
 - **Endpoint**: `/api/v1/project/:projectid/settings`
 - **Method**: PUT
 - **Description**: Update system-level settings for a project.
-- **Headers**: `Authorization: Bearer <token>`
+- **Headers**: `Cookie: olake-session=<session id>`
 
 - **Request Body**:
 
@@ -1184,7 +1245,7 @@ POST, before any operation starts.
 - **Endpoint**: `/api/v1/platform/releases`
 - **Method**: GET
 - **Description**: Fetch release metadata for Olake UI and Worker, Helm, and Olake.
-- **Headers**: `Authorization: Bearer <token>`
+- **Headers**: `Cookie: olake-session=<session id>`
 - **Query Parameters**:
   - `limit` _(optional, number)_: Max number of releases to fetch for each component.
 
@@ -1213,6 +1274,24 @@ POST, before any operation starts.
   }
   ```
 
+### Module Status
+
+- **Endpoints**: `/api/v1/platform/ingestion/status`, `/api/v1/platform/opt/status`
+- **Method**: GET
+- **Description**: Whether the ingestion module and the optimization (Fusion) module are on.
+- **Headers**: `Cookie: olake-session=<session id>`
+- **Response**:
+
+  ```json
+  {
+    "success": "boolean",
+    "message": "string",
+    "data": {
+      "enabled": "boolean"
+    }
+  }
+  ```
+
 ## Reports
 
 ### Send Issue Report
@@ -1225,7 +1304,7 @@ POST, before any operation starts.
   The server reads the run's error, configs and logs, removes credentials, and sends the report with the run's files to OLake's Slack as plain text files.
   The catalog files are left out, and a connector log too large to send whole is sent as its head, a few windows from the middle and its tail.
   It answers once the report is delivered, which can take a minute or two for large logs, so allow a long client timeout.
-- **Headers**: `Authorization: Bearer <token>`
+- **Headers**: `Cookie: olake-session=<session id>`
 - **Request Body**:
 
   ```json
@@ -1261,9 +1340,71 @@ POST, before any operation starts.
 
 - **Errors**: `400` invalid request, `404` run not found, `502` the report could not be delivered.
 
+## Operations
+
+`GET /api/v1/project/:projectid/operations/:operationid` and `GET /api/v1/project/:projectid/operations/:operationid/result`: see [Async operations](#async-operations).
+
+## Optimization (Fusion)
+
+Served only when optimization is on (`ENABLE_OPTIMIZATION`). Every route needs the session cookie.
+
+- `GET /api/opt/v1/catalog/resources/spec`: the catalog form spec, `data: { "spec": object }`.
+- `POST /api/opt/v1/catalog`: create a catalog; the body is the catalog config as JSON.
+- `GET /api/opt/v1/catalog/:catalog`: the catalog's config.
+- `PUT /api/opt/v1/catalog/:catalog`: update a catalog; the body is the catalog config as JSON. Its `catalog_name` must be the same as `:catalog`: the server updates the catalog named in the body and ignores the path.
+- `DELETE /api/opt/v1/catalog/:catalog`: delete a catalog.
+- `GET /api/opt/v1/:catalog/:database/tables`: the database's tables with their size, health score, last minor, major, full and snapshot expiry runs, and whether optimization is enabled.
+- `PUT /api/opt/v1/:catalog/:database/tables/config`: set optimization properties on tables:
+
+  ```json
+  {
+    "tables": ["string"],
+    "sql_input": {
+      "minor_cron": "string",
+      "major_cron": "string",
+      "full_cron": "string",
+      "target_file_size": "integer", // in MB
+      "enabled_for_optimization": "string",
+      "snapshot_expiry_enabled": "string",
+      "snapshot_expiry_cron": "string",
+      "snapshot_keep_duration": "string",
+      "snapshot_keep_min_count": "integer"
+    }
+  }
+  ```
+
+  Omitted `sql_input` fields leave the table's value unchanged.
+
+  Response:
+
+  ```json
+  {
+    "success": "boolean",
+    "message": "string",
+    "data": {
+      "sessionId": "string",
+      "success": "boolean",
+      "logs": ["string"]
+    }
+  }
+  ```
+
+  The call answers `200` with the outer `success: true` even when the SQL failed. Check `data.success` and
+  `data.logs`: Fusion can report a failed query as finished, and then only the logs show the error.
+- Any other `/api/opt/v1/*` path is forwarded to Fusion's `/api/ams/v1/*` API, and its JSON answer is returned as `data`.
+
+## Internal
+
+Not for clients. They need no session and, like the ingestion routes, exist only when ingestion is on.
+The Temporal worker calls the sync-telemetry route (`OLAKE_CALLBACK_URL`).
+
+- `POST /internal/worker/callback/sync-telemetry`: sync telemetry events from the worker.
+- `POST /internal/project/:projectid/jobs/:id/clear-destination/recover`: restore the sync schedule after a failed clear destination.
+- `PUT /internal/project/:projectid/jobs/:id/statefile`: save a job's state, body `{ "state_file": "string" }`.
+
 ## Error Responses
 
-All endpoints may return the following error responses:
+All endpoints return errors in this shape; `message` describes the failure. The common codes are:
 
 ### 400 Bad Request
 
@@ -1280,15 +1421,6 @@ All endpoints may return the following error responses:
 {
   "success": false,
   "message": "Authentication required"
-}
-```
-
-### 403 Forbidden
-
-```json
-{
-  "success": false,
-  "message": "Insufficient permissions"
 }
 ```
 
@@ -1312,9 +1444,11 @@ All endpoints may return the following error responses:
 
 ## CORS Configuration
 
-The API allows requests from:
+CORS headers are sent only when `RUN_MODE=localdev` (what `make start-backend` sets), for the Vite dev server:
 
-- Origin: `http://localhost:8000`
-- Methods: GET, POST, PUT, DELETE, OPTIONS
-- Headers: Origin, Content-Type, Accept, Authorization
+- Origin: the request's `Origin`, echoed back
+- Methods: GET, POST, PUT, DELETE, OPTIONS, PATCH
+- Headers: Origin, Authorization, Content-Type, Accept
 - Credentials: true
+
+In other run modes the server serves the frontend itself, so requests are same-origin.

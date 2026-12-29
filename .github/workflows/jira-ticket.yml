@@ -26,8 +26,8 @@ jobs:
             // A staging -> master PR ships commits whose own PRs named their tickets, and a bot's PR has none to name.
             if (pr.base.ref === 'master' || pr.user.type === 'Bot') return;
 
-            // Jira and the OLake SOP app link a PR by the keys in its title and branch, never its body.
-            if ([pr.title, pr.head.ref].some((text) => /\bOL-\d+\b/.test(text))) return;
+            // Jira and olake-jira-bot link a PR by the OL keys in its title, branch and description.
+            if ([pr.title, pr.head.ref, pr.body || ''].some((text) => /\bOL-\d+\b/.test(text))) return;
 
             // A datazip.io author, by their profile's public email or their own commits' emails on this PR, needs an OL ticket.
             const { data: author } = await github.rest.users.getByUsername({ username: pr.user.login });
@@ -40,7 +40,7 @@ jobs:
             const emails = [author.email, ...commits.filter((c) => c.author?.login === pr.user.login).map((c) => c.commit.author?.email)];
             if (emails.some((email) => /@datazip\.io$/i.test(email || ''))) {
               core.setFailed(
-                'Jira Ticket Required: Please put the OL ticket key, such as OL-123, in the PR title or branch name. Jira and the OLake SOP app read the key there, not in the description.'
+                'Jira Ticket Required: Please name the OL ticket, such as OL-123, in the PR title, branch name or description.'
               );
               return;
             }
