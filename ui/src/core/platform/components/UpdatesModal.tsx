@@ -9,6 +9,7 @@ import clsx from "clsx"
 import { useState, useEffect } from "react"
 import ReactMarkdown from "react-markdown"
 
+import { useOptimizationStatus } from "../hooks/useOptimizationStatus"
 import { usePlatformStore } from "../stores"
 import { ReleaseMetadataResponse, ReleaseType } from "../types"
 
@@ -17,12 +18,14 @@ const CATEGORIES: ReleaseType[] = [
 	ReleaseType.OLAKE_UI_WORKER,
 	ReleaseType.OLAKE_HELM,
 	ReleaseType.OLAKE,
+	ReleaseType.OLAKE_FUSION,
 ]
 
 const RELEASE_TYPE_TO_LABEL: Record<ReleaseType, string> = {
 	[ReleaseType.OLAKE_UI_WORKER]: "OLake UI and Worker",
 	[ReleaseType.OLAKE_HELM]: "OLake Helm",
 	[ReleaseType.OLAKE]: "OLake",
+	[ReleaseType.OLAKE_FUSION]: "OLake Fusion",
 	[ReleaseType.FEATURES]: "Features",
 }
 
@@ -72,6 +75,10 @@ const UpdatesModal = ({
 	onClose: () => void
 }) => {
 	const { releases, seenCategories, markCategoryAsSeen } = usePlatformStore()
+	const optimization = useOptimizationStatus()
+	const categories = optimization.data?.enabled
+		? CATEGORIES
+		: CATEGORIES.filter(category => category !== ReleaseType.OLAKE_FUSION)
 	const [selectedCategory, setSelectedCategory] = useState<ReleaseType>(
 		ReleaseType.OLAKE_UI_WORKER,
 	)
@@ -134,7 +141,7 @@ const UpdatesModal = ({
 					{/* Left Sidebar */}
 					<div className="w-[255px] border-r border-gray-200">
 						{/* Categories */}
-						{CATEGORIES.map(category => {
+						{categories.map(category => {
 							const hasNewReleases = releases?.[category]?.releases.some(
 								(r: ReleaseMetadataResponse) => r.tags.includes("New Release"),
 							)
