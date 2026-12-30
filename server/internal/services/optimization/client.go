@@ -6,6 +6,7 @@ import (
 	"crypto/md5"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -146,6 +147,16 @@ func (s *Service) generateEncryptString(params url.Values) string {
 	return strings.Join(parts, "")
 }
 
+// withoutURL drops the URL that net/http puts in its errors: the one of a Fusion request holds the
+// apiKey and signature, and these errors reach the logs and the API's answer.
+func withoutURL(err error) error {
+	var urlErr *url.Error
+	if errors.As(err, &urlErr) {
+		return urlErr.Err
+	}
+	return err
+}
+
 func (s *Service) sendRequest(ctx context.Context, method, path string, queryParams url.Values, bodyBytes []byte) ([]byte, int, http.Header, error) {
 	apiKey, apiSecret, _ := s.credentials()
 	signature := s.calculateSignature(apiKey, apiSecret, queryParams)
@@ -163,14 +174,14 @@ func (s *Service) sendRequest(ctx context.Context, method, path string, queryPar
 	}
 	req, err := http.NewRequestWithContext(ctx, method, fullURL, bodyReader)
 	if err != nil {
-		return nil, 0, nil, fmt.Errorf("failed to create request to optimization: %s", err)
+		return nil, 0, nil, fmt.Errorf("failed to create request to optimization: %s", withoutURL(err))
 	}
 	if bodyBytes != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
 	resp, err := s.client.Do(req)
 	if err != nil {
-		return nil, 0, nil, fmt.Errorf("failed to send request: %s", err)
+		return nil, 0, nil, fmt.Errorf("failed to send request: %s", withoutURL(err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 

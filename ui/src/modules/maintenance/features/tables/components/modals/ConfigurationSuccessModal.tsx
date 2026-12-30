@@ -9,9 +9,10 @@ import RunTimeChips from "../RunTimeChips"
 type ConfigurationSuccessModalProps = {
 	open: boolean
 	onClose: () => void
-	// Upcoming optimize runs across Lite/Medium/Full, earliest first.
-	optimizeRuns: string[]
-	// Upcoming cleanup runs; undefined when cleanup was not part of this save (bulk, untouched).
+	// Upcoming optimize runs across the Lite/Medium/Full schedules this save wrote, earliest
+	// first; undefined when it wrote none of them (a bulk edit that left them untouched).
+	optimizeRuns?: string[]
+	// Upcoming cleanup runs; undefined when this save did not write the cleanup schedule.
 	cleanupRuns?: string[]
 }
 
@@ -45,25 +46,20 @@ const ConfigurationSuccessModal: React.FC<ConfigurationSuccessModalProps> = ({
 	const onCloseRef = useRef(onClose)
 	onCloseRef.current = onClose
 
+	// One tick a second while open; at 0 the modal closes itself.
 	useEffect(() => {
 		if (!open) {
 			setCountdown(COUNTDOWN_START)
 			return
 		}
+		if (countdown === 0) {
+			onCloseRef.current()
+			return
+		}
 
-		const interval = setInterval(() => {
-			setCountdown(prev => {
-				if (prev <= 1) {
-					clearInterval(interval)
-					onCloseRef.current()
-					return 0
-				}
-				return prev - 1
-			})
-		}, 1000)
-
-		return () => clearInterval(interval)
-	}, [open])
+		const timer = setTimeout(() => setCountdown(countdown - 1), 1000)
+		return () => clearTimeout(timer)
+	}, [open, countdown])
 
 	return (
 		<Modal
@@ -92,10 +88,12 @@ const ConfigurationSuccessModal: React.FC<ConfigurationSuccessModalProps> = ({
 
 				{/* Upcoming runs */}
 				<div className="mt-10 flex w-full flex-col items-center gap-6 px-8">
-					<NextRuns
-						title="Next 3 optimize runs"
-						runs={optimizeRuns}
-					/>
+					{optimizeRuns && (
+						<NextRuns
+							title="Next 3 optimize runs"
+							runs={optimizeRuns}
+						/>
+					)}
 					{cleanupRuns && (
 						<NextRuns
 							title="Next 3 cleanup runs"

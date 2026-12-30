@@ -29,5 +29,5 @@ export const RUN_LOG_SOURCE_STYLES = {
 	},
 } as const
 
-// Query param the run history page sets on the logs route, carrying the run's RunType.
+// Query param the Runs tab sets on the logs route, carrying the run's RunType.
 export const RUN_LOGS_TYPE_QUERY_PARAM = "runType"

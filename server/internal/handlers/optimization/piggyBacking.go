@@ -28,11 +28,13 @@ func (h *Handler) PiggyBacking(c *gin.Context) {
 		body = json.RawMessage(raw)
 	}
 
-	transformedPath := strings.Replace(req.URL.Path, "/api/opt/v1/", "/api/ams/v1/", 1)
+	// EscapedPath keeps %2F / %25 from the UI intact; sendRequest builds the URL by string concat
+	// and the signature only covers query params, so nothing is re-encoded.
+	transformedPath := strings.Replace(req.URL.EscapedPath(), "/api/opt/v1/", "/api/ams/v1/", 1)
 
 	data, statusCode, headers, err := h.opt.PiggyBacking(req.Context(), req.Method, transformedPath, req.URL.Query(), body)
 	if err != nil {
-		utils.ErrorResponse(c, statusCode, "upstream request failed", err)
+		utils.ErrorResponse(c, upstreamStatus(err), "upstream request failed", err)
 		return
 	}
 

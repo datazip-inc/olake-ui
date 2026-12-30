@@ -22,6 +22,34 @@ build:
 frontend-format-check:
 	cd ui; pnpm run format:check
 
+## Release artifacts for the Docker image. The Dockerfile only copies these, so no build
+## step runs inside Docker (and none under QEMU for other architectures).
+##   ui/dist                         UI, built once (it is the same for every platform)
+##   dist/<os>/<arch>/olake-server   server, cross-compiled for each platform
+## PLATFORMS takes a comma- or space-separated list, the same value `docker buildx --platform` takes.
+## Example: make dist PLATFORMS=linux/amd64
+PLATFORMS ?= linux/amd64,linux/arm64
+comma := ,
+
+dist: dist-ui dist-server
+
+dist-ui:
+	cd ui && pnpm install --frozen-lockfile && pnpm run build
+
+# dist/ is wiped first so a binary from an older build can never end up in the image.
+dist-server:
+	@for p in $(subst $(comma), ,$(PLATFORMS)); do \
+		case "$$p" in */*/*) echo "dist-server: $$p: platform variants are not supported" >&2; exit 1;; esac; \
+	done
+	rm -rf dist
+	@set -e; for p in $(subst $(comma), ,$(PLATFORMS)); do \
+		echo "Building olake-server for $$p"; \
+		(cd server && CGO_ENABLED=0 GOOS=$${p%/*} GOARCH=$${p#*/} \
+			go build -trimpath -ldflags="-w -s" -o ../dist/$$p/olake-server .); \
+	done
+
+.PHONY: dist dist-ui dist-server
+
 gofmt:
 	gofmt -l -s -w .
 
@@ -81,11 +109,7 @@ start-backend:
 start-temporal:
 	cd $(SERVER_DIR) &&  docker compose down && $(BACKEND_ENV_VARS) docker compose up -d
 
-# Start Temporal Go worker
-start-temporal-server:
-	cd $(SERVER_DIR) && $(BACKEND_ENV_VARS)  go run ./cmd/temporal-worker/main.go
-
 # Create a user with specified username, password and email (e.g. make create-user username=admin password=admin123 email=admin@example.com)
 create-user:
-	@curl -s -X POST http://localhost:8000/signup -H "Content-Type: application/json" -d "{\"username\":\"$(username)\",\"password\":\"$(password)\",\"email\":\"$(email)\"}" | grep -q "\"success\": true" && echo "User $(username) created successfully" || echo "Failed to create user $(username)"
+	@curl -s -X POST http://localhost:8000/signup -H "Content-Type: application/json" -d "{\"username\":\"$(username)\",\"password\":\"$(password)\",\"email\":\"$(email)\"}" | grep -q "\"success\":true" && echo "User $(username) created successfully" || echo "Failed to create user $(username)"
 
