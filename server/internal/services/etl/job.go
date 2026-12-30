@@ -296,7 +296,7 @@ func (s Service) SyncJob(ctx context.Context, projectID string, jobID int) (inte
 	if telemetry.IsAIAgent(ctx) {
 		err = s.temporal.RunSyncAsAIAgent(ctx, job)
 	} else {
-		err = s.temporal.TriggerSync(ctx, projectID, jobID)
+		err = s.temporal.TriggerSchedule(ctx, projectID, jobID)
 	}
 	if err != nil {
 		// the handler prefixes it with "failed to trigger sync"

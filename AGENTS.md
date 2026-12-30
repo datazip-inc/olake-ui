@@ -48,7 +48,7 @@ destinations, test connection, discover, jobs, sync, clear destination. OLake re
 that agents drive and tell the agents apart. A sync you start is counted; scheduled syncs are not.
 
 Apart from the usage stats, the header changes only what a sync call returns. If the job already has a
-run going, the call returns a 500 with `a sync is already running`; without the header it returns a 200.
+run going, the call returns a 409 with `a sync is already running`; without the header it returns a 200.
 Neither starts a second run. All the errors are under Job Sync in [api-contract.md](api-contract.md).
 
 ```bash

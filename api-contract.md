@@ -952,11 +952,10 @@ Sources, destinations, jobs, reports and operations are served only when ingesti
   }
   ```
 
-- **Agent syncs**: with `X-OLAKE-AI-AGENT-NAME`, the run starts through the job's schedule, marked as agent-driven. For about a second, while the run starts, the schedule is paused with the note `agent sync starting`.
-- **Errors** (status 500, `message` starts with `failed to trigger sync:`):
-  - `a sync is starting, try again`: an agent sync is starting on this job. Retry after a second.
-  - `a sync is already running`: agent syncs only. A run of the job is going, so no agent run starts.
-  - `the job's schedule is paused, try again later`: agent syncs only. The schedule is paused for a reason other than an agent sync, such as a clear destination.
+- **Agent syncs**: with `X-OLAKE-AI-AGENT-NAME`, the run starts through the job's schedule, marked as agent-driven.
+- **Errors**, agent syncs only (status 409, `message` starts with `failed to trigger sync:`):
+  - `a sync is already running`: a run of the job is going, so no agent run starts.
+  - `the job's schedule is paused, try again later`: a clear destination is about to run, or one failed and left the schedule paused.
 
 ### Activate/Inactivate Job
 

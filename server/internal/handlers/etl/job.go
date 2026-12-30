@@ -247,6 +247,7 @@ func (h *Handler) CheckUniqueName(c *gin.Context) {
 // @Failure 400 {object} dto.Error400Response "failed to validate request"
 // @Failure 401 {object} dto.Error401Response "unauthorized"
 // @Failure 404 {object} dto.Error404Response "job not found"
+// @Failure 409 {object} dto.Error409Response "a sync is already running, or the job's schedule is paused (agent syncs only)"
 // @Failure 500 {object} dto.Error500Response "failed to trigger sync"
 // @Router /api/v1/project/{projectid}/jobs/{id}/sync [post]
 func (h *Handler) SyncJob(c *gin.Context) {
@@ -262,6 +263,11 @@ func (h *Handler) SyncJob(c *gin.Context) {
 	}
 	logger.Debugf("Sync job initiated project_id[%s] job_id[%d]", projectID, id)
 	result, err := h.etl.SyncJob(c.Request.Context(), projectID, id)
+	if errors.Is(err, constants.ErrSyncRunning) || errors.Is(err, constants.ErrSchedulePaused) {
+		// a normal answer to an agent, so no err is passed: it would be logged as an error
+		utils.ErrorResponse(c, http.StatusConflict, fmt.Sprintf("failed to trigger sync: %s", err), nil)
+		return
+	}
 	if err != nil {
 		status := http.StatusInternalServerError
 		if errors.Is(err, constants.ErrJobNotFound) {
