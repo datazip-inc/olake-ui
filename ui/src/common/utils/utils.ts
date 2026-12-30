@@ -73,6 +73,9 @@ export const getLogTextColor = (level: string) => {
 export const restrictNumericInput = (
 	event: React.KeyboardEvent<HTMLInputElement>,
 ) => {
+	// shortcuts such as copy, paste and undo
+	if (event.metaKey || event.ctrlKey) return
+
 	const allowedKeys = [
 		"Backspace",
 		"Delete",

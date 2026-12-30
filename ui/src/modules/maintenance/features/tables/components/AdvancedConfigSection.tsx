@@ -2,6 +2,8 @@ import { CaretUpIcon } from "@phosphor-icons/react"
 import clsx from "clsx"
 import { useState } from "react"
 
+import { CONFIG_FORM_WIDTH_CLASS } from "../constants"
+
 type AdvancedConfigSectionProps = {
 	children: React.ReactNode
 	className?: string
@@ -18,7 +20,11 @@ const AdvancedConfigSection: React.FC<AdvancedConfigSectionProps> = ({
 		<div className={className}>
 			<button
 				type="button"
-				className="flex w-full items-center justify-between py-2"
+				aria-expanded={open}
+				className={clsx(
+					"flex w-full items-center justify-between py-2",
+					CONFIG_FORM_WIDTH_CLASS,
+				)}
 				onClick={() => setOpen(prev => !prev)}
 			>
 				<span className="text-base font-medium leading-6 text-olake-text">
@@ -32,7 +38,16 @@ const AdvancedConfigSection: React.FC<AdvancedConfigSectionProps> = ({
 					)}
 				/>
 			</button>
-			{open && <div className="flex flex-col gap-4 pb-8 pt-2">{children}</div>}
+			{open && (
+				<div
+					className={clsx(
+						"flex flex-col gap-4 pb-8 pt-2",
+						CONFIG_FORM_WIDTH_CLASS,
+					)}
+				>
+					{children}
+				</div>
+			)}
 		</div>
 	)
 }

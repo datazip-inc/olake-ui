@@ -29,7 +29,7 @@ const mapProcessEntry = (
 
 	if (timestamp) {
 		const d = new Date(timestamp)
-		date = d.toLocaleDateString()
+		date = d.toLocaleDateString(undefined, { timeZone: "UTC" })
 		time = d.toLocaleTimeString("en-US", {
 			timeZone: "UTC",
 			hour12: false,
