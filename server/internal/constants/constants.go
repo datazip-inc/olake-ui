@@ -32,6 +32,10 @@ var (
 	ReportSendTimeout           = 3 * time.Minute
 	DefaultListWorkflowPageSize = 500
 
+	AgentSyncPollInterval = 250 * time.Millisecond
+	// AgentSyncStartTimeout bounds the wait for the schedule to start or skip the agent's run.
+	AgentSyncStartTimeout = 5 * time.Second
+
 	// versions
 	DefaultSpecVersion               = "v0.2.0"
 	DefaultClearDestinationVersion   = "v0.3.0"

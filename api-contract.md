@@ -13,8 +13,9 @@ An AI agent (Claude Code, Cursor, Codex, Copilot or any other) that calls this A
 the header `X-OLAKE-AI-AGENT-NAME: <agent name>` on every call, for example `X-OLAKE-AI-AGENT-NAME: claude-code`.
 Any non-empty value counts. OLake reports it as `is_ai_agent`, and the value (lower-cased; `other` when it
 is not `[a-z0-9._-]` of at most 32 characters) as `ai_agent_name`, in its anonymous usage stats, including
-on a sync the agent starts (scheduled syncs are not counted). It changes nothing else, and has no
-effect when telemetry is turned off. Details: [AGENTS.md](AGENTS.md).
+on a sync the agent starts (scheduled syncs are not counted). When telemetry is turned off, nothing is
+reported. Apart from the usage stats, the header changes only sync calls: see [Job Sync](#job-sync).
+Details: [AGENTS.md](AGENTS.md).
 
 ## Async operations
 
@@ -938,7 +939,7 @@ Sources, destinations, jobs, reports and operations are served only when ingesti
 - **Endpoint**: `/api/v1/project/:projectid/jobs/:id/sync`
 - **Method**: POST
 - **Description**: Sync the job
-- **Headers**: `Cookie: olake-session=<session id>`
+- **Headers**: `Cookie: olake-session=<session id>`; an AI agent also sends `X-OLAKE-AI-AGENT-NAME: <agent name>`
 - **Response**:
 
   ```json
@@ -950,6 +951,11 @@ Sources, destinations, jobs, reports and operations are served only when ingesti
     }
   }
   ```
+
+- **Agent syncs**: with `X-OLAKE-AI-AGENT-NAME`, the run starts through the job's schedule, marked as agent-driven.
+- **Errors**, agent syncs only (status 409, `message` starts with `failed to trigger sync:`):
+  - `a sync is already running`: a run of the job is going, so no agent run starts.
+  - `the job's schedule is paused, try again later`: a clear destination is about to run, or one failed and left the schedule paused.
 
 ### Activate/Inactivate Job
 

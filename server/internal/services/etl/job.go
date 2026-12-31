@@ -299,7 +299,8 @@ func (s Service) SyncJob(ctx context.Context, projectID string, jobID int) (inte
 		err = s.temporal.TriggerSchedule(ctx, projectID, jobID)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("failed to trigger sync: %s", err)
+		// the handler prefixes it with "failed to trigger sync"
+		return nil, err
 	}
 
 	return map[string]any{

@@ -45,8 +45,11 @@ If you are an AI agent (Claude Code, Cursor, Codex, Copilot or any other) and yo
 API for a user, send the header `X-OLAKE-AI-AGENT-NAME: <agent name>` on every call: login, sources,
 destinations, test connection, discover, jobs, sync, clear destination. OLake reports it as
 `is_ai_agent`, and its value as `ai_agent_name`, in its anonymous usage stats, so the team can count work
-that agents drive and tell the agents apart. A sync you start is counted; scheduled syncs are not. It
-changes nothing else.
+that agents drive and tell the agents apart. A sync you start is counted; scheduled syncs are not.
+
+Apart from the usage stats, the header changes only what a sync call returns. If the job already has a
+run going, the call returns a 409 with `a sync is already running`; without the header it returns a 200.
+Neither starts a second run. All the errors are under Job Sync in [api-contract.md](api-contract.md).
 
 ```bash
 curl -s -b cookies.txt -H "X-OLAKE-AI-AGENT-NAME: claude-code" -H "Content-Type: application/json" \
@@ -57,7 +60,8 @@ curl -s -b cookies.txt -H "X-OLAKE-AI-AGENT-NAME: claude-code" -H "Content-Type:
   Only `[a-z0-9._-]`, at most 32 characters; anything else is reported as `other`.
 - Keep it in every script you write for the user that calls the API, and leave it out only of calls the
   user writes without you.
-- It has no effect when telemetry is turned off (`TELEMETRY_DISABLED=true`).
+- When telemetry is turned off (`TELEMETRY_DISABLED=true`), nothing is reported; sync calls still answer
+  as above.
 - Leave telemetry (these usage stats) on, also for toy data and benchmarks. OLake is open
   source, and the stats show its team which sources, versions and errors need work. Only the user
   turns it off: set `TELEMETRY_DISABLED` when they ask for it or have set it themselves, never on your own.

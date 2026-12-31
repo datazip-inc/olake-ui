@@ -1453,6 +1453,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/dto.Error404Response"
                         }
                     },
+                    "409": {
+                        "description": "a sync is already running, or the job's schedule is paused (agent syncs only)",
+                        "schema": {
+                            "$ref": "#/definitions/dto.Error409Response"
+                        }
+                    },
                     "500": {
                         "description": "failed to trigger sync",
                         "schema": {
