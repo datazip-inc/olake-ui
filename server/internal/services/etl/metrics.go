@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"path/filepath"
 	"strconv"
@@ -226,7 +227,7 @@ func (m *metricsCollector) gather(ctx context.Context) ([]metricsRow, error) {
 
 // commit swaps the exposed series to the staged rows. status/start/duration are
 // Reset so deleted jobs drop out; the stats gauges are updated per job (not Reset)
-// so a job with unreadable stats.json keeps its last values.
+// so a job with unreadable stats.json keeps its last values, unless its labels changed.
 func (m *metricsCollector) commit(rows []metricsRow) {
 	m.status.Reset()
 	m.startTime.Reset()
@@ -240,6 +241,9 @@ func (m *metricsCollector) commit(rows []metricsRow) {
 
 		jobID := row.labels["job_id"]
 		live[jobID] = struct{}{}
+		if prev, ok := m.statsTargets[jobID]; ok && !maps.Equal(prev.labels, row.labels) {
+			m.deleteStats(jobID) // a rename or a new source/destination: drop the old series
+		}
 		m.statsTargets[jobID] = statsTarget{workflowID: row.workflowID, labels: row.labels}
 
 		if row.stats != nil {
@@ -257,7 +261,7 @@ func (m *metricsCollector) commit(rows []metricsRow) {
 	}
 }
 
-// deleteStats removes a job's four stats series when it leaves the snapshot.
+// deleteStats removes a job's four stats series when it leaves the snapshot or its labels change.
 func (m *metricsCollector) deleteStats(jobID string) {
 	match := prometheus.Labels{"job_id": jobID}
 	m.records.DeletePartialMatch(match)
