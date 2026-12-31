@@ -8,6 +8,7 @@ import {
 import { Button, Dropdown, Input } from "antd"
 import type { MenuProps } from "antd/es/menu"
 import { useState } from "react"
+import { Link, useNavigate } from "react-router"
 
 import {
 	DataTable,
@@ -17,6 +18,7 @@ import {
 } from "@/common/components"
 import type { ColumnDef } from "@/common/components"
 import { usePaginatedSearch } from "@/common/hooks"
+import { getOverviewPath } from "@/modules/maintenance/common/utils"
 
 import { CatalogModal } from "../components"
 import { useCatalogs, useDeleteCatalog } from "../hooks"
@@ -26,6 +28,7 @@ const catalogSearchFn = (row: Catalog, term: string): boolean =>
 	row.name.toLowerCase().includes(term)
 
 const Catalogs: React.FC = () => {
+	const navigate = useNavigate()
 	const [openActionRow, setOpenActionRow] = useState<string | null>(null)
 	const [modalOpen, setModalOpen] = useState(false)
 	const [activeCatalogName, setActiveCatalogName] = useState<
@@ -88,16 +91,19 @@ const Catalogs: React.FC = () => {
 			header: "Actions",
 			width: 9,
 			render: row => (
-				<Dropdown
-					menu={{ items: getMenuItems(row) }}
-					trigger={["click"]}
-					open={openActionRow === row.id}
-					onOpenChange={isOpen => setOpenActionRow(isOpen ? row.id : null)}
-				>
-					<Button className="size-8 border-0 p-0">
-						<DotsThreeIcon size={16} />
-					</Button>
-				</Dropdown>
+				// The menu is a React child of the row: its clicks must not open the Overview.
+				<div onClick={event => event.stopPropagation()}>
+					<Dropdown
+						menu={{ items: getMenuItems(row) }}
+						trigger={["click"]}
+						open={openActionRow === row.id}
+						onOpenChange={isOpen => setOpenActionRow(isOpen ? row.id : null)}
+					>
+						<Button className="size-8 border-0 p-0">
+							<DotsThreeIcon size={16} />
+						</Button>
+					</Dropdown>
+				</div>
 			),
 		},
 		{
@@ -106,10 +112,17 @@ const Catalogs: React.FC = () => {
 			width: 60,
 			render: row => (
 				<div className="flex min-w-0 items-center gap-2">
-					<TruncatedText
-						text={row.name}
-						className="text-sm leading-6 text-olake-text"
-					/>
+					{/* A real link: keyboard, Cmd/middle-click and copy-link work; the row's own click is skipped. */}
+					<Link
+						to={getOverviewPath(row.name)}
+						onClick={event => event.stopPropagation()}
+						className="min-w-0 text-olake-text hover:text-olake-primary"
+					>
+						<TruncatedText
+							text={row.name}
+							className="text-sm leading-6"
+						/>
+					</Link>
 					{row.olakeCreated && (
 						<span className="shrink-0">
 							<Tag>OLake</Tag>
@@ -188,6 +201,8 @@ const Catalogs: React.FC = () => {
 						columns={columns}
 						rows={paginatedRows}
 						rowKey={row => row.id}
+						// A row opens the Overview for its catalog.
+						onRowClick={row => navigate(getOverviewPath(row.name))}
 						loading={isLoading}
 						pagination={
 							totalPages > 1

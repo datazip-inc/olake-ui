@@ -1,3 +1,5 @@
+import clsx from "clsx"
+
 import StatusSwitch from "./StatusSwitch"
 
 type FeatureToggleRowProps = {
@@ -6,14 +8,27 @@ type FeatureToggleRowProps = {
 	onChange: (checked: boolean) => void
 }
 
-// Bordered "feature on/off" row at the top of each configure tab. Saved together with the rest of the form.
+// "Feature on/off" bar, tinted green while the feature is on. In a config form it is saved
+// together with the rest of the form.
 const FeatureToggleRow: React.FC<FeatureToggleRowProps> = ({
 	label,
 	checked,
 	onChange,
 }) => (
-	<div className="flex h-12 items-center justify-between rounded-xl border border-olake-border px-4">
-		<span className="text-base leading-6 text-olake-text">{label}</span>
+	<div
+		className={clsx(
+			"flex h-11 items-center justify-between rounded-lg px-4 transition-colors",
+			checked ? "bg-olake-success-bg" : "bg-olake-surface-muted",
+		)}
+	>
+		<span
+			className={clsx(
+				"text-base leading-6",
+				checked ? "text-success" : "text-olake-text-secondary",
+			)}
+		>
+			{label}
+		</span>
 		<StatusSwitch
 			checked={checked}
 			onChange={onChange}
