@@ -127,11 +127,16 @@ export const jobService = {
 		}
 	},
 
-	getJobTasks: async (id: string): Promise<JobTask[]> => {
+	// showNotification shows the server's toast; a background status check turns
+	// it off.
+	getJobTasks: async (
+		id: string,
+		showNotification = true,
+	): Promise<JobTask[]> => {
 		try {
 			const response = await api.get<JobTask[]>(
 				`${API_CONFIG.ENDPOINTS.ETL.JOBS(API_CONFIG.PROJECT_ID)}/${id}/tasks`,
-				{ timeout: 0, showNotification: true }, // Disable timeout for this request, no toast for fetching tasks
+				{ timeout: 0, showNotification }, // Disable timeout for this request
 			)
 			return response.data
 		} catch (error) {

@@ -14,6 +14,7 @@ import (
 	commonpb "go.temporal.io/api/common/v1"
 	enumspb "go.temporal.io/api/enums/v1"
 	"go.temporal.io/api/serviceerror"
+	workflowpb "go.temporal.io/api/workflow/v1"
 	workflowservice "go.temporal.io/api/workflowservice/v1"
 )
 
@@ -156,6 +157,16 @@ func (t *Temporal) OperationFailureMessage(ctx context.Context, operationID stri
 		return err.Error()
 	}
 	return ""
+}
+
+// DescribeWorkflow returns the latest run of a workflow: its status, start and close times and
+// search attributes.
+func (t *Temporal) DescribeWorkflow(ctx context.Context, workflowID string) (*workflowpb.WorkflowExecutionInfo, error) {
+	desc, err := t.Client.DescribeWorkflowExecution(ctx, workflowID, "")
+	if err != nil {
+		return nil, err
+	}
+	return desc.GetWorkflowExecutionInfo(), nil
 }
 
 // temporalNamespace is needed for raw WorkflowService calls, which, unlike the SDK

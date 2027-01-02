@@ -18,6 +18,14 @@ export const JOB_STATUS = {
 	FAILED: "failed",
 }
 
+// Run statuses, as the job tasks API sends them, lowercased.
+export const RUN_STATUS = {
+	RUNNING: "running",
+	FAILED: "failed",
+	TIMED_OUT: "timedout",
+	TERMINATED: "terminated",
+}
+
 export const steps: string[] = [
 	JOB_CREATION_STEPS.CONFIG,
 	JOB_CREATION_STEPS.STREAMS,

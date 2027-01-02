@@ -4,6 +4,7 @@ import {
 	ArrowsClockwiseIcon,
 	DownloadIcon,
 	LightbulbIcon,
+	MegaphoneIcon,
 } from "@phosphor-icons/react"
 import { Input, Spin, Button, Segmented, Tooltip, message } from "antd"
 import clsx from "clsx"
@@ -18,16 +19,30 @@ import {
 import { useParams, useNavigate, Link, useSearchParams } from "react-router"
 import { Virtuoso, type VirtuosoHandle } from "react-virtuoso"
 
+import { ReportIssueModal } from "@/common/components/modals"
 import { getLogLevelClass, getLogTextColor } from "@/common/utils"
+import { AnalyticsEvent, trackEvent } from "@/core/analytics"
 import { getConnectorImage } from "@/modules/ingestion/common/utils"
 
-import { LOG_SOURCE_STYLES, LOG_SOURCE_TABS, LOGS_CONFIG } from "../constants"
-import { useJobDetails } from "../hooks"
+import {
+	LOG_SOURCE_STYLES,
+	LOG_SOURCE_TABS,
+	LOGS_CONFIG,
+	RUN_STATUS,
+} from "../constants"
+import { useJobDetails, useJobTasks } from "../hooks"
 import { jobService } from "../services"
 import { useTaskStore } from "../stores"
-import { TaskLogEntry, TaskLogSource } from "../types"
+import { JobTask, TaskLogEntry, TaskLogSource } from "../types"
 
 const INITIAL_SCROLL_TIMEOUT = 100 // Timeout in ms for initial scroll to bottom
+// While the run is still going, its status is checked this often, so the
+// report button appears once it fails.
+const RUN_STATUS_POLL_MS = 10_000
+
+// The run's status, lowercased, or "" while it is unknown.
+const runStatus = (tasks: JobTask[] | undefined, filePath: string | null) =>
+	(tasks?.find(task => task.file_path === filePath)?.status ?? "").toLowerCase()
 
 const JobLogs: React.FC = () => {
 	const { jobId, historyId } = useParams<{
@@ -37,6 +52,7 @@ const JobLogs: React.FC = () => {
 	const [searchParams] = useSearchParams()
 	const filePath = searchParams.get("file")
 	const isTaskLog = Boolean(filePath)
+	const [showReport, setShowReport] = useState(false)
 
 	const navigate = useNavigate()
 	const [searchText, setSearchText] = useState("")
@@ -68,6 +84,21 @@ const JobLogs: React.FC = () => {
 	} = useTaskStore()
 
 	const { data: job } = useJobDetails(jobId || "")
+
+	// Only a failed run can be reported. A background check, so no toast.
+	const { data: jobTasks } = useJobTasks(jobId || "", {
+		showNotification: false,
+		refetchInterval: query =>
+			runStatus(query.state.data, filePath) === RUN_STATUS.RUNNING
+				? RUN_STATUS_POLL_MS
+				: false,
+	})
+	const status = runStatus(jobTasks, filePath)
+	const canReport = [
+		RUN_STATUS.FAILED,
+		RUN_STATUS.TIMED_OUT,
+		RUN_STATUS.TERMINATED,
+	].includes(status)
 
 	const filteredLogs = useMemo(() => {
 		const search = searchText.toLowerCase()
@@ -385,6 +416,25 @@ const JobLogs: React.FC = () => {
 			</div>
 
 			<div className="flex justify-end gap-x-2 border-t border-gray-200 bg-white p-4">
+				{canReport && (
+					<Button
+						type="default"
+						className="!border-warning !bg-warning-light font-medium !text-warning-dark hover:!border-warning-dark hover:!text-warning-dark"
+						icon={
+							<MegaphoneIcon
+								size={16}
+								weight="fill"
+							/>
+						}
+						onClick={() => {
+							trackEvent(AnalyticsEvent.ReportClicked, { group: "sync" })
+							setShowReport(true)
+						}}
+						disabled={!jobId || !filePath}
+					>
+						Report issue
+					</Button>
+				)}
 				<Button
 					type="default"
 					className="font-extralight"
@@ -403,6 +453,18 @@ const JobLogs: React.FC = () => {
 					<ArrowRightIcon size={16} />
 				</Button>
 			</div>
+
+			{showReport && jobId && filePath && (
+				<ReportIssueModal
+					onClose={() => setShowReport(false)}
+					context={{
+						group: "sync",
+						ui_flow: "job_history",
+						job_id: Number(jobId),
+					}}
+					runId={filePath}
+				/>
+			)}
 		</div>
 	)
 }

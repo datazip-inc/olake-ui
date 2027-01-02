@@ -50,6 +50,12 @@ type Error500Response struct {
 	Message string `json:"message" example:"Internal server error"`
 }
 
+// Error502Response represents a 502 Bad Gateway error: an upstream OLake service failed
+type Error502Response struct {
+	Success bool   `json:"success" example:"false"`
+	Message string `json:"message" example:"failed to send report"`
+}
+
 type SpecResponse struct {
 	Version string      `json:"version,omitempty" example:"v0.2.7"`
 	Type    string      `json:"type,omitempty" example:"postgres"`
@@ -154,7 +160,8 @@ type JobResponse struct {
 	Frequency              string            `json:"frequency" example:"0 */6 * * *"`
 	LastRunTime            string            `json:"last_run_time,omitempty" example:"2024-01-09T12:00:00Z"`
 	LastRunState           string            `json:"last_run_state,omitempty" example:"completed"`
-	LastRunType            string            `json:"last_run_type,omitempty" example:"sync"` // "sync" | "clear-destination"
+	LastRunType            string            `json:"last_run_type,omitempty" example:"sync"`                          // "sync" | "clear-destination"
+	LastRunID              string            `json:"last_run_id,omitempty" example:"sync-123-1-2024-01-09T12:00:00Z"` // workflow ID; opens the run's logs
 	CreatedAt              string            `json:"created_at" example:"2024-01-01T00:00:00Z"`
 	UpdatedAt              string            `json:"updated_at" example:"2024-01-09T12:00:00Z"`
 	Activate               bool              `json:"activate" example:"true"`
@@ -278,34 +285,6 @@ type OptimizationResponse struct {
 	Code    int             `json:"code"`
 	Message string          `json:"message"`
 	Result  json.RawMessage `json:"result"`
-}
-
-// TablesResponse represents tables with full details for a specific catalog/database
-type TablesResponse struct {
-	Catalog  string      `json:"catalog"`
-	Database string      `json:"database"`
-	Tables   []TableInfo `json:"tables"`
-}
-
-type TableInfo struct {
-	Name         string            `json:"name"`
-	TotalSize    string            `json:"totalSize"`
-	OLakeCreated bool              `json:"olake_created"`
-	Major        *OptimizationInfo `json:"major"`
-	Minor        *OptimizationInfo `json:"minor"`
-	Full         *OptimizationInfo `json:"full"`
-	// Expiry is the latest snapshot-expiry (cleanup) run, nil when none ran yet.
-	Expiry  *OptimizationInfo `json:"expiry"`
-	Enabled bool              `json:"enabled"`
-	// SnapshotExpiryEnabled mirrors Fusion: snapshot-expire.enabled when set, else whether a cron is set.
-	SnapshotExpiryEnabled bool `json:"snapshot_expiry_enabled"`
-	HealthScore           int  `json:"healthScore,omitempty"`
-}
-
-type OptimizationInfo struct {
-	FinishTime int64  `json:"finish_time,omitempty"`
-	Status     string `json:"status,omitempty"`
-	RunID      string `json:"runID,omitempty"`
 }
 
 // TableProperties represents the response from setting table properties

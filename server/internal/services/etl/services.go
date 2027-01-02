@@ -12,6 +12,7 @@ type Service struct {
 	db       *database.Database
 	temporal *temporal.Temporal
 	metrics  *metricsCollector
+	reports  *reporter
 }
 
 // InitService constructs the ETL service. With ingestion disabled (Fusion-only installs) it does not
@@ -31,6 +32,7 @@ func InitService(db *database.Database, enableIngestion bool) (*Service, error) 
 		db:       db,
 		temporal: client,
 		metrics:  newMetricsCollector(db, client, constants.DefaultConfigDir),
+		reports:  newReporter(db, client),
 	}, nil
 }
 

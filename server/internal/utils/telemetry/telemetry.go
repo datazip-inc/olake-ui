@@ -209,6 +209,9 @@ func TrackEvent(ctx context.Context, eventName string, properties map[string]int
 	// sync events carry the job's flag from the worker; keep it over the request's
 	if _, ok := properties["is_ai_agent"]; !ok {
 		properties["is_ai_agent"] = IsAIAgent(ctx)
+		if name := AIAgentName(ctx); name != "" {
+			properties["ai_agent_name"] = name
+		}
 	}
 	props := map[string]interface{}{
 		"os":                  instance.platform.OS,

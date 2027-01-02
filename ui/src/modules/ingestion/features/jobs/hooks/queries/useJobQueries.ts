@@ -1,9 +1,10 @@
-import { useQuery } from "@tanstack/react-query"
+import { useQuery, type UseQueryOptions } from "@tanstack/react-query"
 
 import { useFreshQuery } from "@/common/hooks"
 
 import { jobsKeys } from "../../constants"
 import { jobService } from "../../services"
+import type { JobTask } from "../../types"
 
 export const useJobs = (options?: {
 	refetchInterval?: number | false | undefined
@@ -45,12 +46,15 @@ export const useJobDetails = (
 export const useJobTasks = (
 	jobId: string,
 	options?: {
-		refetchInterval?: number | false | undefined
+		refetchInterval?: UseQueryOptions<JobTask[]>["refetchInterval"]
+		// Show the toast on each fetch. Defaults to true.
+		showNotification?: boolean
 	},
 ) => {
 	return useQuery({
 		queryKey: jobsKeys.tasks(jobId),
-		queryFn: () => jobService.getJobTasks(jobId),
+		queryFn: () =>
+			jobService.getJobTasks(jobId, options?.showNotification ?? true),
 		enabled: !!jobId,
 		refetchInterval: options?.refetchInterval,
 	})

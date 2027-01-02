@@ -1,122 +1,35 @@
-# Olake Server
+# OLake Server
 
-Olake Server is a RESTful API service built with Gin that manages data sources, destinations, jobs, and users for data ingestion workflows.
+The OLake UI backend: a Gin API that manages projects, users, sources, destinations and jobs, starts Temporal workflows for the worker, and serves the built frontend.
 
-## Prerequisites
+## Run it locally
 
-- Go 1.26.10 or later
-- PostgreSQL 12 or later
-- Git
-
-## Setup Instructions
-
-### 1. Clone the Repository
-
-    ```bash
-    git clone https://github.com/datazip-inc/olake-ui.git
-    ```
-
-### 2. Configure Application Settings (Auth only works when session enabled)
-
-Review and update the configuration in `conf/app.conf` as needed:
+From the repo root:
 
 ```bash
-appname = olake-server
-httpport = 8000
-runmode = dev
-postgresdb = postgres://postgres:testing@testing-postgres.postgres.database.azure.com:5432/olakedb
-
-# Session configuration
-sessionon = true
+make start-temporal   # Postgres, Temporal, Temporal UI, Elasticsearch
+make start-backend    # this server on port 8000
+make create-user username=admin password=<PASSWORD> email=admin@example.com
 ```
 
-#### If session enabled, then manually run following command on your postgres db
+The server reads `config/app.yaml`, relative to its working directory (`server/` from source, `/app/olake-ui/` in the Docker image); environment variables override every key.
+`make start-backend` sets them for a local run.
+The Postgres tables are created and updated at startup with GORM AutoMigrate.
+This setup has no Temporal worker, so test connection, discover and sync do not run; [CONTRIBUTING.md](../CONTRIBUTING.md#start-services) shows how to test them.
 
-```bash
-CREATE TABLE session (
-    session_key VARCHAR(64) PRIMARY KEY,
-    session_data BYTEA,  -- Critical for binary storage
-    session_expiry TIMESTAMP WITH TIME ZONE
-);
-```
+## Layout
 
-### 3. Run the Application
+- `main.go`: entry point.
+- `routes/router.go`: the API routes; `/health`, `/metrics` and the frontend are served from `internal/httpserver/`.
+- `internal/handlers/`: request handlers.
+- `internal/services/`: business logic and the Temporal client.
+- `internal/models/`, `internal/database/`: models and queries.
+- `internal/gitops/`: GitOps (see its README).
+- `docs/`: generated Swagger (`make swagger`), served under `/swagger/`.
+- `tests/`: Docker-in-Docker integration test.
 
-```bash
-go mod tidy
-go run .
-# or
-make run
-```
+## API
 
-The server will start on port 8000 (or the port specified in your configuration).
+The API reference is [api-contract.md](../api-contract.md) and the generated Swagger in `docs/`.
 
-### 4. Create a User
-
-Create a user to login via frontend:
-
-```bash
-make create-user username=admin password=yourpassword email=admin@example.com
-```
-
-## Project Structure
-
-- **conf/** - Configuration files
-- **internal/handlers/** - Request handlers for API endpoints
-- **internal/models/** - Data models and database schema
-- **routes/** - URL routing definitions
-- **utils/** - Utility functions and helpers
-- **main.go** - Application entry point
-
-## API Endpoints
-
-All API Endpoints: [Postman](https://solar-capsule-662043.postman.co/workspace/Olake-Server~ad9c900c-0376-42e2-adf2-e3137b92b325/collection/24907154-6eaf11b3-4e36-4ec3-a05a-3fa3720125ee?action=share&creator=24907154&active-environment=24907154-dcc91e95-6699-48cb-bbe0-e0e92b9800bd)
-
-### Authentication
-
-- POST `/login` - User login
-- POST `/signup` - User registration
-- GET `/auth/check` - Check authentication status
-
-### Sources
-
-- GET `/sources` - Get all sources
-- POST `/sources` - Create a new source
-- PUT `/sources/:id` - Update a source
-- DELETE `/sources/:id` - Delete a source
-
-### Destinations
-
-- GET `/destinations` - Get all destinations
-- POST `/destinations` - Create a new destination
-- PUT `/destinations/:id` - Update a destination
-- DELETE `/destinations/:id` - Delete a destination
-
-### Jobs
-
-- GET `/jobs` - Get all jobs
-- POST `/jobs` - Create a new job
-- PUT `/jobs/:id` - Update a job
-- DELETE `/jobs/:id` - Delete a job
-
-### Users
-
-- GET `/users` - Get all users
-- POST `/users` - Create a new user
-- PUT `/users/:id` - Update a user
-- DELETE `/users/:id` - Delete a user
-
-## Development
-
-### Running in Development Mode
-
-The application runs in development mode by default, with ORM debugging enabled.
-
-## Deployment
-
-For production deployment:
-
-1. Set `runmode = prod` in `conf/app.conf`
-2. Configure a secure database connection
-3. Set up proper CORS settings in `internal/httpserver/server.go`
-4. Enable authentication middleware
+Contribution rules: [CONTRIBUTING.md](../CONTRIBUTING.md).

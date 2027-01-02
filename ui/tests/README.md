@@ -6,6 +6,9 @@ This directory contains end-to-end tests for the OLake frontend application usin
 
 ```
 tests/
+├── enums/              # Source, destination and catalog type enums
+│   ├── connectorEnums.ts
+│   └── index.ts
 ├── fixtures/           # Test fixtures and dependency injection
 │   ├── base.fixture.ts         # Base fixtures with all page objects
 │   ├── authenticated.fixture.ts # Authenticated fixture using saved state
@@ -42,6 +45,7 @@ tests/
 │   ├── destination-connector-configs.ts # Destination connector configs
 │   ├── test-data-builder.ts            # Unique test data generator
 │   ├── modal-utils.ts                  # Modal verification utilities
+│   ├── page-utils.ts                   # Connector selection and polling helpers
 │   └── index.ts                        # Central export point for utils
 └── README.md           # This file
 ```
@@ -76,8 +80,8 @@ tests/
 
 1. **Setup Project (`setup/auth.setup.ts`)**:
    - Runs once before all tests
-   - Logs in with admin credentials
-   - Saves authentication state to `.auth/user.json`
+   - Logs in with the `LOGIN_CREDENTIALS.admin` user (`admin` / `password`)
+   - Saves authentication state to `tests/.auth/user.json` (git-ignored)
 
 2. **Base Fixtures (`base.fixture.ts`)**:
    - Provides all page object instances automatically
@@ -176,18 +180,22 @@ import { test, expect } from "../fixtures/base.fixture"
 
 ## Running Tests
 
+The tests run against a running OLake UI stack on http://localhost:8000 (`baseURL` in `playwright.config.ts`) with the `admin` / `password` user.
+The root `docker-compose-v1.yml` starts that stack and creates that user.
+Run the commands from `ui/`, and install the browser once with `pnpm exec playwright install chromium`.
+That stack is not enough for `tests/flows/job-end-to-end.spec.ts`: it also needs a source Postgres (port 5433), an Iceberg Postgres (5432) and MinIO (9000), all at `172.17.0.2`.
+Only the CI integration test starts them, from the compose files in `server/tests/`, so the spec normally runs only in CI.
+Only `job-end-to-end.spec.ts` loads today: the other specs import modules that no longer exist (`../setup/test-env`, `../fixtures/auth.fixture`), so run that file rather than the whole suite.
+
 ```bash
-# Run all tests
-npx playwright test
+# Run the end-to-end job test
+npx playwright test tests/flows/job-end-to-end.spec.ts
 
-# Run specific test file
-npx playwright test tests/flows/login.spec.ts
+# Run it in headed mode
+npx playwright test tests/flows/job-end-to-end.spec.ts --headed
 
-# Run tests in headed mode
-npx playwright test --headed
-
-# Run tests with UI mode
-npx playwright test --ui
+# Run it in UI mode
+npx playwright test tests/flows/job-end-to-end.spec.ts --ui
 
 # Generate test report
 npx playwright show-report
@@ -199,35 +207,44 @@ npx playwright show-report
 
 Shared test data and configuration:
 
-- **Login Credentials**: `LOGIN_CREDENTIALS` with admin/user roles
-- **Source Configurations**: `POSTGRES_SOURCE_CONFIG`, `MONGODB_SOURCE_CONFIG`, etc.
-- **Destination Configurations**: `ICEBERG_JDBC_CONFIG`, `S3_CONFIG`, etc.
-- **Job Configuration**: `JOB_CONFIG` (streams, frequency, sync modes)
+- **Login Credentials**: `LOGIN_CREDENTIALS` with `admin` and `invalid` entries
+- **Job Configuration**: `JOB_CONFIG` (stream name, frequency)
 - **Validation Messages**: `VALIDATION_MESSAGES`
 - **URL Constants**: `URLS`
+- **Connector test IDs**: `SOURCE_CONNECTOR_TEST_ID_MAP`, `DESTINATION_CONNECTOR_TEST_ID_MAP`
+
+Ready-made connector configs (`POSTGRES_SOURCE_CONFIG`, `MONGODB_SOURCE_CONFIG`, `S3_DESTINATION_CONFIG`, `ICEBERG_GLUE_CONFIG`, `ICEBERG_JDBC_CONFIG`) live in the connector config files below.
 
 ### Test Data Builder (`utils/test-data-builder.ts`)
 
 Generates unique test data to avoid conflicts:
 
 ```typescript
-// Generate unique names with timestamps
-TestDataBuilder.getUniqueSourceName("postgres")
-// => "e2e_postgres_source_1234567890_123"
+// Source and destination names get a timestamp suffix
+TestDataBuilder.getUniqueSourceName(SourceConnector.Postgres)
+// => "e2e_postgres_source_1234567890"
 
-TestDataBuilder.getUniqueDestinationName("iceberg")
-// => "e2e_iceberg_dest_1234567890_456"
+TestDataBuilder.getUniqueDestinationName(
+	DestinationConnector.ApacheIceberg,
+	CatalogType.JDBC,
+)
+// => "e2e_iceberg_jdbc_dest_1234567890"
 
-TestDataBuilder.getUniqueJobName("postgres", "iceberg", "jdbc")
-// => "postgres_iceberg_jdbc_job_1234567890_789"
+// Job names have no timestamp
+TestDataBuilder.getUniqueJobName(
+	SourceConnector.Postgres,
+	DestinationConnector.ApacheIceberg,
+	CatalogType.JDBC,
+)
+// => "postgres_iceberg_jdbc_job"
 ```
 
 ### Connector Configurations
 
 - **`source-connector-configs.ts`**: Helper functions to create source configs
-  - `createPostgresSourceConfig()`, `createMongoDBSourceConfig()`, etc.
+  - `createPostgresSourceConfig()`, `createMongoDBSourceConfig()`, `createMySQLSourceConfig()`, `createOracleSourceConfig()`, `createGenericSourceConfig()`
 - **`destination-connector-configs.ts`**: Helper functions to create destination configs
-  - `createIcebergJdbcConfig()`, `createS3Config()`, etc.
+  - `createS3DestinationConfig()`, `createIcebergGlueConfig()`, `createIcebergJdbcConfig()`, `createIcebergHiveConfig()`, `createIcebergRestConfig()`
 
 ### Type Safety (`types/PageConfig.types.ts`)
 

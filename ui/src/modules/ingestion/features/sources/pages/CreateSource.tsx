@@ -49,6 +49,7 @@ import {
 	SETUP_TYPES,
 	SOURCE_SECTION_DOC_ANCHORS,
 } from "@/modules/ingestion/common/constants"
+import { useCheckReport } from "@/modules/ingestion/common/hooks"
 import { validationService } from "@/modules/ingestion/common/services/validationService"
 import { SetupType } from "@/modules/ingestion/common/types"
 import {
@@ -99,6 +100,7 @@ const CreateSource: React.FC = () => {
 	const versions = versionsData?.version ?? []
 	const createSourceMutation = useCreateSource()
 	const sourceConnectionTest = useSourceConnectionTest()
+	const checkReport = useCheckReport("create")
 	const [docAnchor, setDocAnchor] = useState<string>()
 
 	useEffect(() => {
@@ -226,6 +228,7 @@ const CreateSource: React.FC = () => {
 			})
 		} else if (result.outcome === "connection_failed") {
 			setTestConnectionError(result.error)
+			checkReport.recordFailure("source", newSourceData)
 			setShowFailureModal(true)
 		}
 	}
@@ -550,9 +553,9 @@ const CreateSource: React.FC = () => {
 			<TestConnectionFailureModal
 				open={showFailureModal}
 				onClose={() => setShowFailureModal(false)}
-				onEdit={() => setShowFailureModal(false)}
 				connectionType="source"
 				testConnectionError={testConnectionError}
+				report={checkReport.report}
 			/>
 			<EntitySavedModal
 				open={showEntitySavedModal}

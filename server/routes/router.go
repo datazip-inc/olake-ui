@@ -55,9 +55,6 @@ func RegisterRoutes(engine *gin.Engine, h *handlers.Handler) {
 
 		// terminal: cron, enable/disable optimization
 		opt.PUT("/:catalog/:database/tables/config", optHandler.SetProperties)
-
-		// tables: view
-		opt.GET("/:catalog/:database/tables", optHandler.GetTablesWithDetails)
 	}
 }
 
@@ -98,6 +95,9 @@ func registerIngestionRoutes(engine *gin.Engine, etl *gin.RouterGroup, etlHandle
 	etl.POST("/project/:projectid/jobs/:id/clear-destination", etlHandler.ClearDestination)
 	etl.GET("/project/:projectid/jobs/:id/clear-destination", etlHandler.GetClearDestinationStatus)
 	etl.POST("/project/:projectid/jobs/:id/stream-difference", etlHandler.GetStreamDifference)
+
+	// issue report routes
+	etl.POST("/project/:projectid/reports", etlHandler.SendReport)
 
 	// Long-running work (spec, test connection, discover, stream difference)
 	etl.GET("/project/:projectid/operations/:operationid", etlHandler.GetOperationStatus)
